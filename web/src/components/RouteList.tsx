@@ -1,4 +1,4 @@
-import { recommend, routeCongestion } from '../domain/recommend';
+import { recommend, routeCrowding } from '../domain/recommend';
 import { isTransit, type ArrivalSnapshot, type Route } from '../domain/types';
 import { ArrivalText, CongestionBadge } from './Badges';
 import { clock, meters, mins } from './format';
@@ -41,7 +41,7 @@ export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals
                 {label}
               </span>
             ))}
-            <CongestionBadge level={routeCongestion(r)} source={r.legs.some((l) => isTransit(l) && l.congestion?.source === 'demo') ? 'demo' : r.source} />
+            <RouteCrowdingBadge route={r} />
           </span>
           <span className="route-time">
             <strong>{mins(r.duration)}</strong>분<span className="arrive">{clock(departAt + r.duration * 1000)} 도착</span>
@@ -76,4 +76,10 @@ export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals
       )}
     </div>
   );
+}
+
+function RouteCrowdingBadge({ route }: { route: Route }) {
+  const c = routeCrowding(route);
+  const bases = [...new Set(route.legs.flatMap((l) => (isTransit(l) && l.congestion?.basis ? [l.congestion.basis] : [])))];
+  return <CongestionBadge level={c.level} source={c.source} partial={c.partial} title={bases.join(', ') || undefined} />;
 }

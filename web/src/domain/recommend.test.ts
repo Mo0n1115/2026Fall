@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { congestionLabel, recommend, routeCongestion } from './recommend';
+import { congestionLabel, recommend, routeCongestion, routeCrowding } from './recommend';
 import { route } from './testRoutes';
 
 describe('recommend', () => {
@@ -37,9 +37,10 @@ describe('recommend', () => {
 });
 
 describe('routeCongestion', () => {
-  it('weights legs by duration and returns null if any leg is unknown', () => {
+  it('weights legs by duration and leaves out (and flags) legs without data', () => {
     expect(routeCongestion(route('x', { duration: 1, congestion: [1, 3] }))).toBe(2);
-    expect(routeCongestion(route('y', { duration: 1, congestion: [1, null] }))).toBeNull();
+    expect(routeCrowding(route('y', { duration: 1, congestion: [3, null] }))).toEqual({ level: 3, partial: true, source: 'demo' });
+    expect(routeCrowding(route('z', { duration: 1, congestion: [null, null] })).level).toBeNull();
   });
   it('labels levels', () => {
     expect(congestionLabel(null)).toBe('혼잡 정보 없음');

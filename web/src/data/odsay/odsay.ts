@@ -1,4 +1,3 @@
-import { demoCongestion } from '../demo/demoProvider';
 import type { LatLng, Leg, Place, Route, TransitLeg } from '../../domain/types';
 
 /*
@@ -64,7 +63,7 @@ export class OdsayError extends Error {
 }
 
 /** Throws OdsayError for ODsay error payloads. */
-export function odsayRoutes(res: OdsayResponse, origin: Place, destination: Place, departAt: number): Route[] {
+export function odsayRoutes(res: OdsayResponse, origin: Place, destination: Place): Route[] {
   if (res.error) {
     const e = Array.isArray(res.error) ? res.error[0] : res.error;
     const code = String(e?.code ?? 'unknown');
@@ -74,12 +73,12 @@ export function odsayRoutes(res: OdsayResponse, origin: Place, destination: Plac
   }
   const paths = res.result?.path ?? [];
   return paths.flatMap((p, i) => {
-    const route = toRoute(p, i, origin, destination, departAt);
+    const route = toRoute(p, i, origin, destination);
     return route ? [route] : [];
   });
 }
 
-function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place, departAt: number): Route | null {
+function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place): Route | null {
   const id = `odsay:${index}:${p.info.mapObj ?? p.pathType}`;
   // First pass: transit legs with their own coordinates.
   const transit: (TransitLeg | null)[] = p.subPath.map((sp, j) => {
@@ -102,7 +101,7 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place,
       from: { id: `odsay:${mode}:${sp.startID ?? `${j}s`}`, name: name(sp.startName), position: start },
       to: { id: `odsay:${mode}:${sp.endID ?? `${j}e`}`, name: name(sp.endName), position: end },
       path: stops.length >= 2 ? stops : [start, end],
-      congestion: demoCongestion(`${id}#${j}`, mode, departAt),
+      congestion: null, // filled from statistics / real-time data by the provider
       exit: mode === 'SUBWAY' ? clean(sp.endExitNo) : undefined,
       fastDoor: mode === 'SUBWAY' ? clean(sp.door) : undefined,
       stopNames: mode === 'SUBWAY' && stopNames.length >= 2 ? stopNames : undefined,

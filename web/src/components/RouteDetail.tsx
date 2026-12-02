@@ -1,4 +1,5 @@
 import { buildSteps } from '../domain/guidance';
+import { SEATS_FULL_PERCENT } from '../domain/subwayCongestion';
 import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
 import { ArrivalText, LiveCongestion } from './Badges';
 import { CarGrid, SeatHint } from './Seating';
@@ -51,6 +52,11 @@ export function RouteDetail({ route, arrivals, seating, now, onStart, realRouteL
                     </p>
                     {s.legIndex !== firstRide && arrivals.get(s.legIndex)?.source === 'realtime' && !!arrivals.get(s.legIndex)?.vehicles.length && (
                       <p className="fine">지금 기준 도착 정보 · 환승할 때는 다시 확인</p>
+                    )}
+                    {leg.mode === 'SUBWAY' && leg.congestion?.source === 'statistic' && leg.congestion.percent !== undefined && (
+                      <p className="fine">
+                        {leg.congestion.percent <= SEATS_FULL_PERCENT ? '💺 앉아 갈 가능성 높음' : '서서 갈 가능성 높음'} · 평균 {leg.congestion.percent}% ({leg.congestion.basis})
+                      </p>
                     )}
                     {leg.mode === 'SUBWAY' && (
                       <details className="seats">

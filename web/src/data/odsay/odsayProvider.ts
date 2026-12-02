@@ -1,5 +1,7 @@
 import { createDemoProvider } from '../demo/demoProvider';
 import type { TransitProvider } from '../provider';
+import type { CongestionTable } from '../../domain/subwayCongestion';
+import { addCrowding } from './crowding';
 import { OdsayError, odsayRoutes, type OdsayResponse } from './odsay';
 import { busSnapshot, type BusPayload } from '../realtime/bus';
 import { subwaySnapshot, type SubwayPayload } from '../realtime/subway';
@@ -12,10 +14,24 @@ export const TRANSIT_API: string = (import.meta.env.VITE_TRANSIT_API ?? '/api').
 
 /**
  * Real routes from ODsay through the 틈 server function (which holds the key).
- * Subway and bus arrivals are real-time (Seoul); route crowding and seating are still synthetic and labelled as such.
+ * Arrivals are real-time (Seoul subway and bus); crowding comes from Seoul Metro statistics (subway)
+ * and the next bus's live load; per-car seating is still synthetic and labelled as such.
  */
+let tablePromise: Promise<CongestionTable | null> | null = null;
+/** Seoul Metro congestion statistics, bundled as a static file and loaded once on demand. */
+function congestionTable(): Promise<CongestionTable | null> {
+  tablePromise ??= fetch(`${import.meta.env.BASE_URL}data/subway-congestion.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<CongestionTable>) : null))
+    .catch(() => null);
+  return tablePromise;
+}
+
 export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
   const demo = createDemoProvider(0);
+  const busArrivals = async (arsId: string): Promise<BusPayload | null> => {
+    const res = await fetch(`${apiBase}/arrivals/bus?arsId=${arsId}`);
+    return res.ok ? ((await res.json()) as BusPayload) : null;
+  };
   return {
     source: 'forecast',
     label: 'ODsay 경로',
@@ -31,7 +47,8 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
       }
       const body = (await res.json().catch(() => ({}))) as OdsayResponse & { error?: unknown };
       if (!res.ok && typeof body.error === 'string') throw new OdsayError(body.error, `경로 서버 오류 (${body.error})`);
-      return odsayRoutes(body, origin, destination, departAt);
+      const routes = odsayRoutes(body, origin, destination);
+      return addCrowding(routes, departAt, await congestionTable(), (arsId) => busArrivals(arsId));
     },
     async getArrivals(route, legIndex, now) {
       const leg = route.legs[legIndex];

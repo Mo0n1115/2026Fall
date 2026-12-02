@@ -49,7 +49,7 @@ const sample: OdsayResponse = {
 };
 
 describe('odsayRoutes', () => {
-  const [subway, bus] = odsayRoutes(sample, origin, destination, Date.UTC(2026, 11, 2, 5));
+  const [subway, bus] = odsayRoutes(sample, origin, destination);
 
   it('maps subway paths with direction, fast door, exit and station geometry', () => {
     expect(subway!.duration).toBe(41 * 60);
@@ -76,8 +76,8 @@ describe('odsayRoutes', () => {
     });
   });
 
-  it('labels crowding as demo and produces usable guidance', () => {
-    expect(subway!.legs[1]!.mode === 'SUBWAY' && subway!.legs[1]!.congestion?.source).toBe('demo');
+  it('leaves crowding to the provider and produces usable guidance', () => {
+    expect(subway!.legs[1]!.mode === 'SUBWAY' && subway!.legs[1]!.congestion).toBeNull();
     const steps = buildSteps(subway!);
     expect(steps[1]!.details).toContain('빠른 환승·하차 4-1');
     expect(steps.map((s) => s.kind)).toEqual(['walk', 'board', 'ride', 'board', 'ride', 'walk', 'arrive']);
@@ -85,8 +85,8 @@ describe('odsayRoutes', () => {
   });
 
   it('turns ODsay errors into readable messages', () => {
-    expect(() => odsayRoutes({ error: { code: '-98', msg: '출, 도착지가 700m이내입니다.' } }, origin, destination, 0)).toThrow(/700m/);
-    expect(() => odsayRoutes({ error: [{ code: '500', message: '서버 오류' }] }, origin, destination, 0)).toThrow(OdsayError);
-    expect(() => odsayRoutes({ error: { code: '6', msg: '서비스 지역이 아닙니다.' } }, origin, destination, 0)).toThrow(/지원하지 않는 지역/);
+    expect(() => odsayRoutes({ error: { code: '-98', msg: '출, 도착지가 700m이내입니다.' } }, origin, destination)).toThrow(/700m/);
+    expect(() => odsayRoutes({ error: [{ code: '500', message: '서버 오류' }] }, origin, destination)).toThrow(OdsayError);
+    expect(() => odsayRoutes({ error: { code: '6', msg: '서비스 지역이 아닙니다.' } }, origin, destination)).toThrow(/지원하지 않는 지역/);
   });
 });

@@ -17,6 +17,10 @@ export interface Congestion {
   level: 1 | 2 | 3 | 4;
   source: DataSource;
   observedAt: number;
+  /** Statistic only: average load in % of capacity (≈34% means every seat taken). */
+  percent?: number;
+  /** Human-readable basis, e.g. "평일 18시00분 통계". */
+  basis?: string;
 }
 
 export type Mode = 'WALK' | 'SUBWAY' | 'BUS';

@@ -8,6 +8,7 @@ export function SeatHint({ snapshot }: { snapshot: SeatingSnapshot | null | unde
   return (
     <span className="seat-hint">
       💺 <strong>{best.door}</strong> 문 · {best.car}호차 · 빈자리 {best.freeSeats}
+      {snapshot.source === 'demo' && <small className="demo-mark"> 예시</small>}
     </span>
   );
 }

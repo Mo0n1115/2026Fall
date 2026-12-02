@@ -1,22 +1,38 @@
-import { isTransit, type Route } from './types';
+import { isTransit, type Congestion, type Route } from './types';
+
+export interface RouteCrowding {
+  /** Time-weighted level over legs with data; null when no transit leg has data. */
+  level: number | null;
+  /** Some transit legs had no data and were left out of the average. */
+  partial: boolean;
+  /** Weakest source among the legs used: demo < statistic < realtime/forecast. */
+  source: Congestion['source'] | null;
+}
 
 /**
- * Time-weighted crowding of a route's transit legs.
- * Returns null when any transit leg lacks data: unknown crowding is never treated as quiet.
+ * Time-weighted crowding of a route's transit legs with data. Legs without data are left out
+ * (and flagged) rather than counted as quiet; a route with no data at all gets null.
  * A walk-only route has crowding 0.
  */
-export function routeCongestion(route: Route): number | null {
+export function routeCrowding(route: Route): RouteCrowding {
   const transit = route.legs.filter(isTransit);
-  if (!transit.length) return 0;
-  let weighted = 0;
-  let total = 0;
+  if (!transit.length) return { level: 0, partial: false, source: null };
+  let weighted = 0, total = 0, missing = 0;
+  let source: Congestion['source'] | null = null;
+  const rank = { demo: 0, statistic: 1, forecast: 2, realtime: 2 } as const;
   for (const leg of transit) {
-    if (!leg.congestion) return null;
+    if (!leg.congestion) {
+      missing++;
+      continue;
+    }
     weighted += leg.congestion.level * leg.duration;
     total += leg.duration;
+    if (!source || rank[leg.congestion.source] < rank[source]) source = leg.congestion.source;
   }
-  return total > 0 ? weighted / total : null;
+  return { level: total > 0 ? weighted / total : null, partial: missing > 0 && total > 0, source };
 }
+
+export const routeCongestion = (route: Route): number | null => routeCrowding(route).level;
 
 export type ComfortMiss = 'no-routes' | 'no-congestion-data';
 
