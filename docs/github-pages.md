@@ -11,6 +11,10 @@
 
 예상 기본 주소는 `https://mo0n1115.github.io/2026Fall/`이다. 배포 전에는 접속 가능하다고 보장할 수 없으며 실제 주소는 성공한 배포 결과를 기준으로 안내한다. Pages 설정을 나중에 켰다면 Actions에서 이 워크플로를 수동 실행할 수 있다.
 
+## 카카오맵 키
+
+저장소 Settings → Secrets and variables → Actions → Variables에 `KAKAO_MAP_KEY`(카카오 JavaScript 키)를 등록하고, 카카오 개발자 콘솔의 JavaScript SDK 도메인에 `https://mo0n1115.github.io`를 등록한다. 변수가 없으면 OpenStreetMap 지도로 배포된다. 변수를 바꾼 뒤에는 Actions에서 워크플로를 다시 실행해야 반영된다.
+
 ## 이후 변경
 
 `main`에 `web/` 또는 배포 워크플로 변경을 푸시하면 테스트·빌드 후 재배포한다. 각 푸시 전에 사용자 승인을 받는다. 테스트는 실제 교통 API 연동 검증을 대신하지 않는다.

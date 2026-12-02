@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GuidePanel } from './components/GuidePanel';
-import { MapView, type Insets } from './components/MapView';
+import { MapView, type MapEngine } from './components/MapView';
+import type { Insets } from './components/mapTypes';
 import { RouteDetail } from './components/RouteDetail';
 import { RouteList } from './components/RouteList';
 import { SearchForm, type Preference } from './components/SearchForm';
@@ -11,6 +12,8 @@ import { buildSteps, initialTracker, trackFix, type Suggestion, type Tracker } f
 import { recommend } from './domain/recommend';
 import type { Place, Route } from './domain/types';
 import { useGeolocation } from './hooks/useGeolocation';
+import { loadKakao, searchKakaoPlaces } from './map/kakao';
+import { kakaoTransitLink } from './map/links';
 import { useNow } from './hooks/useNow';
 import { useTransitData } from './hooks/useTransitData';
 
@@ -22,7 +25,7 @@ const provider = createDemoProvider();
 export function App() {
   const now = useNow();
   const geo = useGeolocation();
-  const [places, setPlaces] = useState<Place[]>([]);
+  const [engine, setEngine] = useState<MapEngine>({ kind: 'loading' });
   const [search, setSearch] = useState<Search | null>(null);
   const [load, setLoad] = useState<Load>({ state: 'idle' });
   const [preference, setPreference] = useState<Preference>('comfort');
@@ -52,8 +55,20 @@ export function App() {
   const guiding = guideStep !== null && !!selected;
 
   useEffect(() => {
+    loadKakao()
+      .then((kakao) => setEngine({ kind: 'kakao', kakao }))
+      .catch((e: Error) => setEngine({ kind: 'fallback', reason: e.message }));
+  }, []);
+
+  // Real place search when Kakao is available, demo stations otherwise.
+  const kakao = engine.kind === 'kakao' ? engine.kakao : null;
+  const searchPlaces = useCallback(
+    (q: string) => (kakao ? searchKakaoPlaces(kakao, q, geo.fix?.position) : provider.searchPlaces(q)),
+    [kakao, geo.fix?.position],
+  );
+
+  useEffect(() => {
     void provider.searchPlaces('').then((p) => {
-      setPlaces(p);
       const o = p.find((x) => x.id === 'seoul');
       const d = p.find((x) => x.id === 'jamsil');
       if (o && d) {
@@ -151,6 +166,7 @@ export function App() {
   return (
     <div className={`app ${guiding ? 'guiding' : ''} ${collapsed ? 'collapsed' : ''}`}>
       <MapView
+        engine={engine}
         routes={guiding && selected ? [selected] : routes}
         selectedId={selectedId}
         roles={roles}
@@ -217,7 +233,7 @@ export function App() {
           ) : (
             <>
               <SearchForm
-                places={places}
+                search={searchPlaces}
                 origin={origin}
                 destination={search?.destination ?? null}
                 preference={preference}
@@ -251,13 +267,25 @@ export function App() {
                 />
               )}
               {selected && load.state === 'done' && (
-                <RouteDetail route={selected} arrivals={arrivals} seating={seating} now={now} onStart={startGuide} />
+                <RouteDetail
+                  route={selected}
+                  arrivals={arrivals}
+                  seating={seating}
+                  now={now}
+                  onStart={startGuide}
+                  realRouteLink={search ? kakaoTransitLink(search.origin, search.destination) : null}
+                />
               )}
               <details className="about">
                 <summary>데이터 안내</summary>
                 <ul>
                   <li>경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.</li>
-                  <li>장소 검색은 예시 장소 {places.length}곳만 지원합니다.</li>
+                  <li>
+                    {engine.kind === 'kakao'
+                      ? '지도·장소 검색: 카카오맵 (실제 데이터)'
+                      : '지도: OpenStreetMap · 장소 검색: 예시 역 19곳 (카카오맵 미연결)'}
+                  </li>
+                  <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
                   <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
                   <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>
                   <li>위치는 화면을 보는 동안에만 쓰고 저장하거나 전송하지 않습니다. 지도 타일 요청에는 보이는 영역이 OpenStreetMap에 전달됩니다.</li>

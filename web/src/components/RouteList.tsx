@@ -16,7 +16,7 @@ interface Props {
 
 export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals, now, onSelect }: Props) {
   const rec = recommend(routes, extraMinutes);
-  if (!rec.fastest) return <p className="empty">이 구간의 경로를 찾지 못했어요.</p>;
+  if (!rec.fastest) return <p className="empty">예시 경로를 만들 수 없는 구간이에요 (200m~60km).</p>;
   const fastest = rec.fastest;
   const tags = (r: Route) => [
     ...(r.id === rec.comfortable?.id ? [['comfort', '편하게'] as const] : []),

@@ -5,6 +5,8 @@ export interface Place {
   id: string;
   name: string;
   position: LatLng;
+  /** Address or category line shown under search results. */
+  address?: string;
 }
 
 /** Where a value came from. `demo` is synthetic and must never be presented as live. */

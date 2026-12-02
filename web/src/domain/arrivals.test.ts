@@ -16,7 +16,10 @@ describe('arrivalState', () => {
     expect(arrivalState(snap, 0, 121_000).kind).toBe('stale');
     expect(arrivalState(null, 0, 0).kind).toBe('unknown');
     expect(arrivalState(snap, 1, 2_000).kind).toBe('unknown');
-    expect(arrivalState(snap, 0, 0).kind).toBe('unknown');
+    expect(arrivalState(snap, 0, -10_000).kind).toBe('unknown');
+  });
+  it('tolerates a few seconds of clock skew', () => {
+    expect(arrivalState(snap, 0, 0).kind).toBe('countdown');
   });
   it('formats', () => {
     expect(formatCountdown(125)).toBe('2분 05초');

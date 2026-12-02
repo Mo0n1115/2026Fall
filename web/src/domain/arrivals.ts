@@ -6,6 +6,9 @@ export type ArrivalState =
   | { kind: 'stale'; text: string }
   | { kind: 'unknown'; text: string };
 
+/** Tolerated difference between the data's clock and ours. */
+export const CLOCK_SKEW_MS = 5_000;
+
 export function formatCountdown(seconds: number): string {
   if (seconds < 60) return `${seconds}초`;
   const m = Math.floor(seconds / 60);
@@ -22,7 +25,8 @@ export function arrivalState(snapshot: ArrivalSnapshot | null | undefined, index
   if (!snapshot || !vehicle || !Number.isFinite(vehicle.arrivalAt) || !(snapshot.validForMs > 0))
     return { kind: 'unknown', text: '정보 없음' };
   const age = now - snapshot.observedAt;
-  if (age < 0) return { kind: 'unknown', text: '시각 확인 필요' };
+  // A snapshot a few seconds "in the future" is just tick timing / clock skew; more is an error.
+  if (age < -CLOCK_SKEW_MS) return { kind: 'unknown', text: '시각 확인 필요' };
   if (age >= snapshot.validForMs) return { kind: 'stale', text: '갱신 필요' };
   const seconds = Math.ceil((vehicle.arrivalAt - now) / 1000);
   if (seconds <= 0) return { kind: 'due', text: '곧 도착 · 확인 필요' };

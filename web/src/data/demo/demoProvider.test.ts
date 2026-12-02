@@ -34,6 +34,15 @@ describe('demo provider', () => {
     expect(summary(departAt)).toEqual(summary(departAt + 60_000));
   });
 
+  it('handles arbitrary places and refuses far-apart pairs', () => {
+    const cafe = { id: 'kakao:1', name: '어느 카페', position: [37.5, 127.03] as const };
+    const routes = generateRoutes(cafe, DEMO_PLACES[0]!, departAt);
+    expect(routes.length).toBeGreaterThan(0);
+    expect(JSON.stringify(routes)).not.toContain('어느 카페역');
+    const busan = { id: 'kakao:2', name: '부산역', position: [35.115, 129.041] as const };
+    expect(generateRoutes(DEMO_PLACES[0]!, busan, departAt)).toEqual([]);
+  });
+
   it('searches by partial name, ignoring a trailing 역', () => {
     expect(searchDemoPlaces('잠실역').map((p) => p.name)).toEqual(['잠실']);
     expect(searchDemoPlaces('강').length).toBeGreaterThan(0);

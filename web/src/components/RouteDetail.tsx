@@ -9,17 +9,25 @@ interface Props {
   seating: Map<number, SeatingSnapshot | null>;
   now: number;
   onStart(): void;
+  realRouteLink: string | null;
 }
 
 const icon = { walk: '🚶', transfer: '↔', board: '⬆', ride: '⬇', arrive: '⚑' } as const;
 
-export function RouteDetail({ route, arrivals, seating, now, onStart }: Props) {
+export function RouteDetail({ route, arrivals, seating, now, onStart, realRouteLink }: Props) {
   const steps = buildSteps(route);
   return (
     <section className="detail" aria-label="선택한 경로">
-      <button className="primary wide" onClick={onStart}>
-        안내 시작
-      </button>
+      <div className="detail-actions">
+        <button className="primary wide" onClick={onStart}>
+          안내 시작
+        </button>
+        {realRouteLink && (
+          <a className="ghost link-out" href={realRouteLink} target="_blank" rel="noopener noreferrer">
+            카카오맵에서 실제 경로 보기 ↗
+          </a>
+        )}
+      </div>
       <ol className="timeline">
         {steps.map((s, i) => {
           const leg = route.legs[s.legIndex]!;

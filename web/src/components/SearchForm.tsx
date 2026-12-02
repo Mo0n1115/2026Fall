@@ -1,81 +1,72 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Place } from '../domain/types';
+import { PlaceInput } from './PlaceInput';
 
 export type Preference = 'comfort' | 'fast';
 
 interface Props {
-  places: Place[];
   origin: Place | null;
   destination: Place | null;
   preference: Preference;
   extraMinutes: number;
   locating: boolean;
+  search(query: string): Promise<Place[]>;
   onSearch(origin: Place, destination: Place): void;
   onUseLocation(): void;
   onPreference(p: Preference): void;
   onExtraMinutes(m: number): void;
 }
 
-const norm = (s: string) => s.replace(/\s+/g, '').replace(/역$/, '');
-
 export function SearchForm(props: Props) {
-  const { places, origin, destination } = props;
-  const [from, setFrom] = useState(origin?.name ?? '');
-  const [to, setTo] = useState(destination?.name ?? '');
+  const [from, setFrom] = useState<Place | null>(props.origin);
+  const [to, setTo] = useState<Place | null>(props.destination);
   const [error, setError] = useState<string | null>(null);
-  const [synced, setSynced] = useState({ origin, destination });
-  if (origin !== synced.origin || destination !== synced.destination) {
-    // Sync when places are set from outside (initial load, "현재 위치", re-route).
-    setSynced({ origin, destination });
-    if (origin && origin !== synced.origin) setFrom(origin.name);
-    if (destination && destination !== synced.destination) setTo(destination.name);
-  }
-
-  const resolve = (text: string) =>
-    text === origin?.name && origin ? origin : places.find((p) => norm(p.name) === norm(text)) ?? null;
+  useEffect(() => setFrom(props.origin), [props.origin]);
+  useEffect(() => setTo(props.destination), [props.destination]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const o = resolve(from.trim());
-    const d = resolve(to.trim());
-    if (!o || !d) return setError(`${!o ? '출발지' : '목적지'}를 목록에서 골라 주세요`);
-    if (o.id === d.id) return setError('출발지와 목적지가 같아요');
+    if (!from || !to) return setError(`${!from ? '출발지' : '목적지'}를 검색 결과에서 골라 주세요`);
+    if (from.id === to.id) return setError('출발지와 목적지가 같아요');
     setError(null);
-    props.onSearch(o, d);
+    props.onSearch(from, to);
   };
 
   return (
     <form className="search" onSubmit={submit} noValidate>
-      <datalist id="places">
-        {places.map((p) => (
-          <option key={p.id} value={p.name} />
-        ))}
-      </datalist>
       <div className="search-fields">
-        <label className="field">
-          <span className="dot from" aria-hidden="true" />
-          <span className="sr-only">출발지</span>
-          <input list="places" value={from} onChange={(e) => setFrom(e.target.value)} placeholder="출발지" autoComplete="off" />
-          <button type="button" className="ghost small" onClick={props.onUseLocation} disabled={props.locating}>
-            {props.locating ? '확인 중…' : '◎ 현재 위치'}
-          </button>
-        </label>
-        <label className="field">
-          <span className="dot to" aria-hidden="true" />
-          <span className="sr-only">목적지</span>
-          <input list="places" value={to} onChange={(e) => setTo(e.target.value)} placeholder="목적지" autoComplete="off" />
-          <button
-            type="button"
-            className="ghost small"
-            aria-label="출발지와 목적지 바꾸기"
-            onClick={() => {
-              setFrom(to);
-              setTo(from);
-            }}
-          >
-            ⇅
-          </button>
-        </label>
+        <PlaceInput
+          label="출발지"
+          dot="from"
+          value={from}
+          onChange={setFrom}
+          search={props.search}
+          trailing={
+            <button type="button" className="ghost small" onClick={props.onUseLocation} disabled={props.locating}>
+              {props.locating ? '확인 중…' : '◎ 현재 위치'}
+            </button>
+          }
+        />
+        <PlaceInput
+          label="목적지"
+          dot="to"
+          value={to}
+          onChange={setTo}
+          search={props.search}
+          trailing={
+            <button
+              type="button"
+              className="ghost small"
+              aria-label="출발지와 목적지 바꾸기"
+              onClick={() => {
+                setFrom(to);
+                setTo(from);
+              }}
+            >
+              ⇅
+            </button>
+          }
+        />
       </div>
       <div className="search-row">
         <div className="segmented" role="radiogroup" aria-label="이동 성향">

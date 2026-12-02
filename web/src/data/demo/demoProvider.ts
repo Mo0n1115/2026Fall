@@ -118,12 +118,20 @@ class RouteBuilder {
 
 const place = (id: string, name: string, position: LatLng): Place => ({ id, name, position });
 const withStation = (name: string) => (name.endsWith('역') ? name : `${name}역`);
-const stationName = (p: Place) => withStation(p.id === 'current' ? nearestName(p.position) ?? '근처' : p.name);
+/** A station label for any place: its own name if it is a station, else the nearest demo station. */
+function stationName(p: Place): string {
+  if (p.id !== 'current' && (p.id.startsWith('kakao:') ? /역$/.test(p.name) : true)) return withStation(p.name);
+  return withStation(nearestName(p.position) ?? '근처');
+}
+const stopName = (p: Place) => `${p.id === 'current' ? '근처' : p.name.replace(/역$/, '')} 정류장`;
+
+/** Demo routes are only generated within this straight-line distance. */
+export const MAX_DEMO_DISTANCE_M = 60_000;
 
 export function generateRoutes(origin: Place, destination: Place, departAt: number): Route[] {
   const o = origin.position, d = destination.position;
   const dist = distanceM(o, d);
-  if (dist < 200) return [];
+  if (dist < 200 || dist > MAX_DEMO_DISTANCE_M) return [];
   const bucket = Math.floor(departAt / 600_000); // stable for 10 minutes
   const rng = seeded(`${origin.id}|${destination.id}|${o.join()}|${d.join()}|${bucket}`);
   const id = (kind: string) => `${origin.id}>${destination.id}:${kind}`;
@@ -166,8 +174,8 @@ export function generateRoutes(origin: Place, destination: Place, departAt: numb
 
   // Direct bus: little walking, slower.
   {
-    const ob = place('ob', `${origin.id === 'current' ? '근처' : origin.name} 정류장`, offset(o, d, between(rng, 90, 180), 60));
-    const db = place('db', `${destination.name} 정류장`, offset(d, o, between(rng, 90, 180), -60));
+    const ob = place('ob', stopName(origin), offset(o, d, between(rng, 90, 180), 60));
+    const db = place('db', stopName(destination), offset(d, o, between(rng, 90, 180), -60));
     const line = rng() < 0.5 ? `간선 ${intBetween(rng, 100, 799)}` : `지선 ${intBetween(rng, 1000, 7999)}`;
     routes.push(
       new RouteBuilder(rng, departAt)
@@ -182,7 +190,7 @@ export function generateRoutes(origin: Place, destination: Place, departAt: numb
   if (dist >= 3500) {
     const m = offset(lerp(o, d, between(rng, 0.35, 0.5)), d, 0, between(rng, -0.1, 0.1) * dist);
     const mName = nearestName(m, [origin.name, destination.name]) ?? '중간';
-    const ob = place('ob2', `${origin.id === 'current' ? '근처' : origin.name} 정류장`, offset(o, m, between(rng, 90, 200), -50));
+    const ob = place('ob2', stopName(origin), offset(o, m, between(rng, 90, 200), -50));
     const mb = place('mb', `${mName} 정류장`, m);
     const ms = place('ms', withStation(mName), offset(m, d, 120, 80));
     const ds = place('ds3', stationName(destination), offset(d, m, between(rng, 200, 400)));

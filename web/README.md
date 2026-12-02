@@ -1,4 +1,4 @@
-# 틈 웹앱 (v0.2)
+# 틈 웹앱 (v0.3)
 
 Vite + React + TypeScript로 다시 만든 시제품입니다. 핵심 아이디어는 그대로입니다.
 
@@ -7,7 +7,21 @@ Vite + React + TypeScript로 다시 만든 시제품입니다. 핵심 아이디�
 - **칸별 착석 추천**: 일반석 빈자리 많은 칸 → 서 있는 승객 적은 칸. 노약자석·임산부석은 계산에 넣지 않습니다.
 - **GPS 연동**: 안내 중 위치를 경로에 맞춰 보고, 같은 결과가 2번 연속 나오면 다음 단계 이동·경로 이탈(현재 위치에서 다시 찾기)·도착을 제안합니다. 정확도가 120m보다 나쁘면 판단하지 않고, 안내가 뒤로 가지 않습니다. 자동으로 단계를 바꾸지 않고 사용자가 누르게 합니다.
 
-모든 경로·혼잡도·도착·좌석은 **합성 예시**입니다. 노선 이름(초록선, 간선 123 등)은 가상이고 선형은 개략선입니다.
+- **카카오맵**: 키가 있으면 카카오 지도와 실제 장소 검색(키워드 자동완성)을 씁니다. 키가 없거나 로드에 실패하면 OpenStreetMap 지도와 예시 역 19곳 검색으로 자동 전환합니다.
+- **카카오맵 실제 경로 링크**: 카카오맵 웹 API에는 대중교통 길찾기가 없으므로, 선택한 출발지·목적지로 카카오맵 대중교통 길찾기(`map.kakao.com/link/by/traffic/…`)를 여는 버튼을 둡니다.
+
+경로·혼잡도·도착·좌석은 여전히 **합성 예시**입니다(출발·도착 장소만 실제). 노선 이름(초록선, 간선 123 등)은 가상이고 선형은 개략선입니다. 예시 경로는 직선거리 200m~60km 사이에서만 만듭니다.
+
+## 카카오맵 키 설정
+
+1. [카카오 개발자 콘솔](https://developers.kakao.com/console/app)에서 앱을 만듭니다.
+2. [앱] → [앱 설정] → [앱] → [플랫폼 키]에서 **JavaScript 키**를 고르고, JavaScript SDK 도메인에 다음을 등록합니다.
+   - `https://mo0n1115.github.io` (배포 사이트)
+   - `http://localhost:5173` (개발 서버), 필요하면 `http://localhost:4173` (미리보기)
+3. 배포: GitHub 저장소 Settings → Secrets and variables → Actions → **Variables**에 `KAKAO_MAP_KEY`로 JavaScript 키를 넣습니다. 다음 배포부터 적용됩니다.
+4. 로컬: `web/.env.local`에 `VITE_KAKAO_MAP_KEY=키`를 적습니다(커밋되지 않음).
+
+JavaScript 키는 페이지 소스에 그대로 보이는 공개용 키이며, 등록한 도메인에서만 동작합니다. REST API 키·Admin 키는 브라우저 코드에 넣지 않습니다.
 
 ## 실행
 
@@ -33,8 +47,12 @@ src/
   data/
     provider.ts    TransitProvider 인터페이스 (장소 검색, 경로, 도착, 좌석)
     demo/          예시 장소 19곳과 결정적(seeded) 경로·도착·좌석 생성기
+  map/
+    kakao.ts       카카오 SDK 로더(autoload=false, 10초 시간 제한), 장소 키워드 검색
+    links.ts       카카오맵 대중교통 길찾기 링크
   hooks/           useGeolocation, useNow, useTransitData
-  components/      MapView(Leaflet), SearchForm, RouteList, RouteDetail, GuidePanel …
+  components/      MapView(카카오/OSM 전환), KakaoMapView, LeafletMapView(대체 시에만 로드),
+                   PlaceInput(자동완성), SearchForm, RouteList, RouteDetail, GuidePanel …
 ```
 
 ### 실제 데이터로 바꾸기
@@ -44,5 +62,5 @@ src/
 ## 위치와 지도
 
 - 위치는 화면을 보는 동안에만 쓰고(`watchPosition`), 안내 종료·화면 해제 시 끕니다. 저장하거나 전송하지 않습니다.
-- 지도는 Leaflet + OpenStreetMap 타일입니다. 타일 요청에는 보이는 지도 영역이 OpenStreetMap에 전달됩니다.
+- 지도는 카카오맵(대체: Leaflet + OpenStreetMap)입니다. 지도 타일 요청에는 보이는 지도 영역이, 장소 검색에는 검색어와 현재 위치(켜져 있으면 검색 기준점)가 카카오에 전달됩니다.
 - 잠금 화면·백그라운드 추적과 하차 알림은 지원하지 않습니다. 실제 기기 검증이 필요합니다.

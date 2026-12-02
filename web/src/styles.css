@@ -262,3 +262,27 @@ p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Place search suggestions */
+.field { position: relative; }
+.suggestions {
+  position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 4px);
+  max-height: 260px; overflow-y: auto; padding: 4px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+}
+.suggestions li { display: grid; gap: 1px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.suggestions li.active, .suggestions li:hover { background: var(--surface-2); }
+.s-name { font-weight: 600; }
+.s-addr { font-size: 12px; color: var(--muted); }
+
+.detail-actions { display: grid; gap: 8px; }
+.link-out { display: flex; align-items: center; justify-content: center; text-decoration: none; color: var(--text); font-size: 14px; }
+
+/* Kakao map overlays (CustomOverlay anchors handle centring) */
+.kakao-map { transition: bottom 0.15s ease; }
+.time-badge.kmap { position: static; transform: none; font: inherit; font-size: 11px; }
+.kmap-dot { display: block; border-radius: 50%; box-sizing: border-box; }
+.kmap-dot.node { width: 12px; height: 12px; background: #fff; border: 3px solid var(--comfort); }
+.kmap-dot.origin { width: 18px; height: 18px; background: #fff; border: 4px solid var(--comfort); box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); }
+.kmap-dot.dest { width: 20px; height: 20px; background: var(--busy); border: 3px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); }
+.kmap-dot.me { width: 18px; height: 18px; background: var(--fast); border: 3px solid #fff; box-shadow: 0 0 0 4px rgb(37 99 235 / 0.25); }
