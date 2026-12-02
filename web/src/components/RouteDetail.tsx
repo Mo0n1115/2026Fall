@@ -1,0 +1,61 @@
+import { buildSteps } from '../domain/guidance';
+import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
+import { ArrivalText, CongestionBadge } from './Badges';
+import { CarGrid, SeatHint } from './Seating';
+
+interface Props {
+  route: Route;
+  arrivals: Map<number, ArrivalSnapshot | null>;
+  seating: Map<number, SeatingSnapshot | null>;
+  now: number;
+  onStart(): void;
+}
+
+const icon = { walk: '🚶', transfer: '↔', board: '⬆', ride: '⬇', arrive: '⚑' } as const;
+
+export function RouteDetail({ route, arrivals, seating, now, onStart }: Props) {
+  const steps = buildSteps(route);
+  return (
+    <section className="detail" aria-label="선택한 경로">
+      <button className="primary wide" onClick={onStart}>
+        안내 시작
+      </button>
+      <ol className="timeline">
+        {steps.map((s, i) => {
+          const leg = route.legs[s.legIndex]!;
+          return (
+            <li key={i} className={`step ${s.kind} ${leg.mode.toLowerCase()}`}>
+              <span className="step-icon" aria-hidden="true">
+                {icon[s.kind]}
+              </span>
+              <div className="step-body">
+                <p className="step-title">{s.title}</p>
+                {s.details.length > 0 && <p className="step-details">{s.details.join(' · ')}</p>}
+                {s.kind === 'board' && leg.mode !== 'WALK' && (
+                  <div className="step-extra">
+                    <p className="facts">
+                      <ArrivalText snapshot={arrivals.get(s.legIndex)} index={0} now={now} />
+                      <span className="muted">
+                        다음 <ArrivalText snapshot={arrivals.get(s.legIndex)} index={1} now={now} />
+                      </span>
+                      <CongestionBadge level={leg.congestion?.level ?? null} source={leg.congestion?.source} />
+                    </p>
+                    {leg.mode === 'SUBWAY' && (
+                      <details className="seats">
+                        <summary>
+                          <SeatHint snapshot={seating.get(s.legIndex)} />
+                        </summary>
+                        <CarGrid snapshot={seating.get(s.legIndex)} />
+                        <p className="fine">일반석 기준 · 노약자석·임산부석 제외 · 착석 보장 아님</p>
+                      </details>
+                    )}
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}

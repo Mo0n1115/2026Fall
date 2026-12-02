@@ -1,0 +1,79 @@
+import { recommend, routeCongestion } from '../domain/recommend';
+import { isTransit, type ArrivalSnapshot, type Route } from '../domain/types';
+import { ArrivalText, CongestionBadge } from './Badges';
+import { clock, meters, mins } from './format';
+import { LegBar } from './LegBar';
+
+interface Props {
+  routes: Route[];
+  extraMinutes: number;
+  selectedId: string | null;
+  departAt: number;
+  arrivals: Map<number, ArrivalSnapshot | null>;
+  now: number;
+  onSelect(id: string): void;
+}
+
+export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals, now, onSelect }: Props) {
+  const rec = recommend(routes, extraMinutes);
+  if (!rec.fastest) return <p className="empty">이 구간의 경로를 찾지 못했어요.</p>;
+  const fastest = rec.fastest;
+  const tags = (r: Route) => [
+    ...(r.id === rec.comfortable?.id ? [['comfort', '편하게'] as const] : []),
+    ...(r.id === fastest.id ? [['fast', '가장 빠르게'] as const] : []),
+  ];
+  const ordered = [
+    ...new Set([rec.comfortable, fastest, ...rec.ranked, ...[...routes].sort((a, b) => a.duration - b.duration)]),
+  ].filter((r): r is Route => !!r);
+  const featured = ordered.filter((r) => tags(r).length);
+  const others = ordered.filter((r) => !tags(r).length);
+
+  const card = (r: Route) => {
+    const selected = r.id === selectedId;
+    const firstTransit = r.legs.findIndex(isTransit);
+    const first = r.legs[firstTransit];
+    return (
+      <li key={r.id}>
+        <button className={`route-card ${selected ? 'selected' : ''}`} aria-pressed={selected} onClick={() => onSelect(r.id)}>
+          <span className="route-tags">
+            {tags(r).map(([k, label]) => (
+              <span key={k} className={`tag ${k}`}>
+                {label}
+              </span>
+            ))}
+            <CongestionBadge level={routeCongestion(r)} source={r.source} />
+          </span>
+          <span className="route-time">
+            <strong>{mins(r.duration)}</strong>분<span className="arrive">{clock(departAt + r.duration * 1000)} 도착</span>
+          </span>
+          <span className="route-meta">
+            {r.duration > fastest.duration && <span>+{mins(r.duration - fastest.duration)}분</span>}
+            <span>환승 {r.transfers}</span>
+            <span>도보 {meters(r.walkDistance)}</span>
+          </span>
+          <LegBar route={r} />
+          {selected && first && isTransit(first) && (
+            <span className="route-next">
+              {first.line} · {first.from.name} <ArrivalText snapshot={arrivals.get(firstTransit)} index={0} now={now} />
+            </span>
+          )}
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <div className="routes">
+      {rec.comfortMiss === 'no-congestion-data' && (
+        <p className="note">+{extraMinutes}분 안에서 혼잡도를 비교할 수 있는 경로가 없어요. 추가 허용 시간을 늘려 보세요.</p>
+      )}
+      <ul className="route-list">{featured.map(card)}</ul>
+      {others.length > 0 && (
+        <details className="more">
+          <summary>다른 경로 {others.length}개</summary>
+          <ul className="route-list">{others.map(card)}</ul>
+        </details>
+      )}
+    </div>
+  );
+}

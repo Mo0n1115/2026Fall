@@ -1,0 +1,272 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { GuidePanel } from './components/GuidePanel';
+import { MapView, type Insets } from './components/MapView';
+import { RouteDetail } from './components/RouteDetail';
+import { RouteList } from './components/RouteList';
+import { SearchForm, type Preference } from './components/SearchForm';
+import { mins } from './components/format';
+import { createDemoProvider } from './data/demo/demoProvider';
+import { currentLocationPlace } from './data/provider';
+import { buildSteps, initialTracker, trackFix, type Suggestion, type Tracker } from './domain/guidance';
+import { recommend } from './domain/recommend';
+import type { Place, Route } from './domain/types';
+import { useGeolocation } from './hooks/useGeolocation';
+import { useNow } from './hooks/useNow';
+import { useTransitData } from './hooks/useTransitData';
+
+type Search = { origin: Place; destination: Place; departAt: number };
+type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; message: string } | { state: 'done'; routes: Route[] };
+
+const provider = createDemoProvider();
+
+export function App() {
+  const now = useNow();
+  const geo = useGeolocation();
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [search, setSearch] = useState<Search | null>(null);
+  const [load, setLoad] = useState<Load>({ state: 'idle' });
+  const [preference, setPreference] = useState<Preference>('comfort');
+  const [extraMinutes, setExtraMinutes] = useState(15);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [guideStep, setGuideStep] = useState<number | null>(null);
+  const [hint, setHint] = useState<Omit<Suggestion, 'tracker'>>({});
+  const tracker = useRef<Tracker>(initialTracker);
+  const [follow, setFollow] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [wantOrigin, setWantOrigin] = useState(false);
+  const [origin, setOrigin] = useState<Place | null>(null);
+  const sheet = useRef<HTMLElement>(null);
+  const [insets, setInsets] = useState<Insets>({ top: 0, right: 0, bottom: 0, left: 0 });
+
+  const routes = load.state === 'done' ? load.routes : [];
+  const rec = useMemo(() => recommend(routes, extraMinutes), [routes, extraMinutes]);
+  const roles = useMemo(() => {
+    const m = new Map<string, 'comfort' | 'fast'>();
+    if (rec.fastest) m.set(rec.fastest.id, 'fast');
+    if (rec.comfortable) m.set(rec.comfortable.id, 'comfort'); // comfort wins when both are the same route
+    return m;
+  }, [rec]);
+  const selected = routes.find((r) => r.id === selectedId) ?? null;
+  const steps = useMemo(() => (selected ? buildSteps(selected) : []), [selected]);
+  const { arrivals, seating } = useTransitData(provider, selected, now);
+  const guiding = guideStep !== null && !!selected;
+
+  useEffect(() => {
+    void provider.searchPlaces('').then((p) => {
+      setPlaces(p);
+      const o = p.find((x) => x.id === 'seoul');
+      const d = p.find((x) => x.id === 'jamsil');
+      if (o && d) {
+        setOrigin(o);
+        setSearch({ origin: o, destination: d, departAt: Date.now() });
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!search) return;
+    let live = true;
+    setLoad({ state: 'loading' });
+    provider
+      .findRoutes(search.origin, search.destination, search.departAt)
+      .then((r) => live && setLoad({ state: 'done', routes: r }))
+      .catch(() => live && setLoad({ state: 'error', message: '경로를 불러오지 못했어요' }));
+    return () => {
+      live = false;
+    };
+  }, [search]);
+
+  // Keep the selection on the preferred recommendation whenever inputs change.
+  useEffect(() => {
+    const pick = preference === 'fast' ? rec.fastest : rec.comfortable ?? rec.fastest;
+    setSelectedId(pick?.id ?? null);
+  }, [rec, preference]);
+
+  // "현재 위치" as origin: wait for the first fix.
+  useEffect(() => {
+    if (wantOrigin && geo.fix) {
+      setWantOrigin(false);
+      setOrigin(currentLocationPlace(geo.fix.position));
+    }
+    if (wantOrigin && (geo.status === 'denied' || geo.status === 'unsupported')) setWantOrigin(false);
+  }, [wantOrigin, geo.fix, geo.status]);
+
+  // GPS-driven step suggestions during guidance.
+  useEffect(() => {
+    if (!guiding || !geo.fix || !selected) return;
+    const s = trackFix(selected, steps, guideStep, tracker.current, geo.fix);
+    tracker.current = s.tracker;
+    setHint({ advanceTo: s.advanceTo, offRoute: s.offRoute, arrived: s.arrived });
+  }, [geo.fix]); // eslint-disable-line
+
+  // Map padding follows the panel so routes are never hidden under it.
+  useLayoutEffect(() => {
+    const el = sheet.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      const desktop = window.matchMedia('(min-width: 900px)').matches;
+      setInsets(desktop ? { top: 0, right: 0, bottom: 0, left: r.right } : { top: 64, right: 0, bottom: window.innerHeight - r.top, left: 0 });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [guiding]);
+
+  const startGuide = () => {
+    tracker.current = initialTracker;
+    setHint({});
+    setGuideStep(0);
+    setCollapsed(false);
+    geo.start();
+  };
+  const endGuide = useCallback(() => {
+    setGuideStep(null);
+    setHint({});
+    setFollow(false);
+    geo.stop();
+  }, [geo]);
+  const goStep = (i: number) => {
+    setGuideStep(Math.max(0, Math.min(steps.length - 1, i)));
+    tracker.current = initialTracker;
+    setHint({});
+    setFollow(false);
+  };
+  const reroute = () => {
+    if (!geo.fix || !search) return;
+    const here = currentLocationPlace(geo.fix.position);
+    endGuide();
+    setOrigin(here);
+    setSearch({ origin: here, destination: search.destination, departAt: Date.now() });
+  };
+
+  const focusLeg = guiding ? steps[guideStep]?.legIndex ?? null : null;
+  const departAt = search?.departAt ?? now;
+
+  return (
+    <div className={`app ${guiding ? 'guiding' : ''} ${collapsed ? 'collapsed' : ''}`}>
+      <MapView
+        routes={guiding && selected ? [selected] : routes}
+        selectedId={selectedId}
+        roles={roles}
+        focusLeg={focusLeg}
+        origin={search?.origin ?? null}
+        destination={search?.destination ?? null}
+        fix={geo.fix}
+        follow={follow}
+        insets={insets}
+        onSelect={(id) => !guiding && setSelectedId(id)}
+        onFollowChange={setFollow}
+      />
+
+      <header className="topbar">
+        <span className="brand">
+          틈<small>TEUM</small>
+        </span>
+        <span className="demo-flag" title="경로·혼잡도·도착·좌석은 모두 합성 예시입니다">예시 데이터</span>
+      </header>
+
+      <button
+        className={`locate ${follow ? 'on' : ''}`}
+        aria-pressed={follow}
+        aria-label="내 위치 따라가기"
+        onClick={() => {
+          if (!geo.active) geo.start();
+          setFollow(true);
+        }}
+      >
+        ◎
+      </button>
+
+      <main ref={sheet} className="sheet" aria-label={guiding ? '길 안내' : '경로 찾기'}>
+        <button
+          className="sheet-handle"
+          aria-expanded={!collapsed}
+          aria-controls="sheet-body"
+          onClick={() => setCollapsed((c) => !c)}
+        >
+          <span aria-hidden="true" />
+          <span className="sr-only">{collapsed ? '패널 펼치기' : '패널 접기'}</span>
+          {collapsed && selected && (
+            <span className="collapsed-summary">
+              {mins(selected.duration)}분 · {roles.get(selected.id) === 'fast' ? '가장 빠르게' : roles.get(selected.id) === 'comfort' ? '편하게' : '다른 경로'}
+            </span>
+          )}
+        </button>
+        <div id="sheet-body" className="sheet-body" hidden={collapsed}>
+          {guiding && selected ? (
+            <GuidePanel
+              route={selected}
+              steps={steps}
+              step={guideStep}
+              arrivals={arrivals}
+              seating={seating}
+              now={now}
+              geo={geo}
+              hint={hint}
+              onStep={goStep}
+              onToggleGps={() => (geo.active ? geo.stop() : geo.start())}
+              onReroute={reroute}
+              onEnd={endGuide}
+            />
+          ) : (
+            <>
+              <SearchForm
+                places={places}
+                origin={origin}
+                destination={search?.destination ?? null}
+                preference={preference}
+                extraMinutes={extraMinutes}
+                locating={wantOrigin}
+                onSearch={(o, d) => {
+                  setOrigin(o);
+                  setSearch({ origin: o, destination: d, departAt: Date.now() });
+                }}
+                onUseLocation={() => {
+                  setWantOrigin(true);
+                  geo.start();
+                }}
+                onPreference={setPreference}
+                onExtraMinutes={setExtraMinutes}
+              />
+              {(geo.status === 'denied' || geo.status === 'unsupported') && (
+                <p className="note">위치를 쓸 수 없어요 · 출발지를 직접 골라 주세요</p>
+              )}
+              {load.state === 'loading' && <p className="loading">경로를 찾는 중…</p>}
+              {load.state === 'error' && <p className="error">{load.message}</p>}
+              {load.state === 'done' && (
+                <RouteList
+                  routes={routes}
+                  extraMinutes={extraMinutes}
+                  selectedId={selectedId}
+                  departAt={departAt}
+                  arrivals={arrivals}
+                  now={now}
+                  onSelect={setSelectedId}
+                />
+              )}
+              {selected && load.state === 'done' && (
+                <RouteDetail route={selected} arrivals={arrivals} seating={seating} now={now} onStart={startGuide} />
+              )}
+              <details className="about">
+                <summary>데이터 안내</summary>
+                <ul>
+                  <li>경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.</li>
+                  <li>장소 검색은 예시 장소 {places.length}곳만 지원합니다.</li>
+                  <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
+                  <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>
+                  <li>위치는 화면을 보는 동안에만 쓰고 저장하거나 전송하지 않습니다. 지도 타일 요청에는 보이는 영역이 OpenStreetMap에 전달됩니다.</li>
+                </ul>
+              </details>
+            </>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

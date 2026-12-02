@@ -1,0 +1,89 @@
+/** [lat, lng] in WGS84. */
+export type LatLng = readonly [number, number];
+
+export interface Place {
+  id: string;
+  name: string;
+  position: LatLng;
+}
+
+/** Where a value came from. `demo` is synthetic and must never be presented as live. */
+export type DataSource = 'realtime' | 'forecast' | 'statistic' | 'demo';
+
+/** Crowding on a 1 (여유) – 4 (매우 혼잡) scale. Missing data is `null`, never "low". */
+export interface Congestion {
+  level: 1 | 2 | 3 | 4;
+  source: DataSource;
+  observedAt: number;
+}
+
+export type Mode = 'WALK' | 'SUBWAY' | 'BUS';
+
+interface LegBase {
+  mode: Mode;
+  /** Seconds. */
+  duration: number;
+  /** Metres. */
+  distance: number;
+  from: Place;
+  to: Place;
+  /** Geometry of the leg; schematic in demo data. */
+  path: LatLng[];
+}
+
+export interface WalkLeg extends LegBase {
+  mode: 'WALK';
+}
+
+export interface TransitLeg extends LegBase {
+  mode: 'SUBWAY' | 'BUS';
+  line: string;
+  /** Direction / destination shown on the vehicle. */
+  headsign: string;
+  stops: number;
+  congestion: Congestion | null;
+  /** Subway exit number at `to`, if known. */
+  exit?: string;
+}
+
+export type Leg = WalkLeg | TransitLeg;
+
+export interface Route {
+  id: string;
+  legs: Leg[];
+  /** Seconds, including walking and waiting. */
+  duration: number;
+  transfers: number;
+  walkDistance: number;
+  source: DataSource;
+}
+
+export interface Vehicle {
+  id: string;
+  /** Epoch ms of predicted arrival at the boarding stop. */
+  arrivalAt: number;
+}
+
+export interface ArrivalSnapshot {
+  source: DataSource;
+  observedAt: number;
+  validForMs: number;
+  vehicles: Vehicle[];
+}
+
+export interface CarOccupancy {
+  car: number;
+  /** Boarding door label, e.g. "3-2". Not a platform number. */
+  door: string;
+  generalSeats: number;
+  occupiedGeneralSeats: number;
+  standing: number;
+}
+
+export interface SeatingSnapshot {
+  source: DataSource;
+  observedAt: number;
+  cars: CarOccupancy[];
+}
+
+export const isTransit = (leg: Leg): leg is TransitLeg => leg.mode !== 'WALK';
