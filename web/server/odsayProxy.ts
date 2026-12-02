@@ -34,12 +34,14 @@ function coord(value: string | null, min: number, max: number): number | null {
 }
 
 /**
- * Only the 틈 page itself may spend the daily quota: same-origin browser requests
- * (Sec-Fetch-Site) or explicitly allowed dev origins. Non-browser clients can forge
- * these headers, so this limits casual abuse only.
+ * Only the 틈 page itself may spend the daily quota: same-origin browser requests,
+ * a URL typed into the address bar (Sec-Fetch-Site: none, handy for checking the API by hand)
+ * or explicitly allowed dev origins. Other websites' requests are refused. Non-browser
+ * clients can forge these headers, so this limits casual abuse only.
  */
 export function isAllowedCaller(request: Request, env: ProxyEnv): boolean {
-  if (request.headers.get('sec-fetch-site') === 'same-origin') return true;
+  const site = request.headers.get('sec-fetch-site');
+  if (site === 'same-origin' || site === 'none') return true;
   const origin = request.headers.get('origin');
   const self = new URL(request.url).origin;
   const list = [self, ...(env.ALLOWED_ORIGINS || DEFAULT_ORIGINS).split(',').map((s) => s.trim())];

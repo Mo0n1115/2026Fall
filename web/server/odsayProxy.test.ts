@@ -16,6 +16,13 @@ describe('handleRoute', () => {
     expect((await handleRoute(req('/api/route?sx=&sy=37.5&ex=127.1&ey=37.51'), env)).status).toBe(400);
   });
 
+  it('allows a URL typed into the address bar but not other sites', async () => {
+    const typed = await handleRoute(req('/api/route?sx=127&sy=37.5&ex=127.1&ey=37.51', { 'sec-fetch-site': 'none' }), env, ok({ result: { path: [] } }));
+    expect(typed.status).toBe(200);
+    const sameSite = await handleRoute(req('/api/route?sx=127&sy=37.5&ex=127.1&ey=37.51', { 'sec-fetch-site': 'same-site' }), env);
+    expect(sameSite.status).toBe(403);
+  });
+
   it('allows the local dev server origin', async () => {
     const r = await handleRoute(req('/api/route?sx=127&sy=37.5&ex=127.1&ey=37.51', { origin: 'http://localhost:5173' }), env, ok({ result: { path: [] } }));
     expect(r.status).toBe(200);
