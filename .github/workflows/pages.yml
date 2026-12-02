@@ -38,7 +38,7 @@ jobs:
           # Without it the site falls back to OpenStreetMap and demo place search.
           VITE_KAKAO_MAP_KEY: ${{ vars.KAKAO_MAP_KEY }}
           # GitHub Pages is static (no server functions), so real ODsay routes are off here;
-          # they run on the Vercel deployment. Never put the ODsay key in repository variables.
+          # they run on the Netlify deployment. Never put the ODsay key in repository variables.
           VITE_TRANSIT_API: ''
       - name: Configure Pages
         uses: actions/configure-pages@v5

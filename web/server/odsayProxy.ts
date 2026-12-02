@@ -1,5 +1,5 @@
 /**
- * Server-side ODsay relay used by the Vercel function in api/route.ts.
+ * Server-side ODsay relay used by the Netlify function (netlify/functions/route.mts) and the dev server.
  * The ODsay key lives only in the server environment (ODSAY_API_KEY) and is never sent
  * to the browser or written to the repository.
  */

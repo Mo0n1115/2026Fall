@@ -1,0 +1,15 @@
+# Netlify: static site + functions, both from web/.
+[build]
+  base = "web"
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # The Kakao JavaScript key is public by design and ends up in the page bundle;
+  # keep Netlify's secret scanner from failing the build on it.
+  SECRETS_SCAN_OMIT_KEYS = "VITE_KAKAO_MAP_KEY"
+
+[functions]
+  node_bundler = "esbuild"

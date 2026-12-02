@@ -3,7 +3,7 @@ import type { TransitProvider } from '../provider';
 import { OdsayError, odsayRoutes, type OdsayResponse } from './odsay';
 
 /**
- * Base path of the 틈 server API (Vercel functions in web/api). Same origin by default;
+ * Base path of the 틈 server API (Netlify functions in web/netlify/functions). Same origin by default;
  * an empty VITE_TRANSIT_API disables real routes (e.g. on the static GitHub Pages build).
  */
 export const TRANSIT_API: string = (import.meta.env.VITE_TRANSIT_API ?? '/api').trim().replace(/\/$/, '');

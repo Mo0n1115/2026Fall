@@ -3,7 +3,7 @@ import { clearCache, handleRoute } from './odsayProxy';
 
 const env = { ODSAY_API_KEY: 'SECRET/KEY+1' };
 const req = (path: string, headers: Record<string, string> = { 'sec-fetch-site': 'same-origin' }) =>
-  new Request(`https://teum.vercel.app${path}`, { headers });
+  new Request(`https://teum.netlify.app${path}`, { headers });
 const ok = (body: unknown) => (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
 
 describe('handleRoute', () => {
@@ -32,7 +32,7 @@ describe('handleRoute', () => {
     expect(text).not.toContain('SECRET');
     expect(calls[0]!.url).toMatch(/apiKey=SECRET%2FKEY%2B1/);
     expect(calls[0]!.url).toMatch(/SX=126.9707&SY=37.5547/);
-    expect((calls[0]!.init!.headers as Record<string, string>).Referer).toBe('https://teum.vercel.app/');
+    expect((calls[0]!.init!.headers as Record<string, string>).Referer).toBe('https://teum.netlify.app/');
   });
 
   it('does not reuse responses unless caching is enabled', async () => {

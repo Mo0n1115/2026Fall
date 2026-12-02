@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 import { handleRoute } from './server/odsayProxy.js';
 
 /**
- * Serve /api/route from the dev server with the same handler Vercel runs, so `npm run dev`
+ * Serve /api/route from the dev server with the same handler Netlify runs, so `npm run dev`
  * works with real routes when ODSAY_API_KEY is in web/.env.local (never committed).
  */
 function devApi(env: Record<string, string>): Plugin {
@@ -24,7 +24,7 @@ function devApi(env: Record<string, string>): Plugin {
   };
 }
 
-// base './' keeps asset paths relative so the same build works at a domain root (Vercel)
+// base './' keeps asset paths relative so the same build works at a domain root (Netlify)
 // and under the GitHub Pages sub-path.
 export default defineConfig(({ mode }) => ({
   base: './',

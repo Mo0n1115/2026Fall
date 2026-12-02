@@ -1,0 +1,48 @@
+# Netlify 배포
+
+틈은 Netlify에서 정적 사이트와 서버 함수(`web/netlify/functions/`)를 함께 배포한다. ODsay 키는 Netlify 환경변수에만 있고 브라우저·저장소·빌드 결과에 나오지 않는다. 빌드 설정은 저장소 루트의 `netlify.toml`에 있다.
+
+```
+브라우저 → https://<사이트>.netlify.app            (web/dist)
+        → https://<사이트>.netlify.app/api/route  (route.mts → ODsay)
+        → https://<사이트>.netlify.app/api/health (키 설정 여부)
+```
+
+## 최초 설정
+
+1. https://app.netlify.com 에 GitHub 계정으로 가입한다.
+2. **Add new project → Import an existing project → GitHub** → `Mo0n1115/2026Fall` 저장소를 고른다(Netlify 앱에 저장소 접근 허용).
+3. 배포 브랜치는 `main`. 빌드 설정은 `netlify.toml`이 채우므로(Base `web`, Build `npm run build`, Publish `dist`, Functions `netlify/functions`) 그대로 둔다.
+4. **Environment variables** 추가:
+   - `VITE_KAKAO_MAP_KEY` — 카카오 JavaScript 키. 공개용이므로 *Contains secret values* 를 **체크하지 않는다**(체크하면 빌드 결과에 포함된다는 이유로 빌드가 실패한다).
+   - `ODSAY_API_KEY` — ODsay 키. *Contains secret values* 를 **체크**하고, 적용 범위(Scopes)에 **Functions** 가 포함되게 한다.
+5. **Deploy**. 사이트 주소(예: `teum-xxxx.netlify.app`)를 확인한다. Site configuration → Change site name 으로 이름을 바꿀 수 있다(이름을 바꾸면 아래 등록도 새 주소로).
+6. 도메인 등록:
+   - 카카오 개발자 콘솔 → 플랫폼 키 → JavaScript SDK 도메인에 `https://<사이트>.netlify.app` 추가
+   - ODsay 앱 URI에 `<사이트>.netlify.app` 추가 (프로토콜 없이)
+7. `https://<사이트>.netlify.app/api/health` 가 `{"ok":true,"hasKey":true}` 인지 확인한다.
+
+환경변수를 바꾼 뒤에는 Deploys → **Trigger deploy** 로 다시 배포해야 반영된다.
+
+## 동작
+
+- `main` 푸시는 본 사이트, 다른 브랜치·PR은 별도 미리보기 주소로 배포될 수 있다. 미리보기 주소는 카카오·ODsay에 등록되지 않았으므로 대체 동작(OSM·예시 경로)으로 보일 수 있다.
+- `/api/route` 는 같은 사이트에서 온 브라우저 요청만 받는다(`Sec-Fetch-Site`). 브라우저 밖에서는 헤더를 위조할 수 있다.
+- ODsay 응답은 기본적으로 저장하지 않는다. 이용약관 확인 후 환경변수 `ODSAY_CACHE_SECONDS` 로 같은 검색 재사용을 켤 수 있다.
+- 서버 함수에는 고정 IP가 없어 ODsay URI 키를 쓰고, 요청에 사이트 주소를 Referer로 붙인다. ODsay가 거부하면 화면에 "경로 서버 오류" 와 함께 예시 경로가 표시된다.
+- 무료 요금제는 크레딧 방식이다. 빌드·함수 호출·전송량이 크레딧을 쓰므로 사용량을 가끔 확인한다.
+
+## 로컬 개발
+
+`web/.env.local` (커밋되지 않음):
+
+```
+VITE_KAKAO_MAP_KEY=...
+ODSAY_API_KEY=...
+```
+
+`npm run dev` 가 같은 `/api/route` 를 제공한다(Netlify CLI 불필요). 카카오·ODsay에 `localhost:5173` 이 등록돼 있어야 한다.
+
+## GitHub Pages
+
+`.github/workflows/pages.yml` 은 서버 함수가 없는 정적 빌드(`VITE_TRANSIT_API=''`, 예시 경로)를 계속 배포한다. Netlify가 안정되면 워크플로를 삭제하고 Pages를 끌 수 있다.
