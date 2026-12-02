@@ -1,0 +1,123 @@
+import { demoCongestion } from '../demo/demoProvider';
+import type { LatLng, Leg, Place, Route, TransitLeg } from '../../domain/types';
+
+/*
+ * ODsay searchPubTransPathT → 틈 Route.
+ * Field names follow ODsay's documented response; only what the UI needs is read and
+ * anything missing is left out rather than guessed.
+ */
+
+interface OdsayStation { stationName?: string; x?: string | number; y?: string | number }
+interface OdsayLane { name?: string; busNo?: string }
+export interface OdsaySubPath {
+  trafficType: 1 | 2 | 3; // 1 subway, 2 bus, 3 walk
+  distance?: number;
+  sectionTime?: number; // minutes
+  stationCount?: number;
+  lane?: OdsayLane[];
+  startName?: string; startX?: number | string; startY?: number | string; startID?: number;
+  endName?: string; endX?: number | string; endY?: number | string; endID?: number;
+  way?: string;
+  door?: string;
+  endExitNo?: string;
+  passStopList?: { stations?: OdsayStation[] };
+}
+export interface OdsayPath {
+  pathType: number;
+  info: { totalTime: number; totalWalk?: number; mapObj?: string; busTransitCount?: number; subwayTransitCount?: number };
+  subPath: OdsaySubPath[];
+}
+export interface OdsayResponse {
+  result?: { path?: OdsayPath[] };
+  error?: { code?: string; msg?: string; message?: string } | { code?: string; message?: string }[];
+}
+
+const num = (v: unknown) => (typeof v === 'string' ? Number(v) : typeof v === 'number' ? v : NaN);
+const point = (x: unknown, y: unknown): LatLng | null => {
+  const lng = num(x), lat = num(y);
+  return Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null;
+};
+const station = (name: string) => (name.endsWith('역') ? name : `${name}역`);
+const clean = (s: string | undefined) => (s && s !== 'null' ? s.trim() : undefined);
+
+export class OdsayError extends Error {
+  constructor(public code: string, message: string) {
+    super(message);
+  }
+}
+
+/** Throws OdsayError for ODsay error payloads. */
+export function odsayRoutes(res: OdsayResponse, origin: Place, destination: Place, departAt: number): Route[] {
+  if (res.error) {
+    const e = Array.isArray(res.error) ? res.error[0] : res.error;
+    const code = String(e?.code ?? 'unknown');
+    const detail = e as { msg?: string; message?: string } | undefined;
+    const msg = detail?.msg || detail?.message || '경로 검색 오류';
+    throw new OdsayError(code, code === '-98' ? '출발지와 목적지가 너무 가까워요 (700m 이내) · 걸어가세요' : msg);
+  }
+  const paths = res.result?.path ?? [];
+  return paths.flatMap((p, i) => {
+    const route = toRoute(p, i, origin, destination, departAt);
+    return route ? [route] : [];
+  });
+}
+
+function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place, departAt: number): Route | null {
+  const id = `odsay:${index}:${p.info.mapObj ?? p.pathType}`;
+  // First pass: transit legs with their own coordinates.
+  const transit: (TransitLeg | null)[] = p.subPath.map((sp, j) => {
+    if (sp.trafficType === 3) return null;
+    const mode = sp.trafficType === 1 ? 'SUBWAY' : 'BUS';
+    const start = point(sp.startX, sp.startY);
+    const end = point(sp.endX, sp.endY);
+    if (!start || !end) return null;
+    const stops = (sp.passStopList?.stations ?? []).map((s) => point(s.x, s.y)).filter((x): x is LatLng => !!x);
+    const lanes = (sp.lane ?? []).map((l) => (mode === 'SUBWAY' ? clean(l.name)?.replace(/^수도권\s*/, '') : clean(l.busNo))).filter(Boolean);
+    const name = (n?: string) => (n ? (mode === 'SUBWAY' ? station(n) : n) : mode === 'SUBWAY' ? '역' : '정류장');
+    return {
+      mode,
+      line: mode === 'BUS' ? `${lanes.slice(0, 3).join(', ') || '버스'}${lanes.length > 3 ? ' 외' : ''}` : lanes[0] ?? '지하철',
+      headsign: mode === 'SUBWAY' ? clean(sp.way) ?? '' : '',
+      stops: Math.max(1, sp.stationCount ?? 1),
+      duration: Math.max(60, (sp.sectionTime ?? 0) * 60),
+      distance: Math.round(sp.distance ?? 0),
+      from: { id: `odsay:${mode}:${sp.startID ?? `${j}s`}`, name: name(sp.startName), position: start },
+      to: { id: `odsay:${mode}:${sp.endID ?? `${j}e`}`, name: name(sp.endName), position: end },
+      path: stops.length >= 2 ? stops : [start, end],
+      congestion: demoCongestion(`${id}#${j}`, mode, departAt),
+      exit: mode === 'SUBWAY' ? clean(sp.endExitNo) : undefined,
+      fastDoor: mode === 'SUBWAY' ? clean(sp.door) : undefined,
+    };
+  });
+  if (!transit.some(Boolean)) return null;
+
+  // Second pass: walks connect the surrounding points; zero-length in-station walks are dropped.
+  const legs: Leg[] = [];
+  p.subPath.forEach((sp, j) => {
+    const t = transit[j];
+    if (t) return void legs.push(t);
+    if (sp.trafficType !== 3) return;
+    const prev = [...transit.slice(0, j)].reverse().find(Boolean) ?? null;
+    const next = transit.slice(j + 1).find(Boolean) ?? null;
+    const from = prev ? prev.to : origin;
+    const to = next ? next.from : destination;
+    const distance = Math.round(sp.distance ?? 0);
+    const duration = (sp.sectionTime ?? 0) * 60;
+    if (distance <= 0 && duration <= 0) return;
+    legs.push({ mode: 'WALK', from, to, distance, duration: Math.max(30, duration), path: [from.position, to.position] });
+  });
+  // Make sure the route starts at the origin and ends at the destination.
+  const first = legs[0]!, last = legs.at(-1)!;
+  if (first.mode !== 'WALK') legs.unshift({ mode: 'WALK', from: origin, to: first.from, distance: 0, duration: 30, path: [origin.position, first.from.position] });
+  if (last.mode !== 'WALK') legs.push({ mode: 'WALK', from: last.to, to: destination, distance: 0, duration: 30, path: [last.to.position, destination.position] });
+
+  const rides = legs.filter((l) => l.mode !== 'WALK').length;
+  return {
+    id,
+    legs,
+    duration: p.info.totalTime * 60,
+    transfers: Math.max(0, rides - 1),
+    walkDistance: Math.round(p.info.totalWalk ?? legs.reduce((s, l) => s + (l.mode === 'WALK' ? l.distance : 0), 0)),
+    source: 'forecast',
+  };
+}

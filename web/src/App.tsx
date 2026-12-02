@@ -7,6 +7,7 @@ import { RouteList } from './components/RouteList';
 import { SearchForm, type Preference } from './components/SearchForm';
 import { mins } from './components/format';
 import { createDemoProvider } from './data/demo/demoProvider';
+import { createOdsayProvider, TRANSIT_PROXY_URL } from './data/odsay/odsayProvider';
 import { currentLocationPlace } from './data/provider';
 import { buildSteps, initialTracker, trackFix, type Suggestion, type Tracker } from './domain/guidance';
 import { recommend } from './domain/recommend';
@@ -18,9 +19,15 @@ import { useNow } from './hooks/useNow';
 import { useTransitData } from './hooks/useTransitData';
 
 type Search = { origin: Place; destination: Place; departAt: number };
-type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; message: string } | { state: 'done'; routes: Route[] };
+type Load =
+  | { state: 'idle' }
+  | { state: 'loading' }
+  | { state: 'error'; message: string }
+  | { state: 'done'; routes: Route[]; real: boolean; notice?: string };
 
 const provider = createDemoProvider();
+// Real routes when the 틈 proxy is configured; demo provider still supplies crowding/arrivals/seating.
+const routeProvider = TRANSIT_PROXY_URL ? createOdsayProvider() : null;
 
 export function App() {
   const now = useNow();
@@ -85,9 +92,22 @@ export function App() {
     if (!search) return;
     let live = true;
     setLoad({ state: 'loading' });
-    provider
-      .findRoutes(search.origin, search.destination, search.departAt)
-      .then((r) => live && setLoad({ state: 'done', routes: r }))
+    const { origin, destination, departAt } = search;
+    const demo = () => provider.findRoutes(origin, destination, departAt);
+    (async () => {
+      if (routeProvider) {
+        try {
+          const routes = await routeProvider.findRoutes(origin, destination, departAt);
+          if (routes.length) return { routes, real: true };
+          return { routes: await demo(), real: false, notice: '실제 경로 없음 · 예시 경로 표시' };
+        } catch (e) {
+          const reason = e instanceof Error ? e.message : '알 수 없는 오류';
+          return { routes: await demo(), real: false, notice: `${reason} · 예시 경로 표시` };
+        }
+      }
+      return { routes: await demo(), real: false };
+    })()
+      .then((r) => live && setLoad({ state: 'done', ...r }))
       .catch(() => live && setLoad({ state: 'error', message: '경로를 불러오지 못했어요' }));
     return () => {
       live = false;
@@ -165,6 +185,7 @@ export function App() {
 
   const focusLeg = guiding ? steps[guideStep]?.legIndex ?? null : null;
   const departAt = search?.departAt ?? now;
+  const realRoutes = load.state === 'done' && load.real;
 
   return (
     <div className={`app ${guiding ? 'guiding' : ''} ${collapsed ? 'collapsed' : ''}`}>
@@ -187,7 +208,9 @@ export function App() {
         <span className="brand">
           틈<small>TEUM</small>
         </span>
-        <span className="demo-flag" title="경로·혼잡도·도착·좌석은 모두 합성 예시입니다">예시 데이터</span>
+        <span className="demo-flag" title={realRoutes ? '경로는 ODsay 실제 데이터, 혼잡도·도착·좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
+          {realRoutes ? '혼잡·도착 예시' : '예시 데이터'}
+        </span>
       </header>
 
       <button
@@ -258,6 +281,7 @@ export function App() {
               )}
               {load.state === 'loading' && <p className="loading">경로를 찾는 중…</p>}
               {load.state === 'error' && <p className="error">{load.message}</p>}
+              {load.state === 'done' && load.notice && <p className="note">{load.notice}</p>}
               {load.state === 'done' && (
                 <RouteList
                   routes={routes}
@@ -282,7 +306,11 @@ export function App() {
               <details className="about">
                 <summary>데이터 안내</summary>
                 <ul>
-                  <li>경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.</li>
+                  <li>
+                    {realRoutes
+                      ? '경로: ODsay 실제 데이터 (예상 시간). 혼잡도·도착·칸별 좌석은 합성 예시입니다.'
+                      : '경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.'}
+                  </li>
                   <li>
                     {engine.kind === 'kakao'
                       ? '지도·장소 검색: 카카오맵 (실제 데이터)'

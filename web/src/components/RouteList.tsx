@@ -41,7 +41,7 @@ export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals
                 {label}
               </span>
             ))}
-            <CongestionBadge level={routeCongestion(r)} source={r.source} />
+            <CongestionBadge level={routeCongestion(r)} source={r.legs.some((l) => isTransit(l) && l.congestion?.source === 'demo') ? 'demo' : r.source} />
           </span>
           <span className="route-time">
             <strong>{mins(r.duration)}</strong>분<span className="arrive">{clock(departAt + r.duration * 1000)} 도착</span>

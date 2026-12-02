@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { buildSteps } from '../../domain/guidance';
+import type { Place } from '../../domain/types';
+import { OdsayError, odsayRoutes, type OdsayResponse } from './odsay';
+
+const origin: Place = { id: 'o', name: '서울역', position: [37.5547, 126.9707] };
+const destination: Place = { id: 'd', name: '잠실', position: [37.5133, 127.1001] };
+
+// Shaped after ODsay's documented searchPubTransPathT response (values made up).
+const sample: OdsayResponse = {
+  result: {
+    path: [
+      {
+        pathType: 1,
+        info: { totalTime: 41, totalWalk: 520, mapObj: '2:2:201:216@8:2:801:810', subwayTransitCount: 2 },
+        subPath: [
+          { trafficType: 3, distance: 300, sectionTime: 5 },
+          {
+            trafficType: 1, distance: 9800, sectionTime: 20, stationCount: 9,
+            lane: [{ name: '수도권 4호선' }], startName: '서울역', startX: 126.9723, startY: 37.5534, startID: 426,
+            endName: '동대문역사문화공원', endX: 127.0075, endY: 37.5653, endID: 422, way: '당고개', door: '4-1',
+            passStopList: { stations: [{ x: '126.9723', y: '37.5534' }, { x: '126.99', y: '37.56' }, { x: '127.0075', y: '37.5653' }] },
+          },
+          { trafficType: 3, distance: 0, sectionTime: 0 },
+          {
+            trafficType: 1, distance: 11000, sectionTime: 14, stationCount: 10,
+            lane: [{ name: '수도권 2호선' }], startName: '동대문역사문화공원', startX: 127.0075, startY: 37.5653, startID: 205,
+            endName: '잠실', endX: 127.1002, endY: 37.5132, endID: 216, way: '잠실', door: 'null', endExitNo: '7',
+          },
+          { trafficType: 3, distance: 220, sectionTime: 3 },
+        ],
+      },
+      {
+        pathType: 2,
+        info: { totalTime: 55, totalWalk: 300, mapObj: 'bus' },
+        subPath: [
+          { trafficType: 3, distance: 150, sectionTime: 2 },
+          {
+            trafficType: 2, distance: 15000, sectionTime: 50, stationCount: 30,
+            lane: [{ busNo: '2412' }, { busNo: '341' }], startName: '서울역버스환승센터', startX: '126.972', startY: '37.555',
+            endName: '잠실역', endX: '127.1', endY: '37.514',
+          },
+          { trafficType: 3, distance: 150, sectionTime: 3 },
+        ],
+      },
+    ],
+  },
+};
+
+describe('odsayRoutes', () => {
+  const [subway, bus] = odsayRoutes(sample, origin, destination, Date.UTC(2026, 11, 2, 5));
+
+  it('maps subway paths with direction, fast door, exit and station geometry', () => {
+    expect(subway!.duration).toBe(41 * 60);
+    expect(subway!.walkDistance).toBe(520);
+    expect(subway!.transfers).toBe(1);
+    expect(subway!.legs.map((l) => l.mode)).toEqual(['WALK', 'SUBWAY', 'SUBWAY', 'WALK']); // 0 m in-station walk dropped
+    const first = subway!.legs[1]!;
+    expect(first).toMatchObject({ line: '4호선', headsign: '당고개', fastDoor: '4-1', stops: 9 });
+    expect(first.path).toHaveLength(3);
+    expect(subway!.legs[2]).toMatchObject({ line: '2호선', exit: '7', fastDoor: undefined });
+    expect(subway!.legs[0]!.from).toBe(origin);
+    expect(subway!.legs.at(-1)!.to).toBe(destination);
+  });
+
+  it('maps buses with numeric strings and several lanes', () => {
+    expect(bus!.legs[1]).toMatchObject({ mode: 'BUS', line: '2412, 341', headsign: '' });
+    expect(bus!.legs[1]!.from.position).toEqual([37.555, 126.972]);
+  });
+
+  it('labels crowding as demo and produces usable guidance', () => {
+    expect(subway!.legs[1]!.mode === 'SUBWAY' && subway!.legs[1]!.congestion?.source).toBe('demo');
+    const steps = buildSteps(subway!);
+    expect(steps[1]!.details).toContain('빠른 환승·하차 4-1');
+    expect(steps.map((s) => s.kind)).toEqual(['walk', 'board', 'ride', 'board', 'ride', 'walk', 'arrive']);
+    expect(buildSteps(bus!)[1]!.details[0]).toBe('서울역버스환승센터');
+  });
+
+  it('turns ODsay errors into readable messages', () => {
+    expect(() => odsayRoutes({ error: { code: '-98', msg: '출, 도착지가 700m이내입니다.' } }, origin, destination, 0)).toThrow(/700m/);
+    expect(() => odsayRoutes({ error: [{ code: '500', message: '서버 오류' }] }, origin, destination, 0)).toThrow(OdsayError);
+  });
+});

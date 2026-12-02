@@ -61,6 +61,17 @@ function hourLoad(departAt: number): number {
   return (h >= 7 && h < 10) || (h >= 18 && h < 20) ? 1 : 0;
 }
 
+/** Synthetic crowding for one leg, labelled as demo data. Also used to decorate real routes. */
+export function demoCongestion(seedKey: string, mode: 'SUBWAY' | 'BUS', departAt: number): Congestion {
+  const rng = seeded(seedKey);
+  const base = 1 + hourLoad(departAt) + (mode === 'SUBWAY' ? 0.6 : 0);
+  return {
+    level: Math.min(4, Math.max(1, Math.round(base + between(rng, -0.7, 1.4)))) as Congestion['level'],
+    source: 'demo',
+    observedAt: departAt,
+  };
+}
+
 class RouteBuilder {
   legs: Leg[] = [];
   constructor(private rng: () => number, private departAt: number) {}

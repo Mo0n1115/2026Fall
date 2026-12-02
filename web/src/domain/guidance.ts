@@ -37,7 +37,11 @@ export function buildSteps(route: Route): GuideStep[] {
       kind: 'board',
       legIndex: i,
       title: `${leg.line} 승차`,
-      details: [`${leg.from.name} · ${leg.headsign} 방면`, vehicle(leg)],
+      details: [
+        leg.headsign ? `${leg.from.name} · ${leg.headsign} 방면` : leg.from.name,
+        vehicle(leg),
+        ...(leg.fastDoor ? [`빠른 환승·하차 ${leg.fastDoor}`] : []),
+      ],
     });
     steps.push({
       kind: 'ride',

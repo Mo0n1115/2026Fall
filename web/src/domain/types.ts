@@ -46,6 +46,8 @@ export interface TransitLeg extends LegBase {
   congestion: Congestion | null;
   /** Subway exit number at `to`, if known. */
   exit?: string;
+  /** Boarding door for the quickest transfer/exit, e.g. "4-1", if the provider knows it. */
+  fastDoor?: string;
 }
 
 export type Leg = WalkLeg | TransitLeg;
