@@ -1,3 +1,4 @@
+import { stationKey } from '../../domain/trainTracking';
 import type { ArrivalSnapshot, TransitLeg } from '../../domain/types';
 
 /** Shape returned by /api/arrivals/subway (see server/subwayArrivals.ts). */
@@ -22,16 +23,25 @@ const norm = (s: string) => s.replace(/\s+/g, '').replace(/^수도권/, '').repl
 const IMMINENT = new Set(['0', '1', '3', '4', '5']);
 
 /**
- * Pick the trains for this leg: same line, and heading toward the leg's direction (ODsay `way`).
+ * Pick the trains for this leg: same line, heading the leg's way.
+ * The Seoul API writes the direction as "<terminal>행 - <next station>방면", so the most reliable
+ * key is the leg's next station (second entry of ODsay's stop list). ODsay's `way` is used as a
+ * fallback (it may be a terminal or a major station in that direction).
  * If the direction cannot be matched, return null rather than show trains going the other way.
  */
 export function subwaySnapshot(leg: TransitLeg, payload: SubwayPayload, validForMs = 60_000): ArrivalSnapshot | null {
-  const way = norm(leg.headsign);
-  if (!way) return null;
+  const next = leg.stopNames?.[1] ? stationKey(leg.stopNames[1]) : '';
+  const way = stationKey(leg.headsign);
+  if (!next && !way) return null;
   const line = norm(leg.line);
-  const trains = payload.trains
-    .filter((t) => norm(t.line) === line)
-    .filter((t) => norm(t.heading).includes(`${way}방면`) || norm(t.terminal) === way || norm(t.heading).startsWith(`${way}행`));
+  const towards = (t: SubwayPayload['trains'][number]) => {
+    const heading = stationKey(t.heading.replace(/\s+/g, ''));
+    const [term = '', dir = ''] = heading.split('-');
+    const nextStop = dir.replace(/방면$/, '');
+    if (next) return nextStop === next;
+    return nextStop === way || stationKey(t.terminal) === way || term.replace(/행$/, '') === way;
+  };
+  const trains = payload.trains.filter((t) => norm(t.line) === line).filter(towards);
   if (!trains.length) return null;
 
   const eta = (t: SubwayPayload['trains'][number]) => (t.seconds !== null && t.receivedAt !== null ? t.receivedAt + t.seconds * 1000 : NaN);

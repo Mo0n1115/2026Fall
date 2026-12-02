@@ -25,6 +25,13 @@ describe('subwaySnapshot', () => {
     expect(subwaySnapshot(leg('2호선', ''), payload)).toBeNull();
     expect(subwaySnapshot(leg('3호선', '역삼'), payload)).toBeNull();
   });
+  it('uses the next station from the stop list when ODsay way is a far station', () => {
+    const l = { ...leg('2호선', '잠실'), stopNames: ['강남', '역삼', '선릉'] } as TransitLeg;
+    expect(subwaySnapshot(l, payload)!.vehicles[0]!.trainNo).toBe('2241');
+    const other = { ...leg('2호선', '잠실'), stopNames: ['강남', '교대'] } as TransitLeg;
+    expect(subwaySnapshot(other, payload)!.vehicles[0]!.message).toMatch(/신도림행/);
+  });
+
   it('matches other line names', () => {
     expect(subwaySnapshot(leg('신분당선', '양재'), payload)!.vehicles).toHaveLength(1);
   });

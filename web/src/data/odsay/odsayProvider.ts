@@ -38,8 +38,9 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
       if (leg?.mode === 'SUBWAY') {
         try {
           const res = await fetch(`${apiBase}/arrivals/subway?station=${encodeURIComponent(leg.from.name)}`);
-          if (res.ok) {
-            const snapshot = subwaySnapshot(leg, (await res.json()) as SubwayPayload);
+          const payload = res.ok ? ((await res.json()) as SubwayPayload & { upstreamError?: string }) : null;
+          if (payload && !payload.upstreamError) {
+            const snapshot = subwaySnapshot(leg, payload);
             if (snapshot) return snapshot;
             return { source: 'realtime', observedAt: now, validForMs: 60_000, vehicles: [] };
           }
