@@ -18,8 +18,9 @@ Vite + React + TypeScript로 다시 만든 시제품입니다. 핵심 아이디�
 2. [앱] → [앱 설정] → [앱] → [플랫폼 키]에서 **JavaScript 키**를 고르고, JavaScript SDK 도메인에 다음을 등록합니다.
    - `https://mo0n1115.github.io` (배포 사이트)
    - `http://localhost:5173` (개발 서버), 필요하면 `http://localhost:4173` (미리보기)
-3. 배포: GitHub 저장소 Settings → Secrets and variables → Actions → **Variables**에 `KAKAO_MAP_KEY`로 JavaScript 키를 넣습니다. 다음 배포부터 적용됩니다.
-4. 로컬: `web/.env.local`에 `VITE_KAKAO_MAP_KEY=키`를 적습니다(커밋되지 않음).
+3. 앱 설정에서 **카카오맵 사용 설정을 켭니다.** 꺼져 있으면 키와 도메인이 맞아도 SDK 로드가 실패하고 OpenStreetMap으로 대체됩니다. 실제로 이 설정이 빠져 실패한 적이 있습니다.
+4. 배포: GitHub 저장소 Settings → Secrets and variables → Actions → **Variables**에 `KAKAO_MAP_KEY`로 JavaScript 키를 넣습니다. 다음 배포부터 적용됩니다.
+5. 로컬: `web/.env.local`에 `VITE_KAKAO_MAP_KEY=키`를 적습니다(커밋되지 않음).
 
 JavaScript 키는 페이지 소스에 그대로 보이는 공개용 키이며, 등록한 도메인에서만 동작합니다. REST API 키·Admin 키는 브라우저 코드에 넣지 않습니다.
 

@@ -13,7 +13,7 @@
 
 ## 카카오맵 키
 
-저장소 Settings → Secrets and variables → Actions → Variables에 `KAKAO_MAP_KEY`(카카오 JavaScript 키)를 등록하고, 카카오 개발자 콘솔의 JavaScript SDK 도메인에 `https://mo0n1115.github.io`를 등록한다. 변수가 없으면 OpenStreetMap 지도로 배포된다. 변수를 바꾼 뒤에는 Actions에서 워크플로를 다시 실행해야 반영된다.
+저장소 Settings → Secrets and variables → Actions → Variables에 `KAKAO_MAP_KEY`(카카오 JavaScript 키)를 등록하고, 카카오 개발자 콘솔의 JavaScript SDK 도메인에 `https://mo0n1115.github.io`를 등록한다. 앱 설정의 카카오맵 사용 설정도 켜야 한다(꺼져 있으면 SDK 로드 실패). 변수가 없으면 OpenStreetMap 지도로 배포된다. 변수를 바꾼 뒤에는 Actions에서 워크플로를 다시 실행해야 반영된다.
 
 ## 이후 변경
 
