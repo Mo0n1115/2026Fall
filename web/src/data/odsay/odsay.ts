@@ -3,8 +3,9 @@ import type { LatLng, Leg, Place, Route, TransitLeg } from '../../domain/types';
 
 /*
  * ODsay searchPubTransPathT → 틈 Route.
- * Field names follow ODsay's documented response; only what the UI needs is read and
- * anything missing is left out rather than guessed.
+ * Fields checked against the official guide (lab.odsay.com, 대중교통 길찾기 v1.8): trafficType
+ * 1 subway / 2 bus / 3 walk, way, door, endExitNo, passStopList.stations[].stationName.
+ * Only what the UI needs is read and anything missing is left out rather than guessed.
  */
 
 interface OdsayStation { stationName?: string; x?: string | number; y?: string | number }
@@ -40,6 +41,19 @@ const point = (x: unknown, y: unknown): LatLng | null => {
 const station = (name: string) => (name.endsWith('역') ? name : `${name}역`);
 const clean = (s: string | undefined) => (s && s !== 'null' ? s.trim() : undefined);
 
+/** Error codes from the official ODsay guide (대중교통 길찾기 v1.8). */
+const ODSAY_ERRORS: Record<string, string> = {
+  '-98': '출발지와 목적지가 너무 가까워요 (700m 이내) · 걸어가세요',
+  '-99': '대중교통 경로를 찾지 못했어요',
+  '3': '출발지 근처에 정류장이 없어요',
+  '4': '목적지 근처에 정류장이 없어요',
+  '5': '출발지·목적지 근처에 정류장이 없어요',
+  '6': '대중교통 길찾기를 지원하지 않는 지역이에요',
+  '-8': '경로 검색 요청 형식 오류',
+  '-9': '경로 검색 요청 값 누락',
+  '500': '경로 서버 내부 오류',
+};
+
 export class OdsayError extends Error {
   constructor(public code: string, message: string) {
     super(message);
@@ -53,7 +67,7 @@ export function odsayRoutes(res: OdsayResponse, origin: Place, destination: Plac
     const code = String(e?.code ?? 'unknown');
     const detail = e as { msg?: string; message?: string } | undefined;
     const msg = detail?.msg || detail?.message || '경로 검색 오류';
-    throw new OdsayError(code, code === '-98' ? '출발지와 목적지가 너무 가까워요 (700m 이내) · 걸어가세요' : msg);
+    throw new OdsayError(code, ODSAY_ERRORS[code] ?? msg);
   }
   const paths = res.result?.path ?? [];
   return paths.flatMap((p, i) => {

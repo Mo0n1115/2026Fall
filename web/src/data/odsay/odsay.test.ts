@@ -80,5 +80,6 @@ describe('odsayRoutes', () => {
   it('turns ODsay errors into readable messages', () => {
     expect(() => odsayRoutes({ error: { code: '-98', msg: '출, 도착지가 700m이내입니다.' } }, origin, destination, 0)).toThrow(/700m/);
     expect(() => odsayRoutes({ error: [{ code: '500', message: '서버 오류' }] }, origin, destination, 0)).toThrow(OdsayError);
+    expect(() => odsayRoutes({ error: { code: '6', msg: '서비스 지역이 아닙니다.' } }, origin, destination, 0)).toThrow(/지원하지 않는 지역/);
   });
 });

@@ -240,7 +240,7 @@ GitHub Pages에서 `web/` 정적 파일을 HTTPS로 제공하는 워크플로를
 - 키 보호: ODsay 키는 Netlify 환경변수(secret, Functions 범위)에만 둔다. 공개 저장소의 Actions 변수는 기록에 노출되므로 쓰지 않는다.
 - 키 종류: 서버 함수에 고정 IP가 없어 URI 플랫폼 키를 쓰고, 서버가 사이트 주소를 Referer로 보낸다. ODsay가 이를 받아들이는지는 첫 실제 호출로 확인한다.
 - 약관: ODsay 이용약관이 응답 저장·가공을 제한하므로 결과 재사용은 기본으로 끈다. 혼잡도 기반 재정렬('편하게')이 허용되는 가공인지는 ODsay에 확인한다.
-- 미확인 명세: `trafficType` 값, `sectionTime` 단위, 좌표 자료형, 오류 응답 형식은 공식 가이드 원문 또는 첫 실제 응답으로 대조한다.
+- 명세 대조: ODsay 공식 가이드(v1.8)로 `trafficType`(1 지하철·2 버스·3 도보), `way`, `wayCode`, `door`, `endExitNo`, `passStopList.stations.stationName`, 오류 코드(3·4·5·6·-8·-9·-98·-99·500)를 확인했다. `sectionTime` 단위와 오류 응답 JSON 모양은 가이드에 명시되지 않아 첫 실제 응답으로 확인한다. 버스의 `startArsID`·`startLocalStationID`·`busLocalBlID`는 지역 버스 도착 API 연결에 쓸 수 있다.
 - 화면: 경로는 실제(예상 시간), 혼잡도·도착·좌석은 '예시'로 표시한다. 실패 시 이유와 함께 예시 경로로 대체한다.
 
 ## 17. 실시간 지하철 도착 (2026-12-02)
