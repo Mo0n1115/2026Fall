@@ -298,3 +298,6 @@ p { margin: 0; }
 .train-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
 .train-meta .primary.small { min-height: 34px; }
 .arrival-label { color: var(--bus); }
+.boarding { display: grid; gap: 4px; }
+.door-hint { font-size: 13px; }
+.door-hint strong { font-size: 15px; }

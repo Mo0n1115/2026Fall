@@ -1,5 +1,6 @@
 import { bestCar, rankCars } from '../domain/seating';
-import type { SeatingSnapshot } from '../domain/types';
+import { SEATS_FULL_PERCENT } from '../domain/subwayCongestion';
+import type { SeatingSnapshot, TransitLeg } from '../domain/types';
 
 export function SeatHint({ snapshot }: { snapshot: SeatingSnapshot | null | undefined }) {
   if (!snapshot) return <span className="muted">좌석 정보 없음</span>;
@@ -35,6 +36,40 @@ export function CarGrid({ snapshot }: { snapshot: SeatingSnapshot | null | undef
             </span>
           </div>
         ))}
+    </div>
+  );
+}
+
+/**
+ * Where to board, from evidence only: statistical chance of a seat, the provider's fast
+ * transfer/exit door, and per-car seating only when a (demo) source provides it.
+ * No real per-car seat data is publicly available, so none is invented for real routes.
+ */
+export function BoardingPosition({ leg, snapshot }: { leg: TransitLeg; snapshot: SeatingSnapshot | null | undefined }) {
+  const stat = leg.congestion?.source === 'statistic' && leg.congestion.percent !== undefined ? leg.congestion : null;
+  return (
+    <div className="boarding">
+      {stat && (
+        <p className="fine">
+          {stat.percent! <= SEATS_FULL_PERCENT ? '💺 앉아 갈 가능성 높음' : '🧍 서서 갈 가능성 높음'} · 평균 {stat.percent}% ({stat.basis})
+        </p>
+      )}
+      {leg.fastDoor && (
+        <p className="door-hint">
+          🚪 <strong>{leg.fastDoor}</strong> 문 · {leg.to.name}에서 환승·하차가 빨라요
+        </p>
+      )}
+      {snapshot ? (
+        <details className="seats">
+          <summary>
+            <SeatHint snapshot={snapshot} />
+          </summary>
+          <CarGrid snapshot={snapshot} />
+          <p className="fine">일반석 기준 · 노약자석·임산부석 제외 · 착석 보장 아님</p>
+        </details>
+      ) : (
+        <p className="fine muted">칸별 빈자리는 공개된 실시간 데이터가 없어 표시하지 않아요</p>
+      )}
     </div>
   );
 }

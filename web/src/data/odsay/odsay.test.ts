@@ -79,7 +79,7 @@ describe('odsayRoutes', () => {
   it('leaves crowding to the provider and produces usable guidance', () => {
     expect(subway!.legs[1]!.mode === 'SUBWAY' && subway!.legs[1]!.congestion).toBeNull();
     const steps = buildSteps(subway!);
-    expect(steps[1]!.details).toContain('빠른 환승·하차 4-1');
+    expect(steps[1]!.details).toEqual(['서울역 · 당고개 방면', '지하철']);
     expect(steps.map((s) => s.kind)).toEqual(['walk', 'board', 'ride', 'board', 'ride', 'walk', 'arrive']);
     expect(buildSteps(bus!)[1]!.details[0]).toBe('서울역버스환승센터');
   });

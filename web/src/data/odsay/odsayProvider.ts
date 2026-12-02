@@ -80,6 +80,9 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
       }
       return demo.getArrivals(route, legIndex, now);
     },
-    getSeating: demo.getSeating,
+    // No public per-car seat data exists; real routes show evidence-based boarding hints instead.
+    async getSeating() {
+      return null;
+    },
   };
 }
