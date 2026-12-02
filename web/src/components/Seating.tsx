@@ -59,7 +59,7 @@ export function BoardingPosition({ leg, snapshot }: { leg: TransitLeg; snapshot:
           🚪 <strong>{leg.fastDoor}</strong> 문 · {leg.to.name}에서 환승·하차가 빨라요
         </p>
       )}
-      {snapshot ? (
+      {snapshot && (
         <details className="seats">
           <summary>
             <SeatHint snapshot={snapshot} />
@@ -67,8 +67,6 @@ export function BoardingPosition({ leg, snapshot }: { leg: TransitLeg; snapshot:
           <CarGrid snapshot={snapshot} />
           <p className="fine">일반석 기준 · 노약자석·임산부석 제외 · 착석 보장 아님</p>
         </details>
-      ) : (
-        <p className="fine muted">칸별 빈자리는 공개된 실시간 데이터가 없어 표시하지 않아요</p>
       )}
     </div>
   );
