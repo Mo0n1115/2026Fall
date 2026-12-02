@@ -1,6 +1,7 @@
 import { createDemoProvider } from '../demo/demoProvider';
 import type { TransitProvider } from '../provider';
 import { OdsayError, odsayRoutes, type OdsayResponse } from './odsay';
+import { busSnapshot, type BusPayload } from '../realtime/bus';
 import { subwaySnapshot, type SubwayPayload } from '../realtime/subway';
 
 /**
@@ -11,7 +12,7 @@ export const TRANSIT_API: string = (import.meta.env.VITE_TRANSIT_API ?? '/api').
 
 /**
  * Real routes from ODsay through the 틈 server function (which holds the key).
- * Subway arrivals are real-time (Seoul); crowding, bus arrivals and seating are still synthetic and labelled as such.
+ * Subway and bus arrivals are real-time (Seoul); route crowding and seating are still synthetic and labelled as such.
  */
 export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
   const demo = createDemoProvider(0);
@@ -43,6 +44,18 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
             const snapshot = subwaySnapshot(leg, payload);
             if (snapshot) return snapshot;
             return { source: 'realtime', observedAt: now, validForMs: 60_000, vehicles: [] };
+          }
+        } catch {
+          /* fall through to demo */
+        }
+      }
+      // Real-time Seoul bus arrivals at the boarding stop (ARS number from ODsay).
+      if (leg?.mode === 'BUS' && leg.busStop?.arsId) {
+        try {
+          const res = await fetch(`${apiBase}/arrivals/bus?arsId=${leg.busStop.arsId}`);
+          const payload = res.ok ? ((await res.json()) as BusPayload) : null;
+          if (payload && !payload.upstreamError) {
+            return busSnapshot(leg, payload) ?? { source: 'realtime', observedAt: now, validForMs: 60_000, vehicles: [] };
           }
         } catch {
           /* fall through to demo */

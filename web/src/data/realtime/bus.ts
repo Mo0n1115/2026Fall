@@ -1,0 +1,47 @@
+import type { ArrivalSnapshot, TransitLeg, Vehicle } from '../../domain/types';
+
+/** Shape returned by /api/arrivals/bus (see server/busArrivals.ts). */
+export interface BusPayload {
+  arsId: string;
+  observedAt: number;
+  routes: {
+    routeId: string;
+    routeName: string;
+    vehicles: { seconds: number | null; message: string; crowd: 1 | 2 | 3 | null; seats: number | null; full: boolean; last: boolean }[];
+  }[];
+  upstreamError?: string;
+}
+
+const key = (s: string) => s.replace(/\s+/g, '').toUpperCase();
+
+/**
+ * Arrivals at the boarding stop for the routes this leg can use (ODsay lane list),
+ * matched by regional route ID or route number. Earliest two vehicles across those routes.
+ */
+export function busSnapshot(leg: TransitLeg, payload: BusPayload, validForMs = 60_000): ArrivalSnapshot | null {
+  const stop = leg.busStop;
+  if (!stop) return null;
+  const ids = new Set(stop.routeIds);
+  const names = new Set(stop.routeNames.map(key));
+  const routes = payload.routes.filter((r) => ids.has(r.routeId) || names.has(key(r.routeName)));
+  if (!routes.length) return null;
+
+  const several = stop.routeNames.length > 1;
+  const rank = (v: Vehicle) => (Number.isFinite(v.arrivalAt) ? v.arrivalAt : /곧 도착/.test(v.message ?? '') ? -Infinity : Infinity);
+  const vehicles: Vehicle[] = routes
+    .flatMap((r) =>
+      r.vehicles.map((v, i) => ({
+        id: `${r.routeId || r.routeName}:${i}`,
+        arrivalAt: v.seconds !== null ? payload.observedAt + v.seconds * 1000 : NaN,
+        message: v.message || undefined,
+        label: several ? r.routeName : undefined,
+        crowd: v.crowd ?? undefined,
+        seats: v.seats ?? undefined,
+        full: v.full || undefined,
+        last: v.last || undefined,
+      })),
+    )
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, 2);
+  return { source: 'realtime', observedAt: payload.observedAt, validForMs, vehicles };
+}

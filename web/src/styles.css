@@ -297,3 +297,4 @@ p { margin: 0; }
 .train-status { font-size: 18px; font-weight: 800; }
 .train-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
 .train-meta .primary.small { min-height: 34px; }
+.arrival-label { color: var(--bus); }

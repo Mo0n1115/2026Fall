@@ -1,0 +1,97 @@
+/**
+ * Seoul bus arrivals by stop (서울특별시_정류소정보조회 서비스, getStationByUid), relayed server-side.
+ * Fields per the official guide (2025-09-24): busRouteId, busRouteAbrv, rtNm, adirection, nxtStn,
+ * arrmsg1/2, traTime1/2 (seconds), isLast1/2, isFullFlag1/2, congestion1/2 (3 여유 4 보통 5 혼잡),
+ * rerdieDiv1/2 (1 잔여좌석 2 재차인원 4 혼잡도), remndrNmpr1/2, vehId1/2.
+ * Header codes: 0 정상, 3 정류소 없음, 8 운행 종료, … Only Seoul stops are covered.
+ */
+import { isAllowedCaller, json, type ProxyEnv } from './odsayProxy.js';
+
+export interface BusEnv extends ProxyEnv {
+  DATA_GO_KR_API_KEY?: string;
+}
+
+export interface BusVehicle {
+  seconds: number | null;
+  message: string;
+  /** 1 여유, 2 보통, 3 혼잡 (mapped from 3/4/5); null when not provided. */
+  crowd: 1 | 2 | 3 | null;
+  /** Remaining seats, only when the route reports seats (rerdieDiv = 1). */
+  seats: number | null;
+  full: boolean;
+  last: boolean;
+}
+
+export interface BusRouteArrival {
+  routeId: string;
+  routeName: string;
+  direction: string;
+  nextStop: string;
+  vehicles: BusVehicle[];
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+const CROWD: Record<string, 1 | 2 | 3> = { '3': 1, '4': 2, '5': 3 };
+
+function vehicle(r: Record<string, unknown>, n: 1 | 2): BusVehicle | null {
+  const message = str(r[`arrmsg${n}`]);
+  const vehId = str(r[`vehId${n}`]);
+  if (!message && !vehId) return null;
+  const secs = Number(str(r[`traTime${n}`]));
+  const seatsReported = str(r[`rerdieDiv${n}`]) === '1';
+  const seats = Number(str(r[`remndrNmpr${n}`]));
+  return {
+    seconds: Number.isFinite(secs) && secs > 0 && !/운행종료|출발대기/.test(message) ? secs : null,
+    message,
+    crowd: CROWD[str(r[`congestion${n}`])] ?? null,
+    seats: seatsReported && Number.isFinite(seats) && seats >= 0 ? seats : null,
+    full: str(r[`isFullFlag${n}`]) === '1',
+    last: str(r[`isLast${n}`]) === '1',
+  };
+}
+
+export function normalizeBus(body: unknown): { routes: BusRouteArrival[]; error?: string } {
+  const b = (body ?? {}) as { msgHeader?: { headerCd?: unknown; headerMsg?: unknown }; msgBody?: { itemList?: unknown } };
+  const code = str(b.msgHeader?.headerCd);
+  const list = b.msgBody?.itemList;
+  const rows = (Array.isArray(list) ? list : list && typeof list === 'object' ? [list] : []) as Record<string, unknown>[];
+  if (code && code !== '0' && !rows.length) return { routes: [], error: `${code} ${str(b.msgHeader?.headerMsg)}`.trim() };
+  return {
+    routes: rows.map((r) => ({
+      routeId: str(r.busRouteId),
+      routeName: str(r.busRouteAbrv) || str(r.rtNm),
+      direction: str(r.adirection),
+      nextStop: str(r.nxtStn),
+      vehicles: [vehicle(r, 1), vehicle(r, 2)].filter((v): v is BusVehicle => !!v),
+    })),
+  };
+}
+
+const UPSTREAM = 'http://ws.bus.go.kr/api/rest/stationinfo/getStationByUid';
+
+export async function handleBusArrivals(request: Request, env: BusEnv, upstreamFetch: typeof fetch = fetch): Promise<Response> {
+  if (request.method !== 'GET') return json({ error: 'method' }, 405);
+  if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
+  const key = env.DATA_GO_KR_API_KEY?.trim();
+  if (!key) return json({ error: 'server-missing-key' }, 500);
+  const arsId = (new URL(request.url).searchParams.get('arsId') ?? '').replace(/\D/g, '');
+  if (!/^\d{5}$/.test(arsId)) return json({ error: 'bad-arsId' }, 400);
+
+  let body: unknown;
+  try {
+    // The decoding (plain) key from data.go.kr; encode it here exactly once.
+    const res = await upstreamFetch(`${UPSTREAM}?serviceKey=${encodeURIComponent(key)}&arsId=${arsId}&resultType=json`);
+    const text = (await res.text()).split(key).join('***');
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // data.go.kr gateway errors (e.g. unregistered key) come back as XML.
+      const reason = text.match(/<returnAuthMsg>([^<]+)</)?.[1] ?? text.match(/<errMsg>([^<]+)</)?.[1] ?? 'upstream-not-json';
+      return json({ arsId, observedAt: Date.now(), routes: [], upstreamError: reason });
+    }
+  } catch {
+    return json({ error: 'upstream-unreachable' }, 502);
+  }
+  const { routes, error } = normalizeBus(body);
+  return json({ arsId, observedAt: Date.now(), routes, ...(error ? { upstreamError: error } : {}) });
+}

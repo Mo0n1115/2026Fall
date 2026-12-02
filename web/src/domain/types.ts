@@ -74,6 +74,14 @@ export interface Vehicle {
   message?: string;
   /** Train number, when known (Seoul subway), to follow the train after boarding. */
   trainNo?: string;
+  /** Route shown before the countdown when a leg can be served by several routes, e.g. "2412". */
+  label?: string;
+  /** Real crowding of this vehicle: 1 여유, 2 보통, 3 혼잡. */
+  crowd?: 1 | 2 | 3;
+  /** Remaining seats, when the operator reports them. */
+  seats?: number;
+  full?: boolean;
+  last?: boolean;
 }
 
 export interface ArrivalSnapshot {

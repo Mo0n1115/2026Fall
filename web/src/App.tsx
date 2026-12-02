@@ -241,7 +241,7 @@ export function App() {
         <span className="brand">
           틈<small>TEUM</small>
         </span>
-        <span className="demo-flag" title={realRoutes ? '경로·지하철 도착은 실제 데이터, 혼잡도·버스 도착·좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
+        <span className="demo-flag" title={realRoutes ? '경로·지하철/서울 버스 도착은 실제 데이터, 경로 혼잡도 추정·칸별 좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
           {realRoutes ? '일부 예시' : '예시 데이터'}
         </span>
       </header>
@@ -348,7 +348,7 @@ export function App() {
                 <ul>
                   <li>
                     {realRoutes
-                      ? '경로: ODsay 실제 데이터(예상 시간). 지하철 도착: 서울시 실시간. 혼잡도·버스 도착·칸별 좌석은 합성 예시입니다.'
+                      ? '경로: ODsay 실제 데이터(예상 시간). 지하철·서울 버스 도착: 실시간(버스 혼잡도·잔여석 포함). 경로 비교용 혼잡도·칸별 좌석·경기/인천 버스는 예시입니다.'
                       : '경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.'}
                   </li>
                   <li>

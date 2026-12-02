@@ -2,7 +2,7 @@ import type { GuideStep } from '../domain/guidance';
 import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
 import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
 import type { Tracking } from '../hooks/useTrainTracking';
-import { ArrivalText, CongestionBadge } from './Badges';
+import { ArrivalText, LiveCongestion } from './Badges';
 import { CarGrid, SeatHint } from './Seating';
 
 interface Props {
@@ -69,7 +69,7 @@ export function GuidePanel(p: Props) {
             </p>
           )}
           <p className="facts">
-            <CongestionBadge level={leg.congestion?.level ?? null} source={leg.congestion?.source} />
+            <LiveCongestion snapshot={p.arrivals.get(s.legIndex)} fallback={leg.congestion} />
             {leg.mode === 'SUBWAY' && s.kind === 'board' && <SeatHint snapshot={p.seating.get(s.legIndex)} />}
           </p>
           {leg.mode === 'SUBWAY' && s.kind === 'board' && <CarGrid snapshot={p.seating.get(s.legIndex)} />}

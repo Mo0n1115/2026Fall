@@ -14,10 +14,20 @@ export function CongestionBadge({ level, source }: { level: number | null; sourc
 
 export function ArrivalText({ snapshot, index, now }: { snapshot: ArrivalSnapshot | null | undefined; index: number; now: number }) {
   const s = arrivalState(snapshot, index, now);
+  const v = snapshot?.vehicles[index];
+  const extras = v ? [v.full ? '만차' : v.seats !== undefined ? `잔여 ${v.seats}석` : '', v.last ? '막차' : ''].filter(Boolean) : [];
   return (
     <span className={`arrival ${s.kind}`} aria-live="off">
+      {v?.label && <b className="arrival-label">{v.label} </b>}
       {s.text}
+      {extras.length > 0 && s.kind !== 'unknown' && <small> · {extras.join(' · ')}</small>}
       {snapshot?.source === 'demo' && s.kind !== 'unknown' && <small className="demo-mark"> 예시</small>}
     </span>
   );
+}
+
+/** Crowding of the next vehicle when the operator reports it, otherwise the route's (demo) estimate. */
+export function LiveCongestion({ snapshot, fallback }: { snapshot: ArrivalSnapshot | null | undefined; fallback: Congestion | null }) {
+  const crowd = snapshot?.source === 'realtime' ? snapshot.vehicles[0]?.crowd : undefined;
+  return crowd ? <CongestionBadge level={crowd} source="realtime" /> : <CongestionBadge level={fallback?.level ?? null} source={fallback?.source} />;
 }
