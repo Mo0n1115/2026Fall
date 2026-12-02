@@ -7,7 +7,7 @@ import { RouteList } from './components/RouteList';
 import { SearchForm, type Preference } from './components/SearchForm';
 import { mins } from './components/format';
 import { createDemoProvider } from './data/demo/demoProvider';
-import { createOdsayProvider, TRANSIT_PROXY_URL } from './data/odsay/odsayProvider';
+import { createOdsayProvider, TRANSIT_API } from './data/odsay/odsayProvider';
 import { currentLocationPlace } from './data/provider';
 import { buildSteps, initialTracker, trackFix, type Suggestion, type Tracker } from './domain/guidance';
 import { recommend } from './domain/recommend';
@@ -26,8 +26,8 @@ type Load =
   | { state: 'done'; routes: Route[]; real: boolean; notice?: string };
 
 const provider = createDemoProvider();
-// Real routes when the 틈 proxy is configured; demo provider still supplies crowding/arrivals/seating.
-const routeProvider = TRANSIT_PROXY_URL ? createOdsayProvider() : null;
+// Real routes through the 틈 server API when enabled; demo provider still supplies crowding/arrivals/seating.
+const routeProvider = TRANSIT_API ? createOdsayProvider() : null;
 
 export function App() {
   const now = useNow();

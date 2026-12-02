@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - 'web/**'
-      - 'proxy/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -32,18 +31,15 @@ jobs:
       - run: npm ci
       - name: Test
         run: npm test
-      - name: Test proxy worker
-        working-directory: .
-        run: node --test proxy/worker.test.mjs
       - name: Type-check and build
         run: npm run build
         env:
           # Public, domain-restricted Kakao JavaScript key (Settings → Secrets and variables → Actions → Variables).
           # Without it the site falls back to OpenStreetMap and demo place search.
           VITE_KAKAO_MAP_KEY: ${{ vars.KAKAO_MAP_KEY }}
-          # Public URL of the Cloudflare Worker that holds the ODsay key (proxy/worker.js).
-          # Never put the ODsay key itself in repository variables: they appear in public logs.
-          VITE_TRANSIT_PROXY_URL: ${{ vars.TRANSIT_PROXY_URL }}
+          # GitHub Pages is static (no server functions), so real ODsay routes are off here;
+          # they run on the Vercel deployment. Never put the ODsay key in repository variables.
+          VITE_TRANSIT_API: ''
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload static website

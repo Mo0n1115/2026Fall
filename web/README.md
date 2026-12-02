@@ -10,9 +10,9 @@ Vite + React + TypeScript로 다시 만든 시제품입니다. 핵심 아이디�
 - **카카오맵**: 키가 있으면 카카오 지도와 실제 장소 검색(키워드 자동완성)을 씁니다. 키가 없거나 로드에 실패하면 OpenStreetMap 지도와 예시 역 19곳 검색으로 자동 전환합니다.
 - **카카오맵 실제 경로 링크**: 카카오맵 웹 API에는 대중교통 길찾기가 없으므로, 선택한 출발지·목적지로 카카오맵 대중교통 길찾기(`map.kakao.com/link/by/traffic/…`)를 여는 버튼을 둡니다.
 
-- **ODsay 실제 경로**: `VITE_TRANSIT_PROXY_URL`(Cloudflare Worker 주소, [`proxy/`](../proxy/README.md))이 설정되면 ODsay 대중교통 길찾기 결과를 씁니다. 노선, 방면, 정거장 수, 빠른 환승 위치, 하차 출구가 실제 데이터로 나옵니다. 실패하면 이유를 표시하고 예시 경로로 대체합니다.
+- **ODsay 실제 경로**: Vercel 서버 함수 `api/route`가 ODsay 키를 숨긴 채 대중교통 길찾기를 대신 호출합니다([배포 안내](../docs/vercel.md)). 노선, 방면, 정거장 수, 빠른 환승 위치, 하차 출구가 실제 데이터로 나옵니다. 실패하면 이유를 표시하고 예시 경로로 대체합니다.
 
-혼잡도·도착·칸별 좌석은 아직 **합성 예시**입니다. 프록시가 없으면 경로도 예시입니다. 노선 이름(초록선, 간선 123 등)은 가상이고 선형은 개략선입니다. 예시 경로는 직선거리 200m~60km 사이에서만 만듭니다.
+혼잡도·도착·칸별 좌석은 아직 **합성 예시**입니다. 서버 함수가 없는 GitHub Pages 빌드에서는 경로도 예시입니다. 노선 이름(초록선, 간선 123 등)은 가상이고 선형은 개략선입니다. 예시 경로는 직선거리 200m~60km 사이에서만 만듭니다.
 
 ## 카카오맵 키 설정
 
@@ -39,6 +39,8 @@ npm run build    # 타입 검사 + dist/ 빌드
 ## 구조
 
 ```
+api/               Vercel 서버 함수 (route: ODsay 중계, health: 키 설정 여부)
+server/            서버 함수 공용 로직 (odsayProxy.ts) — 개발 서버도 같은 코드를 씀
 src/
   domain/          화면과 무관한 순수 로직 (테스트 대상)
     types.ts       Place, Leg, Route, Congestion, ArrivalSnapshot, SeatingSnapshot
@@ -50,7 +52,7 @@ src/
   data/
     provider.ts    TransitProvider 인터페이스 (장소 검색, 경로, 도착, 좌석)
     demo/          예시 장소 19곳과 결정적(seeded) 경로·도착·좌석 생성기
-    odsay/         ODsay 응답 → Route 변환, 프록시를 부르는 공급자
+    odsay/         ODsay 응답 → Route 변환, /api/route를 부르는 공급자
   map/
     kakao.ts       카카오 SDK 로더(autoload=false, 10초 시간 제한), 장소 키워드 검색
     links.ts       카카오맵 대중교통 길찾기 링크

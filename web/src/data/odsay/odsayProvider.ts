@@ -2,13 +2,17 @@ import { createDemoProvider } from '../demo/demoProvider';
 import type { TransitProvider } from '../provider';
 import { OdsayError, odsayRoutes, type OdsayResponse } from './odsay';
 
-export const TRANSIT_PROXY_URL: string = (import.meta.env.VITE_TRANSIT_PROXY_URL ?? '').trim().replace(/\/$/, '');
+/**
+ * Base path of the 틈 server API (Vercel functions in web/api). Same origin by default;
+ * an empty VITE_TRANSIT_API disables real routes (e.g. on the static GitHub Pages build).
+ */
+export const TRANSIT_API: string = (import.meta.env.VITE_TRANSIT_API ?? '/api').trim().replace(/\/$/, '');
 
 /**
- * Real routes from ODsay through the 틈 Cloudflare Worker (which holds the key).
+ * Real routes from ODsay through the 틈 server function (which holds the key).
  * Crowding, arrivals and seating are still synthetic and labelled as such.
  */
-export function createOdsayProvider(proxyUrl = TRANSIT_PROXY_URL): TransitProvider {
+export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
   const demo = createDemoProvider(0);
   return {
     source: 'forecast',
@@ -19,7 +23,7 @@ export function createOdsayProvider(proxyUrl = TRANSIT_PROXY_URL): TransitProvid
       const [ey, ex] = destination.position;
       let res: Response;
       try {
-        res = await fetch(`${proxyUrl}/route?sx=${sx}&sy=${sy}&ex=${ex}&ey=${ey}`);
+        res = await fetch(`${apiBase}/route?sx=${sx}&sy=${sy}&ex=${ex}&ey=${ey}`);
       } catch {
         throw new OdsayError('network', '경로 서버에 연결할 수 없어요');
       }
