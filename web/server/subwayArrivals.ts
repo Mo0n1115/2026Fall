@@ -2,8 +2,13 @@
  * Seoul real-time subway arrivals (서울 열린데이터광장 실시간 지하철 도착정보), relayed server-side
  * so the key stays hidden and the HTTP-only upstream can be used from an HTTPS page.
  *
- * Field names follow the documented realtimeStationArrival response:
- * subwayId, updnLine, trainLineNm, statnNm, bstatnNm, barvlDt, arvlMsg2, arvlCd, recptnDt.
+ * Fields per the official realtimeStationArrival spec: subwayId, updnLine (상행/내선, 하행/외선),
+ * trainLineNm ("성수행 - 구로디지털단지방면": terminal - next station), btrainNo, bstatnNm,
+ * barvlDt (seconds), recptnDt (when the row was generated), arvlMsg2, arvlCd
+ * (0 진입 1 도착 2 출발 3 전역출발 4 전역진입 5 전역도착 99 운행중).
+ * The spec asks clients to correct for the gap between recptnDt and now; countdowns are
+ * therefore computed from recptnDt + barvlDt, not from the time of our request.
+ * Stations outside Seoul (e.g. 광명, 서동탄, 춘천) are not provided.
  */
 import { isAllowedCaller, json, type ProxyEnv } from './odsayProxy.js';
 
@@ -76,13 +81,14 @@ export function normalizeSubway(body: unknown): { trains: SubwayTrain[]; error?:
 
 const UPSTREAM = 'http://swopenAPI.seoul.go.kr/api/subway';
 
-/**
- * Station names the arrival API spells differently, from the dataset's "역조회시 참조" note.
- * Only entries confirmed from the official description are listed.
- */
+/** Station names the arrival API spells differently, from the dataset's official "역조회시 참조" note. */
 export const STATION_ALIASES: Record<string, string> = {
   응암: '응암순환(상선)',
   공릉: '공릉(서울산업대입구)',
+  남한산성입구: '남한산성입구(성남법원, 검찰청)',
+  대모산입구: '대모산',
+  천호: '천호(풍납토성)',
+  몽촌토성: '몽촌토성(평화의문)',
 };
 
 export async function handleSubwayArrivals(request: Request, env: SubwayEnv, upstreamFetch: typeof fetch = fetch): Promise<Response> {

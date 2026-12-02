@@ -34,5 +34,7 @@ describe('station aliases', () => {
     const upstream = (async (url: string) => ((called = url), new Response('{"realtimeArrivalList":[]}'))) as unknown as typeof fetch;
     await handleSubwayArrivals(new Request('https://t.netlify.app/api/arrivals/subway?station=공릉역', { headers: same }), { SEOUL_SUBWAY_API_KEY: 'k' }, upstream);
     expect(decodeURIComponent(called)).toMatch(/공릉\(서울산업대입구\)$/);
+    await handleSubwayArrivals(new Request('https://t.netlify.app/api/arrivals/subway?station=대모산입구역', { headers: same }), { SEOUL_SUBWAY_API_KEY: 'k' }, upstream);
+    expect(decodeURIComponent(called)).toMatch(/\/대모산$/);
   });
 });
