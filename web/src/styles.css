@@ -286,3 +286,6 @@ p { margin: 0; }
 .kmap-dot.origin { width: 18px; height: 18px; background: #fff; border: 4px solid var(--comfort); box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); }
 .kmap-dot.dest { width: 20px; height: 20px; background: var(--busy); border: 3px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); }
 .kmap-dot.me { width: 18px; height: 18px; background: var(--fast); border: 3px solid #fff; box-shadow: 0 0 0 4px rgb(37 99 235 / 0.25); }
+
+.demo-mark { font-weight: 500; opacity: 0.7; font-size: 0.8em; }
+.arrival.message { color: var(--fast); }

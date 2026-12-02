@@ -5,6 +5,7 @@
 ```
 브라우저 → https://<사이트>.netlify.app            (web/dist)
         → https://<사이트>.netlify.app/api/route  (route.mts → ODsay)
+        → https://<사이트>.netlify.app/api/arrivals/subway?station=강남 (subway.mts → 서울시 실시간 지하철)
         → https://<사이트>.netlify.app/api/health (키 설정 여부)
 ```
 
@@ -16,6 +17,8 @@
 4. **Environment variables** 추가:
    - `VITE_KAKAO_MAP_KEY` — 카카오 JavaScript 키. 공개용이므로 *Contains secret values* 를 **체크하지 않는다**(체크하면 빌드 결과에 포함된다는 이유로 빌드가 실패한다).
    - `ODSAY_API_KEY` — ODsay 키. *Contains secret values* 를 **체크**하고, 적용 범위(Scopes)에 **Functions** 가 포함되게 한다.
+   - `SEOUL_SUBWAY_API_KEY` — 서울 열린데이터광장 **실시간 지하철** 인증키. ODsay 키와 같은 방식(secret, Functions).
+   - 각 값은 *Same value for all deploy contexts* 로 한 번만 넣으면 된다. Local development 칸에는 비밀 키를 넣지 않는다.
 5. **Deploy**. 사이트 주소(예: `teum-xxxx.netlify.app`)를 확인한다. Site configuration → Change site name 으로 이름을 바꿀 수 있다(이름을 바꾸면 아래 등록도 새 주소로).
 6. 도메인 등록:
    - 카카오 개발자 콘솔 → 플랫폼 키 → JavaScript SDK 도메인에 `https://<사이트>.netlify.app` 추가
@@ -39,6 +42,7 @@
 ```
 VITE_KAKAO_MAP_KEY=...
 ODSAY_API_KEY=...
+SEOUL_SUBWAY_API_KEY=...
 ```
 
 `npm run dev` 가 같은 `/api/route` 를 제공한다(Netlify CLI 불필요). 카카오·ODsay에 `localhost:5173` 이 등록돼 있어야 한다.

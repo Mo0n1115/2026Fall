@@ -1,6 +1,7 @@
 import { createDemoProvider } from '../demo/demoProvider';
 import type { TransitProvider } from '../provider';
 import { OdsayError, odsayRoutes, type OdsayResponse } from './odsay';
+import { subwaySnapshot, type SubwayPayload } from '../realtime/subway';
 
 /**
  * Base path of the 틈 server API (Netlify functions in web/netlify/functions). Same origin by default;
@@ -10,7 +11,7 @@ export const TRANSIT_API: string = (import.meta.env.VITE_TRANSIT_API ?? '/api').
 
 /**
  * Real routes from ODsay through the 틈 server function (which holds the key).
- * Crowding, arrivals and seating are still synthetic and labelled as such.
+ * Subway arrivals are real-time (Seoul); crowding, bus arrivals and seating are still synthetic and labelled as such.
  */
 export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
   const demo = createDemoProvider(0);
@@ -31,7 +32,23 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
       if (!res.ok && typeof body.error === 'string') throw new OdsayError(body.error, `경로 서버 오류 (${body.error})`);
       return odsayRoutes(body, origin, destination, departAt);
     },
-    getArrivals: demo.getArrivals,
+    async getArrivals(route, legIndex, now) {
+      const leg = route.legs[legIndex];
+      // Real-time subway arrivals at the boarding station; buses (and failures) stay demo.
+      if (leg?.mode === 'SUBWAY') {
+        try {
+          const res = await fetch(`${apiBase}/arrivals/subway?station=${encodeURIComponent(leg.from.name)}`);
+          if (res.ok) {
+            const snapshot = subwaySnapshot(leg, (await res.json()) as SubwayPayload);
+            if (snapshot) return snapshot;
+            return { source: 'realtime', observedAt: now, validForMs: 60_000, vehicles: [] };
+          }
+        } catch {
+          /* fall through to demo */
+        }
+      }
+      return demo.getArrivals(route, legIndex, now);
+    },
     getSeating: demo.getSeating,
   };
 }

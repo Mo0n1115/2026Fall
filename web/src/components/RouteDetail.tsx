@@ -16,6 +16,7 @@ const icon = { walk: '🚶', transfer: '↔', board: '⬆', ride: '⬇', arrive:
 
 export function RouteDetail({ route, arrivals, seating, now, onStart, realRouteLink }: Props) {
   const steps = buildSteps(route);
+  const firstRide = route.legs.findIndex((l) => l.mode !== 'WALK');
   return (
     <section className="detail" aria-label="선택한 경로">
       <div className="detail-actions">
@@ -48,6 +49,9 @@ export function RouteDetail({ route, arrivals, seating, now, onStart, realRouteL
                       </span>
                       <CongestionBadge level={leg.congestion?.level ?? null} source={leg.congestion?.source} />
                     </p>
+                    {s.legIndex !== firstRide && arrivals.get(s.legIndex)?.source === 'realtime' && !!arrivals.get(s.legIndex)?.vehicles.length && (
+                      <p className="fine">지금 기준 도착 정보 · 환승할 때는 다시 확인</p>
+                    )}
                     {leg.mode === 'SUBWAY' && (
                       <details className="seats">
                         <summary>

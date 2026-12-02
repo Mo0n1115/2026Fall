@@ -17,6 +17,7 @@ export function ArrivalText({ snapshot, index, now }: { snapshot: ArrivalSnapsho
   return (
     <span className={`arrival ${s.kind}`} aria-live="off">
       {s.text}
+      {snapshot?.source === 'demo' && s.kind !== 'unknown' && <small className="demo-mark"> 예시</small>}
     </span>
   );
 }

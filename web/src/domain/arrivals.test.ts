@@ -25,4 +25,9 @@ describe('arrivalState', () => {
     expect(formatCountdown(125)).toBe('2분 05초');
     expect(formatCountdown(120)).toBe('2분');
   });
+  it('shows the provider message when there is no countdown', () => {
+    const msg = { ...snap, vehicles: [{ id: 'm', arrivalAt: NaN, message: '전역 도착' }] };
+    expect(arrivalState(msg, 0, 2_000)).toEqual({ kind: 'message', text: '전역 도착' });
+    expect(arrivalState(msg, 0, 200_000).kind).toBe('stale');
+  });
 });

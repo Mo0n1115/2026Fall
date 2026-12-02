@@ -12,7 +12,9 @@ Vite + React + TypeScript로 다시 만든 시제품입니다. 핵심 아이디�
 
 - **ODsay 실제 경로**: Netlify 서버 함수(`/api/route`)가 ODsay 키를 숨긴 채 대중교통 길찾기를 대신 호출합니다([배포 안내](../docs/netlify.md)). 노선, 방면, 정거장 수, 빠른 환승 위치, 하차 출구가 실제 데이터로 나옵니다. 실패하면 이유를 표시하고 예시 경로로 대체합니다.
 
-혼잡도·도착·칸별 좌석은 아직 **합성 예시**입니다. 서버 함수가 없는 GitHub Pages 빌드에서는 경로도 예시입니다. 노선 이름(초록선, 간선 123 등)은 가상이고 선형은 개략선입니다. 예시 경로는 직선거리 200m~60km 사이에서만 만듭니다.
+- **실시간 지하철 도착**: 서버 함수 `/api/arrivals/subway`가 서울시 실시간 지하철 도착정보를 가져오고, 경로의 노선·방면이 같은 열차만 골라 카운트다운(없으면 '전역 도착' 같은 안내 문구)을 보여 줍니다. 방면을 맞출 수 없으면 '정보 없음'으로 둡니다. 1분마다 갱신합니다.
+
+혼잡도·버스 도착·칸별 좌석은 아직 **합성 예시**입니다. 서버 함수가 없는 GitHub Pages 빌드에서는 경로도 예시입니다. 노선 이름(초록선, 간선 123 등)은 가상이고 선형은 개략선입니다. 예시 경로는 직선거리 200m~60km 사이에서만 만듭니다.
 
 ## 카카오맵 키 설정
 
@@ -39,8 +41,8 @@ npm run build    # 타입 검사 + dist/ 빌드
 ## 구조
 
 ```
-netlify/functions/ Netlify 서버 함수 (route: ODsay 중계, health: 키 설정 여부)
-server/            서버 함수 공용 로직 (odsayProxy.ts) — 개발 서버도 같은 코드를 씀
+netlify/functions/ Netlify 서버 함수 (route: ODsay, subway: 실시간 지하철 도착, health)
+server/            서버 함수 공용 로직 (odsayProxy.ts, subwayArrivals.ts)
 src/
   domain/          화면과 무관한 순수 로직 (테스트 대상)
     types.ts       Place, Leg, Route, Congestion, ArrivalSnapshot, SeatingSnapshot
@@ -53,6 +55,7 @@ src/
     provider.ts    TransitProvider 인터페이스 (장소 검색, 경로, 도착, 좌석)
     demo/          예시 장소 19곳과 결정적(seeded) 경로·도착·좌석 생성기
     odsay/         ODsay 응답 → Route 변환, /api/route를 부르는 공급자
+    realtime/      실시간 지하철 도착 → 구간별 도착 정보(노선·방면 일치만)
   map/
     kakao.ts       카카오 SDK 로더(autoload=false, 10초 시간 제한), 장소 키워드 검색
     links.ts       카카오맵 대중교통 길찾기 링크

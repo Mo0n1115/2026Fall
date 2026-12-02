@@ -1,0 +1,100 @@
+/**
+ * Seoul real-time subway arrivals (서울 열린데이터광장 실시간 지하철 도착정보), relayed server-side
+ * so the key stays hidden and the HTTP-only upstream can be used from an HTTPS page.
+ *
+ * Field names follow the documented realtimeStationArrival response:
+ * subwayId, updnLine, trainLineNm, statnNm, bstatnNm, barvlDt, arvlMsg2, arvlCd, recptnDt.
+ */
+import { isAllowedCaller, json, type ProxyEnv } from './odsayProxy.js';
+
+export interface SubwayEnv extends ProxyEnv {
+  SEOUL_SUBWAY_API_KEY?: string;
+}
+
+export interface SubwayTrain {
+  /** e.g. "2호선", derived from subwayId. */
+  line: string;
+  subwayId: string;
+  /** 상행/하행/내선/외선 */
+  updown: string;
+  /** e.g. "성수행 - 신당방면" */
+  heading: string;
+  terminal: string;
+  /** Seconds from receivedAt, when the provider gives one (> 0). */
+  seconds: number | null;
+  /** Provider message, e.g. "전역 도착", "3분 후 (강남)". */
+  message: string;
+  code: string;
+  /** Epoch ms when the provider generated this row. */
+  receivedAt: number | null;
+}
+
+const LINES: Record<string, string> = {
+  '1001': '1호선', '1002': '2호선', '1003': '3호선', '1004': '4호선', '1005': '5호선', '1006': '6호선',
+  '1007': '7호선', '1008': '8호선', '1009': '9호선', '1032': 'GTX-A', '1061': '중앙선', '1063': '경의중앙선',
+  '1065': '공항철도', '1067': '경춘선', '1075': '수인분당선', '1077': '신분당선', '1081': '경강선',
+  '1092': '우이신설선', '1093': '서해선', '1094': '신림선',
+};
+
+/** "2026-12-02 15:30:12(.0)" in KST → epoch ms. */
+export function parseKst(s: unknown): number | null {
+  if (typeof s !== 'string') return null;
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/);
+  if (!m) return null;
+  const t = Date.parse(`${m[1]}T${m[2]}+09:00`);
+  return Number.isFinite(t) ? t : null;
+}
+
+/** Normalise the upstream payload; tolerant of missing fields, never guesses values. */
+export function normalizeSubway(body: unknown): { trains: SubwayTrain[]; error?: string } {
+  const b = body as { realtimeArrivalList?: Record<string, unknown>[]; errorMessage?: { code?: string; message?: string }; code?: string; message?: string };
+  const err = b?.errorMessage ?? (b?.code ? { code: b.code, message: b.message } : undefined);
+  const rows = Array.isArray(b?.realtimeArrivalList) ? b.realtimeArrivalList : [];
+  if (!rows.length && err && err.code !== 'INFO-000') return { trains: [], error: `${err.code ?? ''} ${err.message ?? ''}`.trim() };
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+  return {
+    trains: rows.map((r) => {
+      const subwayId = str(r.subwayId);
+      const secs = Number(str(r.barvlDt));
+      return {
+        line: LINES[subwayId] ?? subwayId,
+        subwayId,
+        updown: str(r.updnLine),
+        heading: str(r.trainLineNm),
+        terminal: str(r.bstatnNm),
+        seconds: Number.isFinite(secs) && secs > 0 ? secs : null,
+        message: str(r.arvlMsg2),
+        code: str(r.arvlCd),
+        receivedAt: parseKst(r.recptnDt),
+      };
+    }),
+  };
+}
+
+const UPSTREAM = 'http://swopenAPI.seoul.go.kr/api/subway';
+
+export async function handleSubwayArrivals(request: Request, env: SubwayEnv, upstreamFetch: typeof fetch = fetch): Promise<Response> {
+  if (request.method !== 'GET') return json({ error: 'method' }, 405);
+  if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
+  const key = env.SEOUL_SUBWAY_API_KEY?.trim();
+  if (!key) return json({ error: 'server-missing-key' }, 500);
+
+  // The API names stations without "역" (서울역 → 서울).
+  const station = (new URL(request.url).searchParams.get('station') ?? '').trim().replace(/역$/, '');
+  if (!station || station.length > 30) return json({ error: 'bad-station' }, 400);
+
+  let body: unknown;
+  try {
+    const res = await upstreamFetch(`${UPSTREAM}/${encodeURIComponent(key)}/json/realtimeStationArrival/0/30/${encodeURIComponent(station)}`);
+    const text = (await res.text()).split(key).join('***');
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return json({ error: 'upstream-not-json', status: res.status }, 502);
+    }
+  } catch {
+    return json({ error: 'upstream-unreachable' }, 502);
+  }
+  const { trains, error } = normalizeSubway(body);
+  return json({ station, observedAt: Date.now(), trains, ...(error ? { upstreamError: error } : {}) });
+}

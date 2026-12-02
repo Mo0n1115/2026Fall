@@ -19,7 +19,7 @@ const DEFAULT_ORIGINS = 'http://localhost:5173,http://localhost:4173';
 const MAX_CACHE = 200;
 const cache = new Map<string, { at: number; body: unknown }>(); // per instance, only if enabled
 
-const json = (body: unknown, status = 200) =>
+export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -38,7 +38,7 @@ function coord(value: string | null, min: number, max: number): number | null {
  * (Sec-Fetch-Site) or explicitly allowed dev origins. Non-browser clients can forge
  * these headers, so this limits casual abuse only.
  */
-function allowed(request: Request, env: ProxyEnv): boolean {
+export function isAllowedCaller(request: Request, env: ProxyEnv): boolean {
   if (request.headers.get('sec-fetch-site') === 'same-origin') return true;
   const origin = request.headers.get('origin');
   const self = new URL(request.url).origin;
@@ -48,7 +48,7 @@ function allowed(request: Request, env: ProxyEnv): boolean {
 
 export async function handleRoute(request: Request, env: ProxyEnv, upstreamFetch: typeof fetch = fetch): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'method' }, 405);
-  if (!allowed(request, env)) return json({ error: 'origin-not-allowed' }, 403);
+  if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
   const key = env.ODSAY_API_KEY?.trim();
   if (!key) return json({ error: 'server-missing-key' }, 500);
 

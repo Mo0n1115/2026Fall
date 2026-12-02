@@ -2,6 +2,7 @@ import type { ArrivalSnapshot } from './types';
 
 export type ArrivalState =
   | { kind: 'countdown'; seconds: number; text: string }
+  | { kind: 'message'; text: string }
   | { kind: 'due'; text: string }
   | { kind: 'stale'; text: string }
   | { kind: 'unknown'; text: string };
@@ -22,8 +23,11 @@ export function formatCountdown(seconds: number): string {
  */
 export function arrivalState(snapshot: ArrivalSnapshot | null | undefined, index: number, now: number): ArrivalState {
   const vehicle = snapshot?.vehicles[index];
-  if (!snapshot || !vehicle || !Number.isFinite(vehicle.arrivalAt) || !(snapshot.validForMs > 0))
-    return { kind: 'unknown', text: '정보 없음' };
+  if (!snapshot || !vehicle || !(snapshot.validForMs > 0)) return { kind: 'unknown', text: '정보 없음' };
+  if (!Number.isFinite(vehicle.arrivalAt)) {
+    const fresh = now - snapshot.observedAt < snapshot.validForMs;
+    return vehicle.message && fresh ? { kind: 'message', text: vehicle.message } : { kind: fresh ? 'unknown' : 'stale', text: fresh ? '정보 없음' : '갱신 필요' };
+  }
   const age = now - snapshot.observedAt;
   // A snapshot a few seconds "in the future" is just tick timing / clock skew; more is an error.
   if (age < -CLOCK_SKEW_MS) return { kind: 'unknown', text: '시각 확인 필요' };

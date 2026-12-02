@@ -64,8 +64,10 @@ export interface Route {
 
 export interface Vehicle {
   id: string;
-  /** Epoch ms of predicted arrival at the boarding stop. */
+  /** Epoch ms of predicted arrival at the boarding stop; NaN when the provider gives only a message. */
   arrivalAt: number;
+  /** Provider's own status text, e.g. "전역 도착", shown when there is no countdown. */
+  message?: string;
 }
 
 export interface ArrivalSnapshot {

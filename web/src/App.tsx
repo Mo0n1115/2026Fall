@@ -58,7 +58,9 @@ export function App() {
   }, [rec]);
   const selected = routes.find((r) => r.id === selectedId) ?? null;
   const steps = useMemo(() => (selected ? buildSteps(selected) : []), [selected]);
-  const { arrivals, seating } = useTransitData(provider, selected, now);
+  // Arrivals/seating come from the provider that produced the routes (real routes → real subway arrivals).
+  const dataProvider = load.state === 'done' && load.real && routeProvider ? routeProvider : provider;
+  const { arrivals, seating } = useTransitData(dataProvider, selected, now);
   const guiding = guideStep !== null && !!selected;
 
   useEffect(() => {
@@ -208,8 +210,8 @@ export function App() {
         <span className="brand">
           틈<small>TEUM</small>
         </span>
-        <span className="demo-flag" title={realRoutes ? '경로는 ODsay 실제 데이터, 혼잡도·도착·좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
-          {realRoutes ? '혼잡·도착 예시' : '예시 데이터'}
+        <span className="demo-flag" title={realRoutes ? '경로·지하철 도착은 실제 데이터, 혼잡도·버스 도착·좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
+          {realRoutes ? '일부 예시' : '예시 데이터'}
         </span>
       </header>
 
@@ -308,7 +310,7 @@ export function App() {
                 <ul>
                   <li>
                     {realRoutes
-                      ? '경로: ODsay 실제 데이터 (예상 시간). 혼잡도·도착·칸별 좌석은 합성 예시입니다.'
+                      ? '경로: ODsay 실제 데이터(예상 시간). 지하철 도착: 서울시 실시간. 혼잡도·버스 도착·칸별 좌석은 합성 예시입니다.'
                       : '경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.'}
                   </li>
                   <li>
