@@ -14,6 +14,8 @@ Vite + React + TypeScript로 다시 만든 시제품입니다. 핵심 아이디�
 
 - **실시간 지하철 도착**: 서버 함수 `/api/arrivals/subway`가 서울시 실시간 지하철 도착정보를 가져오고, 경로의 노선·방면이 같은 열차만 골라 카운트다운(없으면 '전역 도착' 같은 안내 문구)을 보여 줍니다. 방면을 맞출 수 없으면 '정보 없음'으로 둡니다. 1분마다 갱신합니다.
 
+- **탑승 열차 따라가기**: 승차 단계에서 '다음 단계'를 누르면 곧 도착하는 열차 번호를 기억하고, 탑승 중에는 `/api/position/subway`(서울시 실시간 열차위치)로 30초마다 그 열차의 현재 역을 찾아 "하차까지 N정거장", "다음 역에서 내리세요", "지금 내리세요"를 보여 줍니다(지원 기기에서는 진동). 지하에서 GPS가 안 잡혀도 동작합니다. 다른 열차를 탔으면 '다음 열차 탔어요', 모르면 '모름'으로 수동 안내로 돌아갑니다.
+
 혼잡도·버스 도착·칸별 좌석은 아직 **합성 예시**입니다. 서버 함수가 없는 GitHub Pages 빌드에서는 경로도 예시입니다. 노선 이름(초록선, 간선 123 등)은 가상이고 선형은 개략선입니다. 예시 경로는 직선거리 200m~60km 사이에서만 만듭니다.
 
 ## 카카오맵 키 설정
@@ -41,13 +43,14 @@ npm run build    # 타입 검사 + dist/ 빌드
 ## 구조
 
 ```
-netlify/functions/ Netlify 서버 함수 (route: ODsay, subway: 실시간 지하철 도착, health)
-server/            서버 함수 공용 로직 (odsayProxy.ts, subwayArrivals.ts)
+netlify/functions/ Netlify 서버 함수 (route: ODsay, subway: 실시간 도착, position: 열차 위치, health)
+server/            서버 함수 공용 로직 (odsayProxy, subwayArrivals, subwayPosition)
 src/
   domain/          화면과 무관한 순수 로직 (테스트 대상)
     types.ts       Place, Leg, Route, Congestion, ArrivalSnapshot, SeatingSnapshot
     recommend.ts   편하게/빠르게 추천, 경로 혼잡도(시간 가중 평균, 누락 시 null)
     guidance.ts    경로 → 안내 단계, GPS 위치 매칭·단계 제안·이탈·도착 판단
+    trainTracking.ts 탑승 열차 위치 → 남은 정거장·하차 안내
     arrivals.ts    절대 도착 시각 → 카운트다운/곧 도착/갱신 필요/정보 없음
     seating.ts     칸 순위, 추천 칸
     geo.ts         거리 계산

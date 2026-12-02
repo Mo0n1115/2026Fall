@@ -8,6 +8,7 @@ import { SearchForm, type Preference } from './components/SearchForm';
 import { mins } from './components/format';
 import { createDemoProvider } from './data/demo/demoProvider';
 import { createOdsayProvider, TRANSIT_API } from './data/odsay/odsayProvider';
+import { isTransit } from './domain/types';
 import { currentLocationPlace } from './data/provider';
 import { buildSteps, initialTracker, trackFix, type Suggestion, type Tracker } from './domain/guidance';
 import { recommend } from './domain/recommend';
@@ -16,6 +17,7 @@ import { useGeolocation } from './hooks/useGeolocation';
 import { diagnoseKakao, loadKakao, searchKakaoPlaces } from './map/kakao';
 import { kakaoTransitLink } from './map/links';
 import { useNow } from './hooks/useNow';
+import { useTrainTracking } from './hooks/useTrainTracking';
 import { useTransitData } from './hooks/useTransitData';
 
 type Search = { origin: Place; destination: Place; departAt: number };
@@ -62,6 +64,26 @@ export function App() {
   const dataProvider = load.state === 'done' && load.real && routeProvider ? routeProvider : provider;
   const { arrivals, seating } = useTransitData(dataProvider, selected, now);
   const guiding = guideStep !== null && !!selected;
+
+  // The train the user boarded, identified from the arrival list when leaving the board step.
+  const [trainLock, setTrainLock] = useState<{ legIndex: number; candidates: string[]; index: number } | null>(null);
+  const currentStep = guiding ? steps[guideStep] : undefined;
+  const rideLeg = currentStep?.kind === 'ride' ? selected?.legs[currentStep.legIndex] : undefined;
+  const lockedTrain = trainLock && trainLock.legIndex === currentStep?.legIndex ? trainLock.candidates[trainLock.index] ?? null : null;
+  const tracking = useTrainTracking(
+    load.state === 'done' && load.real ? TRANSIT_API : '',
+    rideLeg && isTransit(rideLeg) ? rideLeg : null,
+    lockedTrain,
+  );
+  // Buzz once when it is time to get off (where the browser supports vibration).
+  const buzzed = useRef<string | null>(null);
+  useEffect(() => {
+    if (tracking.state !== 'ok' || (tracking.progress.kind !== 'alight-next' && tracking.progress.kind !== 'alight-now')) return;
+    const key = `${lockedTrain}:${tracking.progress.kind}`;
+    if (buzzed.current === key) return;
+    buzzed.current = key;
+    navigator.vibrate?.(tracking.progress.kind === 'alight-now' ? [200, 100, 200] : 200);
+  }, [tracking, lockedTrain]);
 
   useEffect(() => {
     loadKakao()
@@ -167,12 +189,21 @@ export function App() {
   };
   const endGuide = useCallback(() => {
     setGuideStep(null);
+    setTrainLock(null);
     setHint({});
     setFollow(false);
     geo.stop();
   }, [geo]);
   const goStep = (i: number) => {
-    setGuideStep(Math.max(0, Math.min(steps.length - 1, i)));
+    const target = Math.max(0, Math.min(steps.length - 1, i));
+    const from = guideStep !== null ? steps[guideStep] : undefined;
+    const to = steps[target];
+    // Board → ride on the same subway leg: assume the first train listed is the one boarded.
+    if (from?.kind === 'board' && to?.kind === 'ride' && to.legIndex === from.legIndex) {
+      const candidates = (arrivals.get(to.legIndex)?.vehicles ?? []).map((v) => v.trainNo).filter((n): n is string => !!n);
+      setTrainLock(candidates.length ? { legIndex: to.legIndex, candidates, index: 0 } : null);
+    }
+    setGuideStep(target);
     tracker.current = initialTracker;
     setHint({});
     setFollow(false);
@@ -253,6 +284,13 @@ export function App() {
               now={now}
               geo={geo}
               hint={hint}
+              train={{
+                tracking,
+                trainNo: lockedTrain,
+                canSwitch: !!trainLock && trainLock.index + 1 < trainLock.candidates.length,
+              }}
+              onNextTrain={() => setTrainLock((l) => (l ? { ...l, index: l.index + 1 } : l))}
+              onForgetTrain={() => setTrainLock(null)}
               onStep={goStep}
               onToggleGps={() => (geo.active ? geo.stop() : geo.start())}
               onReroute={reroute}

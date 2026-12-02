@@ -1,6 +1,7 @@
 import type { GuideStep } from '../domain/guidance';
 import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
 import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
+import type { Tracking } from '../hooks/useTrainTracking';
 import { ArrivalText, CongestionBadge } from './Badges';
 import { CarGrid, SeatHint } from './Seating';
 
@@ -13,6 +14,10 @@ interface Props {
   now: number;
   geo: { status: GeoStatus; fix: GeoFix | null; active: boolean };
   hint: { advanceTo?: number; offRoute?: boolean; arrived?: boolean };
+  /** Boarded-train tracking on the current subway ride, if a train was identified. */
+  train: { tracking: Tracking; trainNo: string | null; canSwitch: boolean };
+  onNextTrain(): void;
+  onForgetTrain(): void;
   onStep(i: number): void;
   onToggleGps(): void;
   onReroute(): void;
@@ -71,6 +76,8 @@ export function GuidePanel(p: Props) {
         </div>
       )}
 
+      {s.kind === 'ride' && leg.mode === 'SUBWAY' && <TrainBox {...p} />}
+
       {p.hint.arrived ? (
         <div className="hint ok" role="status">
           목적지 근처예요
@@ -122,5 +129,48 @@ export function GuidePanel(p: Props) {
         </span>
       </div>
     </section>
+  );
+}
+
+function TrainBox(p: Props) {
+  const { tracking, trainNo, canSwitch } = p.train;
+  if (!trainNo)
+    return (
+      <p className="train-box muted">
+        탄 열차를 알 수 없어요 · 정거장 수를 보고 직접 넘겨 주세요
+      </p>
+    );
+  const status =
+    tracking.state === 'ok'
+      ? tracking.progress.text
+      : tracking.state === 'loading'
+        ? '열차 위치 확인 중…'
+        : tracking.state === 'not-found'
+          ? '열차 위치 정보 없음'
+          : tracking.state === 'error'
+            ? '열차 위치를 불러오지 못했어요'
+            : '';
+  const kind = tracking.state === 'ok' ? tracking.progress.kind : 'unknown';
+  const last = p.step === p.steps.length - 1;
+  return (
+    <div className={`train-box ${kind}`} role="status" aria-live="polite">
+      <p className="train-status">🚇 {status}</p>
+      <p className="train-meta">
+        <span className="muted">{trainNo}번 열차 · 실시간</span>
+        {canSwitch && (
+          <button className="ghost small" onClick={p.onNextTrain}>
+            다음 열차 탔어요
+          </button>
+        )}
+        <button className="ghost small" onClick={p.onForgetTrain}>
+          모름
+        </button>
+        {kind === 'alight-now' && !last && (
+          <button className="primary small" onClick={() => p.onStep(p.step + 1)}>
+            내렸어요
+          </button>
+        )}
+      </p>
+    </div>
   );
 }

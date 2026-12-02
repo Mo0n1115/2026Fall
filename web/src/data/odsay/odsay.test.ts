@@ -19,7 +19,7 @@ const sample: OdsayResponse = {
             trafficType: 1, distance: 9800, sectionTime: 20, stationCount: 9,
             lane: [{ name: '수도권 4호선' }], startName: '서울역', startX: 126.9723, startY: 37.5534, startID: 426,
             endName: '동대문역사문화공원', endX: 127.0075, endY: 37.5653, endID: 422, way: '당고개', door: '4-1',
-            passStopList: { stations: [{ x: '126.9723', y: '37.5534' }, { x: '126.99', y: '37.56' }, { x: '127.0075', y: '37.5653' }] },
+            passStopList: { stations: [{ stationName: '서울역', x: '126.9723', y: '37.5534' }, { stationName: '회현', x: '126.99', y: '37.56' }, { stationName: '동대문역사문화공원', x: '127.0075', y: '37.5653' }] },
           },
           { trafficType: 3, distance: 0, sectionTime: 0 },
           {
@@ -58,6 +58,7 @@ describe('odsayRoutes', () => {
     const first = subway!.legs[1]!;
     expect(first).toMatchObject({ line: '4호선', headsign: '당고개', fastDoor: '4-1', stops: 9 });
     expect(first.path).toHaveLength(3);
+    expect(first.mode === 'SUBWAY' && first.stopNames).toEqual(['서울역', '회현', '동대문역사문화공원']);
     expect(subway!.legs[2]).toMatchObject({ line: '2호선', exit: '7', fastDoor: undefined });
     expect(subway!.legs[0]!.from).toBe(origin);
     expect(subway!.legs.at(-1)!.to).toBe(destination);

@@ -25,6 +25,8 @@ export interface SubwayTrain {
   /** Provider message, e.g. "전역 도착", "3분 후 (강남)". */
   message: string;
   code: string;
+  /** Train number (btrainNo), used to follow the boarded train with the position API. */
+  trainNo: string;
   /** Epoch ms when the provider generated this row. */
   receivedAt: number | null;
 }
@@ -65,6 +67,7 @@ export function normalizeSubway(body: unknown): { trains: SubwayTrain[]; error?:
         seconds: Number.isFinite(secs) && secs > 0 ? secs : null,
         message: str(r.arvlMsg2),
         code: str(r.arvlCd),
+        trainNo: str(r.btrainNo),
         receivedAt: parseKst(r.recptnDt),
       };
     }),
@@ -73,6 +76,15 @@ export function normalizeSubway(body: unknown): { trains: SubwayTrain[]; error?:
 
 const UPSTREAM = 'http://swopenAPI.seoul.go.kr/api/subway';
 
+/**
+ * Station names the arrival API spells differently, from the dataset's "역조회시 참조" note.
+ * Only entries confirmed from the official description are listed.
+ */
+export const STATION_ALIASES: Record<string, string> = {
+  응암: '응암순환(상선)',
+  공릉: '공릉(서울산업대입구)',
+};
+
 export async function handleSubwayArrivals(request: Request, env: SubwayEnv, upstreamFetch: typeof fetch = fetch): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'method' }, 405);
   if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
@@ -80,7 +92,8 @@ export async function handleSubwayArrivals(request: Request, env: SubwayEnv, ups
   if (!key) return json({ error: 'server-missing-key' }, 500);
 
   // The API names stations without "역" (서울역 → 서울).
-  const station = (new URL(request.url).searchParams.get('station') ?? '').trim().replace(/역$/, '');
+  const requested = (new URL(request.url).searchParams.get('station') ?? '').trim().replace(/역$/, '');
+  const station = STATION_ALIASES[requested] ?? requested;
   if (!station || station.length > 30) return json({ error: 'bad-station' }, 400);
 
   let body: unknown;

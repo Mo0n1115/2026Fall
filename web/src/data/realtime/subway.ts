@@ -12,6 +12,7 @@ export interface SubwayPayload {
     seconds: number | null;
     message: string;
     code: string;
+    trainNo?: string;
     receivedAt: number | null;
   }[];
 }
@@ -42,6 +43,11 @@ export function subwaySnapshot(leg: TransitLeg, payload: SubwayPayload, validFor
   const vehicles = [...trains]
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, 2)
-    .map((t, i) => ({ id: `${i}`, arrivalAt: eta(t), message: [t.message, t.terminal && `${t.terminal}행`].filter(Boolean).join(' · ') }));
+    .map((t, i) => ({
+      id: `${i}`,
+      arrivalAt: eta(t),
+      message: [t.message, t.terminal && `${t.terminal}행`].filter(Boolean).join(' · '),
+      trainNo: t.trainNo || undefined,
+    }));
   return { source: 'realtime', observedAt: payload.observedAt, validForMs, vehicles };
 }

@@ -48,6 +48,8 @@ export interface TransitLeg extends LegBase {
   exit?: string;
   /** Boarding door for the quickest transfer/exit, e.g. "4-1", if the provider knows it. */
   fastDoor?: string;
+  /** Station names from boarding to alighting, in order, when the provider lists them. */
+  stopNames?: string[];
 }
 
 export type Leg = WalkLeg | TransitLeg;
@@ -68,6 +70,8 @@ export interface Vehicle {
   arrivalAt: number;
   /** Provider's own status text, e.g. "전역 도착", shown when there is no countdown. */
   message?: string;
+  /** Train number, when known (Seoul subway), to follow the train after boarding. */
+  trainNo?: string;
 }
 
 export interface ArrivalSnapshot {

@@ -289,3 +289,11 @@ p { margin: 0; }
 
 .demo-mark { font-weight: 500; opacity: 0.7; font-size: 0.8em; }
 .arrival.message { color: var(--fast); }
+
+.train-box { display: grid; gap: 6px; padding: 12px; border-radius: var(--radius); background: var(--surface); border: 2px solid var(--border); }
+.train-box.alight-next { border-color: var(--normal); background: var(--warn-soft); }
+.train-box.alight-now { border-color: var(--busy); background: var(--warn-soft); }
+.train-box.riding { border-color: var(--subway); }
+.train-status { font-size: 18px; font-weight: 800; }
+.train-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+.train-meta .primary.small { min-height: 34px; }
