@@ -12,7 +12,7 @@ import { buildSteps, initialTracker, trackFix, type Suggestion, type Tracker } f
 import { recommend } from './domain/recommend';
 import type { Place, Route } from './domain/types';
 import { useGeolocation } from './hooks/useGeolocation';
-import { loadKakao, searchKakaoPlaces } from './map/kakao';
+import { diagnoseKakao, loadKakao, searchKakaoPlaces } from './map/kakao';
 import { kakaoTransitLink } from './map/links';
 import { useNow } from './hooks/useNow';
 import { useTransitData } from './hooks/useTransitData';
@@ -57,7 +57,10 @@ export function App() {
   useEffect(() => {
     loadKakao()
       .then((kakao) => setEngine({ kind: 'kakao', kakao }))
-      .catch((e: Error) => setEngine({ kind: 'fallback', reason: e.message }));
+      .catch(async (e: unknown) => {
+        setEngine({ kind: 'fallback', reason: '확인 중…' });
+        setEngine({ kind: 'fallback', reason: await diagnoseKakao(e) });
+      });
   }, []);
 
   // Real place search when Kakao is available, demo stations otherwise.
@@ -283,7 +286,7 @@ export function App() {
                   <li>
                     {engine.kind === 'kakao'
                       ? '지도·장소 검색: 카카오맵 (실제 데이터)'
-                      : '지도: OpenStreetMap · 장소 검색: 예시 역 19곳 (카카오맵 미연결)'}
+                      : `지도: OpenStreetMap · 장소 검색: 예시 역 19곳 (카카오맵 미연결${engine.kind === 'fallback' ? `: ${engine.reason}` : ''})`}
                   </li>
                   <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
                   <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>

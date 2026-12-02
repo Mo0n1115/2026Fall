@@ -35,7 +35,7 @@ export function loadKakao(key = KAKAO_KEY, timeoutMs = 10_000): Promise<Kakao> {
     };
     if (window.kakao?.maps?.load) return done();
     const script = document.createElement('script');
-    script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(key)}&libraries=services&autoload=false`;
+    script.src = sdkUrl(key);
     script.async = true;
     script.onload = done;
     script.onerror = () => {
@@ -48,6 +48,30 @@ export function loadKakao(key = KAKAO_KEY, timeoutMs = 10_000): Promise<Kakao> {
     throw e;
   });
   return loading;
+}
+
+const sdkUrl = (key: string) =>
+  `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(key)}&libraries=services&autoload=false`;
+
+/**
+ * Explain why the SDK did not load, for the on-screen data notice. The script tag's onerror
+ * carries no detail, so re-request the SDK URL and read Kakao's error response if CORS allows.
+ * The key itself is never included in the result.
+ */
+export async function diagnoseKakao(error: unknown, key = KAKAO_KEY): Promise<string> {
+  const code = error instanceof Error ? error.message : String(error);
+  if (code === 'no-key') return '키가 설정되지 않음';
+  if (code === 'timeout') return '응답 시간 초과 (네트워크 확인)';
+  try {
+    const res = await fetch(sdkUrl(key), { cache: 'no-store' });
+    if (res.ok) return 'SDK는 받았지만 초기화 실패';
+    const body = (await res.text()).replaceAll(key, '***').replace(/\s+/g, ' ').slice(0, 160);
+    if (/OPEN_MAP_AND_LOCAL/i.test(body)) return `카카오맵 사용 설정 꺼짐 (HTTP ${res.status})`;
+    if (/domain/i.test(body)) return `등록되지 않은 도메인 (HTTP ${res.status}) ${body}`;
+    return `HTTP ${res.status} ${body}`;
+  } catch {
+    return '요청 차단됨 (도메인 미등록·키 오류·네트워크 중 하나)';
+  }
 }
 
 export const toKakao = (kakao: Kakao, p: LatLng) => new kakao.maps.LatLng(p[0], p[1]);
