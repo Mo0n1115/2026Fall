@@ -50,6 +50,8 @@ export interface TransitLeg extends LegBase {
   fastDoor?: string;
   /** Station names from boarding to alighting, in order, when the provider lists them. */
   stopNames?: string[];
+  /** Bus only: boarding stop's public number (ARS ID, e.g. "02145") and the region's route IDs. */
+  busStop?: { arsId?: string; localStationId?: string; routeIds: string[]; routeNames: string[] };
 }
 
 export type Leg = WalkLeg | TransitLeg;

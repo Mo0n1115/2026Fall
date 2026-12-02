@@ -4,12 +4,13 @@ import type { LatLng, Leg, Place, Route, TransitLeg } from '../../domain/types';
 /*
  * ODsay searchPubTransPathT → 틈 Route.
  * Fields checked against the official guide (lab.odsay.com, 대중교통 길찾기 v1.8): trafficType
- * 1 subway / 2 bus / 3 walk, way, door, endExitNo, passStopList.stations[].stationName.
+ * 1 subway / 2 bus / 3 walk, way, door, endExitNo, passStopList.stations[].stationName,
+ * bus startArsID / startLocalStationID / lane[].busLocalBlID.
  * Only what the UI needs is read and anything missing is left out rather than guessed.
  */
 
 interface OdsayStation { stationName?: string; x?: string | number; y?: string | number }
-interface OdsayLane { name?: string; busNo?: string }
+interface OdsayLane { name?: string; busNo?: string; busLocalBlID?: string }
 export interface OdsaySubPath {
   trafficType: 1 | 2 | 3; // 1 subway, 2 bus, 3 walk
   distance?: number;
@@ -22,6 +23,8 @@ export interface OdsaySubPath {
   door?: string;
   endExitNo?: string;
   passStopList?: { stations?: OdsayStation[] };
+  startArsID?: string;
+  startLocalStationID?: string;
 }
 export interface OdsayPath {
   pathType: number;
@@ -103,6 +106,16 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place,
       exit: mode === 'SUBWAY' ? clean(sp.endExitNo) : undefined,
       fastDoor: mode === 'SUBWAY' ? clean(sp.door) : undefined,
       stopNames: mode === 'SUBWAY' && stopNames.length >= 2 ? stopNames : undefined,
+      busStop:
+        mode === 'BUS'
+          ? {
+              // ODsay may format ARS numbers as "02-145"; regional APIs use digits only.
+              arsId: clean(sp.startArsID)?.replace(/\D/g, '') || undefined,
+              localStationId: clean(sp.startLocalStationID),
+              routeIds: (sp.lane ?? []).map((l) => clean(l.busLocalBlID)).filter((x): x is string => !!x),
+              routeNames: (sp.lane ?? []).map((l) => clean(l.busNo)).filter((x): x is string => !!x),
+            }
+          : undefined,
     };
   });
   if (!transit.some(Boolean)) return null;

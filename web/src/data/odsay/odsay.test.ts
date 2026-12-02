@@ -37,7 +37,8 @@ const sample: OdsayResponse = {
           { trafficType: 3, distance: 150, sectionTime: 2 },
           {
             trafficType: 2, distance: 15000, sectionTime: 50, stationCount: 30,
-            lane: [{ busNo: '2412' }, { busNo: '341' }], startName: '서울역버스환승센터', startX: '126.972', startY: '37.555',
+            lane: [{ busNo: '2412', busLocalBlID: '100100391' }, { busNo: '341' }], startName: '서울역버스환승센터', startX: '126.972', startY: '37.555',
+            startArsID: '02-145', startLocalStationID: '101000002',
             endName: '잠실역', endX: '127.1', endY: '37.514',
           },
           { trafficType: 3, distance: 150, sectionTime: 3 },
@@ -67,6 +68,12 @@ describe('odsayRoutes', () => {
   it('maps buses with numeric strings and several lanes', () => {
     expect(bus!.legs[1]).toMatchObject({ mode: 'BUS', line: '2412, 341', headsign: '' });
     expect(bus!.legs[1]!.from.position).toEqual([37.555, 126.972]);
+    expect(bus!.legs[1]!.mode === 'BUS' && bus!.legs[1]!.busStop).toEqual({
+      arsId: '02145',
+      localStationId: '101000002',
+      routeIds: ['100100391'],
+      routeNames: ['2412', '341'],
+    });
   });
 
   it('labels crowding as demo and produces usable guidance', () => {
