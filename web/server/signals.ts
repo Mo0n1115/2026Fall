@@ -12,7 +12,8 @@
  * Seoul signal states come from T-Data (서울교통빅데이터플랫폼) instead, one intersection per call:
  *   GET v2xSignalPhaseTimingFusionCurrentInfo?apikey&type=json&itstId=<id>  → JSON array
  *   <dir>PdsgRmdrCs = remaining time in 1/10 s, <dir>PdsgStatNm = SPaT phase state, regDt = ISO time.
- *   itstId is assumed to match the nationwide crsrdId; only ID 1 has been seen to return a row (unconfirmed).
+ *   itstId matches the nationwide crsrdId scheme (IDs 1, 20001, 3343, 2100 returned rows on 2026-12-22).
+ *   Checked live: regDt + remaining/10 stays constant within a phase; rows lag 3–5 s.
  * Stale states are dropped: a signal that may already have changed must never look current.
  * The providers ask that the data be used for reference only, never instead of the actual signal.
  */
