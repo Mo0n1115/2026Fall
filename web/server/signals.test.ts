@@ -17,7 +17,11 @@ const page = (rows: unknown[]) => ({ response: { header: { resultCode: 'K0', res
 describe('signal parsing', () => {
   it('maps SPaT phase names', () => {
     expect(['protected-Movement-Allowed', 'permissive-Movement-Allowed', 'protected-clearance', 'stop-And-Remain', 'stop-Then-Proceed', 'dark', ''].map(phaseOf))
-      .toEqual(['go', 'go', 'clear', 'stop', 'stop', 'unknown', 'unknown']);
+      .toEqual(['go', 'clear', 'clear', 'stop', 'stop', 'unknown', 'unknown']);
+  });
+  it('follows a live Seoul walk: green, then flashing, then red', () => {
+    const live = ['protected-Movement-Allowed', 'permissive-Movement-Allowed', 'permissive-Movement-Allowed', 'stop-And-Remain'];
+    expect(live.map(phaseOf)).toEqual(['go', 'clear', 'clear', 'stop']);
   });
   it('parses both timestamp formats as KST', () => {
     expect(parseKstStamp('20261208151832')).toBe(Date.parse('2026-12-08T15:18:32+09:00'));

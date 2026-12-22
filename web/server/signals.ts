@@ -52,11 +52,15 @@ export const DIRECTIONS = [
 
 export type Phase = 'go' | 'clear' | 'stop' | 'unknown';
 
-/** SAE J2735 MovementPhaseState names → what a pedestrian needs to know. */
+/**
+ * SAE J2735 MovementPhaseState names → what a pedestrian needs to know. In live Seoul data a walk runs
+ * protected → permissive → stop, so `permissive-Movement-Allowed` is the flashing part, when nobody
+ * should start crossing. Only `protected` is shown as 보행.
+ */
 export function phaseOf(name: string): Phase {
   const n = name.toLowerCase();
-  if (/movement-allowed/.test(n)) return 'go';
-  if (/clearance|caution/.test(n)) return 'clear';
+  if (n === 'protected-movement-allowed') return 'go';
+  if (/permissive-movement-allowed|clearance|caution/.test(n)) return 'clear';
   if (/stop/.test(n)) return 'stop';
   return 'unknown';
 }
