@@ -315,3 +315,7 @@ p { margin: 0; }
 .signal-note { font-size: 12px; color: var(--muted); }
 .guide-foot-actions { flex: none; }
 .guide-foot-actions button { white-space: nowrap; }
+.sig-grid { display: grid; gap: 2px; }
+.sig-grid.two { grid-template-columns: 1fr 1fr; }
+.sig-badge, .sig-badge .sig-name { font-size: 10px; }
+.sig-badge .sig-chip { font-size: 10px; padding: 0 3px; }

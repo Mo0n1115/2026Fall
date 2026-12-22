@@ -42,7 +42,7 @@ export function secondsLeft(s: PedSignal, ageMs: number | null, receivedAt: numb
   return Math.max(0, Math.round(s.remaining - age / 1000));
 }
 
-const PHASE_WORD: Record<Phase, string> = { go: '보행', clear: '깜빡', stop: '대기', unknown: '정보 없음' };
+const PHASE_WORD: Record<Phase, string> = { go: '초록불', clear: '깜빡임', stop: '빨간불', unknown: '정보 없음' };
 
 /** Badge markup shared by the Kakao and Leaflet maps (words as well as colour). */
 export function signalBadgeHtml(i: SignalIntersection, receivedAt: number, now: number): string {
@@ -57,5 +57,5 @@ export function signalBadgeHtml(i: SignalIntersection, receivedAt: number, now: 
       return `<span class="sig-chip ${phase}">${esc(s.label)} ${text}</span>`;
     })
     .join('');
-  return `<div class="sig-badge" role="img" aria-label="${esc(i.name)} 보행 신호"><b class="sig-name">🚦 ${esc(i.name)}</b>${chips}</div>`;
+  return `<div class="sig-badge" role="img" aria-label="${esc(i.name)} 보행 신호"><b class="sig-name">🚦 ${esc(i.name)}</b><span class="sig-grid ${i.signals.length > 1 ? 'two' : ''}">${chips}</span></div>`;
 }

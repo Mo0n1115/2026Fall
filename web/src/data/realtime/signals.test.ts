@@ -23,10 +23,10 @@ describe('signal countdown', () => {
   });
   it('renders words, escapes names and drops the colour once a countdown ends', () => {
     const html = signalBadgeHtml(i, 1_000_000, 1_000_000);
-    expect(html).toContain('북 보행 22초');
-    expect(html).toContain('남 깜빡</span>');
+    expect(html).toContain('북 초록불 22초');
+    expect(html).toContain('남 깜빡임</span>');
     expect(html).toContain('이촌역앞&lt;');
-    expect(html).not.toContain('동 대기');
+    expect(html).not.toContain('동 빨간불');
     expect(html).toContain('sig-chip unknown">동 전환 중');
   });
 });
