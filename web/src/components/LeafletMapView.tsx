@@ -7,6 +7,7 @@ import type { GeoFix } from '../hooks/useGeolocation';
 import { mins } from './format';
 import { badgePoint, css, frameKey, framePoints, routeColor, type Insets, type MapProps as Props } from './mapTypes';
 import { signalBadgeHtml } from '../data/realtime/signals';
+import { pathPieces } from '../domain/walk';
 
 const SEOUL: L.LatLngTuple = [37.5665, 126.978];
 const ll = (p: LatLng): L.LatLngTuple => [p[0], p[1]];
@@ -63,10 +64,10 @@ export default function LeafletMapView(p: Props) {
         const color = colorFor(r);
         return r.legs.map((leg, i) => {
           const dim = isSel && p.focusLeg !== null && p.focusLeg !== i;
-          return (
+          return (leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : [leg.path]).map((piece, n) => (
             <Polyline
-              key={`${r.id}-${i}-${isSel}-${dim}-${leg.path.length}`}
-              positions={lls(leg.path)}
+              key={`${r.id}-${i}-${n}-${isSel}-${dim}-${piece.length}-${p.crossings?.length ?? 0}`}
+              positions={lls(piece)}
               pathOptions={{
                 color,
                 weight: isSel ? (leg.mode === 'WALK' ? 5 : 8) : 5,
@@ -76,7 +77,7 @@ export default function LeafletMapView(p: Props) {
               }}
               eventHandlers={{ click: () => p.onSelect(r.id) }}
             />
-          );
+          ));
         });
       })}
       {p.focusLeg === null &&
@@ -116,9 +117,6 @@ export default function LeafletMapView(p: Props) {
       {p.destination && (
         <CircleMarker center={ll(p.destination.position)} radius={9} pathOptions={{ color: '#fff', fillColor: css('--busy'), fillOpacity: 1, weight: 3 }} />
       )}
-      {p.crossings?.map((segment, i) => (
-        <Polyline key={`cross-${i}-${segment.length}`} positions={lls(segment)} pathOptions={{ color: '#f5b400', weight: 9, opacity: 1 }} />
-      ))}
       {p.signals?.intersections.map((i) => (
         <Marker
           key={`sig-${i.id}`}

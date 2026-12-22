@@ -22,7 +22,7 @@ export interface MapProps {
   insets: Insets;
   onSelect(id: string): void;
   onFollowChange(follow: boolean): void;
-  /** Crosswalk segments on the current walking route. */
+  /** Crosswalk segments on the guided route: no line is drawn over them. */
   crossings?: LatLng[][];
   /** Nearby pedestrian signals (reference only), with when they were received and the current time. */
   signals?: { intersections: SignalIntersection[]; receivedAt: number; now: number };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Leg, Route } from './types';
-import { walkRequests, withWalkPaths } from './walk';
+import { crossingPoints, pathPieces, walkRequests, withWalkPaths } from './walk';
 
 const P = (n: string, lat: number) => ({ id: n, name: n, position: [lat, 127] as const });
 const walk = (a: number, b: number): Leg => ({ mode: 'WALK', from: P('a', a), to: P('b', b), duration: 60, distance: 80, path: [[a, 127], [b, 127]] });
@@ -22,5 +22,17 @@ describe('walking geometry', () => {
     expect(out.legs[0]!.path).toHaveLength(3);
     expect(out.legs[2]).toBe(r.legs[2]);
     expect(withWalkPaths(r, new Map())).toBe(r);
+  });
+});
+
+describe('crosswalks', () => {
+  const path: [number, number][] = [[1, 1], [1, 2], [1, 3], [1, 4]];
+  it('leaves the crosswalk edge undrawn', () => {
+    expect(pathPieces(path, [[[1, 2], [1, 3]]])).toEqual([[[1, 1], [1, 2]], [[1, 3], [1, 4]]]);
+    expect(pathPieces(path)).toEqual([path]);
+    expect(pathPieces(path, [[[1, 1], [1, 2]]])).toEqual([[[1, 2], [1, 3], [1, 4]]]);
+  });
+  it('gives crosswalk midpoints', () => {
+    expect(crossingPoints([[[1, 2], [3, 4]]])).toEqual([[2, 3]]);
   });
 });

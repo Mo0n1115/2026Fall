@@ -4,6 +4,7 @@ import { toKakao, type Kakao } from '../map/kakao';
 import { mins } from './format';
 import { badgePoint, css, frameKey, framePoints, routeColor, type MapProps } from './mapTypes';
 import { signalBadgeHtml } from '../data/realtime/signals';
+import { pathPieces } from '../domain/walk';
 
 /** Remove previously drawn overlays from the map. */
 const clear = (items: Kakao[]) => items.splice(0).forEach((o) => o.setMap(null));
@@ -58,17 +59,19 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
       const color = routeColor(p, r);
       r.legs.forEach((leg, i) => {
         const dim = isSel && p.focusLeg !== null && p.focusLeg !== i;
-        const line = add(
-          new kakao.maps.Polyline({
-            path: leg.path.map(ll),
-            strokeWeight: isSel ? (leg.mode === 'WALK' ? 5 : 8) : 5,
-            strokeColor: color,
-            strokeOpacity: isSel ? (dim ? 0.35 : 1) : 0.5,
-            strokeStyle: leg.mode === 'WALK' ? 'shortdot' : 'solid',
-            zIndex: isSel ? 2 : 1,
-          }),
-        );
-        kakao.maps.event.addListener(line, 'click', () => latest.current.onSelect(r.id));
+        for (const piece of leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : [leg.path]) {
+          const line = add(
+            new kakao.maps.Polyline({
+              path: piece.map(ll),
+              strokeWeight: isSel ? (leg.mode === 'WALK' ? 5 : 8) : 5,
+              strokeColor: color,
+              strokeOpacity: isSel ? (dim ? 0.35 : 1) : 0.5,
+              strokeStyle: leg.mode === 'WALK' ? 'shortdot' : 'solid',
+              zIndex: isSel ? 2 : 1,
+            }),
+          );
+          kakao.maps.event.addListener(line, 'click', () => latest.current.onSelect(r.id));
+        }
       });
     }
     if (p.focusLeg === null)
@@ -95,20 +98,7 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
     if (p.origin) add(new kakao.maps.CustomOverlay({ position: ll(p.origin.position), content: dot('origin'), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
     if (p.destination)
       add(new kakao.maps.CustomOverlay({ position: ll(p.destination.position), content: dot('dest'), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
-  }, [p.routes, p.selectedId, p.roles, p.focusLeg, p.origin, p.destination]);
-
-  // Crosswalks on the walking route.
-  const crossDrawn = useRef<Kakao[]>([]);
-  useEffect(() => {
-    const m = map.current;
-    if (!m) return;
-    clear(crossDrawn.current);
-    for (const segment of p.crossings ?? []) {
-      const line = new kakao.maps.Polyline({ path: segment.map(ll), strokeWeight: 9, strokeColor: '#f5b400', strokeOpacity: 1, zIndex: 3 });
-      line.setMap(m);
-      crossDrawn.current.push(line);
-    }
-  }, [p.crossings]);
+  }, [p.routes, p.selectedId, p.roles, p.focusLeg, p.origin, p.destination, p.crossings]);
 
   // Nearby pedestrian signals: one overlay per intersection, its text refreshed every tick.
   const sigDrawn = useRef<Map<string, { overlay: Kakao; el: HTMLElement }>>(new Map());

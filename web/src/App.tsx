@@ -21,7 +21,7 @@ import { useSignals } from './hooks/useSignals';
 import { useTrainTracking } from './hooks/useTrainTracking';
 import { useTransitData } from './hooks/useTransitData';
 import { useWalkPaths } from './hooks/useWalkPaths';
-import { withWalkPaths } from './domain/walk';
+import { crossingPoints, withWalkPaths } from './domain/walk';
 
 type Search = { origin: Place; destination: Place; departAt: number };
 type Load =
@@ -68,12 +68,6 @@ export function App() {
   const { arrivals, seating } = useTransitData(dataProvider, selected, now);
   const guiding = guideStep !== null && !!selected;
 
-  // Real walking geometry, requested once when guidance starts (real routes only).
-  const walk = useWalkPaths(load.state === 'done' && load.real ? TRANSIT_API : '', selected, guiding);
-  const guideRoute = useMemo(() => (selected ? withWalkPaths(selected, walk.paths) : null), [selected, walk.paths]);
-  // Stable array: the clock re-renders every second and the map redraws when this changes.
-  const guideRoutes = useMemo(() => (guideRoute ? [guideRoute] : []), [guideRoute]);
-
   // The train the user boarded, identified from the arrival list when leaving the board step.
   const [trainLock, setTrainLock] = useState<{ legIndex: number; candidates: string[]; index: number } | null>(null);
   const currentStep = guiding ? steps[guideStep] : undefined;
@@ -84,9 +78,21 @@ export function App() {
     rideLeg && isTransit(rideLeg) ? rideLeg : null,
     lockedTrain,
   );
+  // Real walking geometry, requested once when guidance starts (real routes only).
+  const walk = useWalkPaths(load.state === 'done' && load.real ? TRANSIT_API : '', selected, guiding);
+  const guideRoute = useMemo(() => (selected ? withWalkPaths(selected, walk.paths) : null), [selected, walk.paths]);
+  // Stable array: the clock re-renders every second and the map redraws when this changes.
+  const guideRoutes = useMemo(() => (guideRoute ? [guideRoute] : []), [guideRoute]);
+
+  const crossings = useMemo(() => [...walk.paths.values()].flatMap((w) => w.crossings), [walk.paths]);
   // Pedestrian signals near the user while walking during guidance (real routes only, reference information).
   const walking = currentStep?.kind === 'walk' || currentStep?.kind === 'transfer' || currentStep?.kind === 'arrive';
-  const signalData = useSignals(load.state === 'done' && load.real ? TRANSIT_API : '', geo.fix?.position ?? null, guiding && walking);
+  // Around the user, and at the crosswalks of the walking step being shown.
+  const signalSpots = [
+    ...(geo.fix ? [{ position: geo.fix.position, radius: 300 }] : []),
+    ...crossingPoints(currentStep ? walk.paths.get(currentStep.legIndex)?.crossings : undefined).map((position) => ({ position, radius: 100 })),
+  ];
+  const signalData = useSignals(load.state === 'done' && load.real ? TRANSIT_API : '', signalSpots, guiding && walking);
   const showSignals = guiding && walking && signalData.intersections.length > 0;
 
   // Buzz once when it is time to get off (where the browser supports vibration).
@@ -239,7 +245,7 @@ export function App() {
       <MapView
         engine={engine}
         routes={guiding && guideRoute ? guideRoutes : routes}
-        crossings={guiding && focusLeg !== null ? walk.paths.get(focusLeg)?.crossings : undefined}
+        crossings={guiding ? crossings : undefined}
         selectedId={selectedId}
         roles={roles}
         focusLeg={focusLeg}
@@ -377,7 +383,7 @@ export function App() {
                       ? '지도·장소 검색: 카카오맵 (실제 데이터)'
                       : `지도: OpenStreetMap · 장소 검색: 예시 역 19곳 (카카오맵 미연결${engine.kind === 'fallback' ? `: ${engine.reason}` : ''})`}
                   </li>
-                  <li>지도의 도보 점선은 직선 표시입니다. ‘안내 시작’ 후 ODsay 보행 경로를 받으면 실제 길과 횡단보도(노란색)를 그립니다.</li>
+                  <li>지도의 도보 점선은 직선 표시입니다. ‘안내 시작’ 후 ODsay 보행 경로를 받으면 실제 길을 그리고, 횡단보도 구간은 지도의 횡단보도가 보이도록 선을 비웁니다.</li>
                   <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
                   <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
                   <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>

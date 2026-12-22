@@ -189,7 +189,7 @@ function WalkNote(p: Props) {
   if (p.walk.path)
     return (
       <p className="signal-note">
-        점선을 따라 걸으세요{p.walk.path.crossings.length > 0 && ` · 횡단보도 ${p.walk.path.crossings.length}곳(노란색)`}
+        점선을 따라 걸으세요{p.walk.path.crossings.length > 0 && ` · 선이 끊긴 ${p.walk.path.crossings.length}곳은 횡단보도로 건너세요`}
       </p>
     );
   if (p.walk.loading) return <p className="signal-note">보행 경로를 불러오는 중…</p>;
