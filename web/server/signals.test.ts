@@ -1,0 +1,70 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { clearSignalCaches, handleSignals, parseKstStamp, pedestrianSignals, phaseOf, readPage } from './signals';
+
+const mapRows = [
+  { stdgCd: '1100000000', crsrdId: '1', crsrdNm: '이촌역앞', mapCtptIntLat: '37.5231971000', mapCtptIntLot: '126.9713254000' },
+  { stdgCd: '1100000000', crsrdId: '2', crsrdNm: '먼 교차로', mapCtptIntLat: '37.60', mapCtptIntLot: '127.05' },
+];
+const sigRow = {
+  crsrdId: '1', totDt: '2026-12-22 10:04:01.587',
+  ntPdsgRmndCs: '2350', ntPdsgSttsNm: 'protected-Movement-Allowed',
+  etPdsgRmndCs: '4100', etPdsgSttsNm: 'stop-And-Remain',
+  stPdsgRmndCs: '36001', stPdsgSttsNm: 'permissive-clearance',
+  wtStsgRmndCs: '1138', wtStsgSttsNm: 'protected-Movement-Allowed',
+};
+const page = (rows: unknown[]) => ({ response: { header: { resultCode: 'K0', resultMsg: 'NORMAL_SERVICE' }, body: { totalCount: String(rows.length), pageNo: '1', numOfRows: '1000', items: { item: rows } } } });
+
+describe('signal parsing', () => {
+  it('maps SPaT phase names', () => {
+    expect(['protected-Movement-Allowed', 'permissive-Movement-Allowed', 'protected-clearance', 'stop-And-Remain', 'stop-Then-Proceed', 'dark', ''].map(phaseOf))
+      .toEqual(['go', 'go', 'clear', 'stop', 'stop', 'unknown', 'unknown']);
+  });
+  it('parses both timestamp formats as KST', () => {
+    expect(parseKstStamp('20261208151832')).toBe(Date.parse('2026-12-08T15:18:32+09:00'));
+    expect(parseKstStamp('2026-03-12 10:04:01.587')).toBe(Date.parse('2026-03-12T10:04:01.587+09:00'));
+    expect(parseKstStamp('')).toBeNull();
+  });
+  it('keeps pedestrian signals only, centiseconds → seconds, sentinels → null', () => {
+    expect(pedestrianSignals(sigRow)).toEqual([
+      { dir: 'nt', label: '북', phase: 'go', remaining: 23.5 },
+      { dir: 'et', label: '동', phase: 'stop', remaining: 41 },
+      { dir: 'st', label: '남', phase: 'clear', remaining: null },
+    ]);
+  });
+  it('reads pages with and without the response wrapper, and errors', () => {
+    expect(readPage(page(mapRows)).rows).toHaveLength(2);
+    expect(readPage({ header: { resultCode: 'K0' }, body: { totalCount: '1', items: { item: mapRows[0] } } }).rows).toHaveLength(1);
+    expect(readPage({ response: { header: { resultCode: 'K30', resultMsg: 'SERVICE_KEY_IS_NOT_REGISTERED_ERROR' }, body: {} } }).error).toMatch(/K30/);
+  });
+});
+
+describe('handleSignals', () => {
+  beforeEach(clearSignalCaches);
+  const req = (q: string) => new Request(`https://te-um.netlify.app/api/signals?${q}`, { headers: { 'sec-fetch-site': 'same-origin' } });
+  const env = { DATA_GO_KR_API_KEY: 'k+1/=' };
+
+  it('returns nearby intersections with pedestrian signals, sharing upstream calls', async () => {
+    const calls: string[] = [];
+    const upstream = (async (url: string) => {
+      calls.push(url);
+      return new Response(JSON.stringify(url.includes('crsrd_map_info') ? page(mapRows) : page([sigRow])));
+    }) as unknown as typeof fetch;
+    const r = await handleSignals(req('lat=37.5232&lng=126.9714&debug=1'), env, upstream);
+    const body = (await r.json()) as { intersections: { id: string; distance: number; signals: unknown[] }[]; raw: Record<string, string> };
+    expect(body.intersections.map((i) => i.id)).toEqual(['1']);
+    expect(body.intersections[0]!.signals).toHaveLength(3);
+    expect(body.raw.ntPdsgRmndCs).toBe('2350');
+    expect(calls[0]).toBe('https://apis.data.go.kr/B551982/rti/crsrd_map_info?serviceKey=k%2B1%2F%3D&pageNo=1&numOfRows=1000&type=json&stdgCd=1100000000');
+    await handleSignals(req('lat=37.5232&lng=126.9714'), env, upstream);
+    expect(calls).toHaveLength(2); // map cached for hours, signals for a few seconds
+  });
+  it('skips the signal call when nothing is near, and validates input', async () => {
+    let n = 0;
+    const upstream = (async () => (n++, new Response(JSON.stringify(page(mapRows))))) as unknown as typeof fetch;
+    const r = await handleSignals(req('lat=37.45&lng=126.70'), env, upstream);
+    expect(((await r.json()) as { intersections: unknown[] }).intersections).toEqual([]);
+    expect(n).toBe(1);
+    expect((await handleSignals(req('lat=0&lng=0'), env)).status).toBe(400);
+    expect((await handleSignals(req('lat=37.5&lng=127'), {})).status).toBe(500);
+  });
+});

@@ -6,6 +6,7 @@ import type { LatLng, Route } from '../domain/types';
 import type { GeoFix } from '../hooks/useGeolocation';
 import { mins } from './format';
 import { badgePoint, css, frameKey, framePoints, routeColor, type Insets, type MapProps as Props } from './mapTypes';
+import { signalBadgeHtml } from '../data/realtime/signals';
 
 const SEOUL: L.LatLngTuple = [37.5665, 126.978];
 const ll = (p: LatLng): L.LatLngTuple => [p[0], p[1]];
@@ -115,6 +116,15 @@ export default function LeafletMapView(p: Props) {
       {p.destination && (
         <CircleMarker center={ll(p.destination.position)} radius={9} pathOptions={{ color: '#fff', fillColor: css('--busy'), fillOpacity: 1, weight: 3 }} />
       )}
+      {p.signals?.intersections.map((i) => (
+        <Marker
+          key={`sig-${i.id}`}
+          position={[i.lat, i.lng]}
+          zIndexOffset={1500}
+          interactive={false}
+          icon={L.divIcon({ className: 'sig-wrap', html: signalBadgeHtml(i, p.signals!.receivedAt, p.signals!.now), iconSize: [0, 0] })}
+        />
+      ))}
       {p.fix && (
         <>
           <Circle center={ll(p.fix.position)} radius={p.fix.accuracy} pathOptions={{ color: css('--fast'), fillColor: css('--fast'), fillOpacity: 0.12, weight: 1 }} />

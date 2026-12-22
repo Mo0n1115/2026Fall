@@ -301,3 +301,15 @@ p { margin: 0; }
 .boarding { display: grid; gap: 4px; }
 .door-hint { font-size: 13px; }
 .door-hint strong { font-size: 15px; }
+
+/* Pedestrian signal badges on the map (reference only) */
+.sig-wrap { background: none; border: 0; }
+.sig-badge { transform: translate(-50%, -100%); display: inline-flex; flex-direction: column; gap: 2px; padding: 5px 7px; border-radius: 10px; background: var(--surface); box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); font-size: 11px; line-height: 1.3; white-space: nowrap; pointer-events: none; }
+.kakao-map .sig-badge { transform: none; }
+.sig-name { font-size: 11px; font-weight: 700; }
+.sig-chip { font-weight: 700; font-variant-numeric: tabular-nums; padding: 0 4px; border-radius: 4px; }
+.sig-chip.go { color: #fff; background: #1f8a5b; }
+.sig-chip.clear { color: #1a1a1a; background: #f5b400; }
+.sig-chip.stop { color: #fff; background: #c2410c; }
+.sig-chip.unknown { color: var(--muted); background: var(--surface-2); }
+.signal-note { font-size: 12px; color: var(--muted); }

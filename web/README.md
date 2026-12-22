@@ -20,6 +20,8 @@ Vite + React + TypeScript로 다시 만든 시제품입니다. 핵심 아이디�
 
 - **혼잡도 (편하게 추천의 근거)**: 지하철은 서울교통공사 혼잡도 통계(1~8호선, 평일/토/일 × 30분 단위, `public/data/subway-congestion.json`)로 구간을 지나는 시각의 역별 혼잡도를 평균합니다. 34% ≈ 좌석 만석이라 '앉아 갈 가능성'도 표시합니다. 출발 10분 안에 탈 버스는 지금 오는 버스의 실시간 혼잡도를 씁니다. 정보가 없는 구간(9호선, 신분당선, 나중에 탈 버스 등)은 평균에서 빼고 '일부 구간'으로 표시합니다. 데이터 갱신: `node scripts/build-congestion.mjs <원본 CSV> public/data/subway-congestion.json`.
 
+- **신호 잔여시간 (참고용)**: 안내 중 걷기 단계에서 `/api/signals`가 행정안전부 '교통안전 신호등 실시간 정보'(서울·울산)로 근처 교차로(300m 안)의 방향별 보행 신호 상태와 남은 시간을 받아 지도에 배지로 띄웁니다(5초마다 갱신, 화면에서는 1초씩 감소). 제공기관 권고에 따라 '참고용 · 실제 신호를 보세요'를 함께 표시합니다.
+
 칸별 좌석 추천은 아직 **합성 예시**입니다. 서버 함수가 없는 GitHub Pages 빌드에서는 경로도 예시입니다. 노선 이름(초록선, 간선 123 등)은 가상이고 선형은 개략선입니다. 예시 경로는 직선거리 200m~60km 사이에서만 만듭니다.
 
 ## 카카오맵 키 설정
@@ -47,7 +49,7 @@ npm run build    # 타입 검사 + dist/ 빌드
 ## 구조
 
 ```
-netlify/functions/ Netlify 서버 함수 (route: ODsay, subway·bus: 실시간 도착, position: 열차 위치, health)
+netlify/functions/ Netlify 서버 함수 (route: ODsay, subway·bus: 실시간 도착, position: 열차 위치, signals: 신호 잔여시간, health)
 server/            서버 함수 공용 로직 (odsayProxy, subwayArrivals, subwayPosition, busArrivals)
 src/
   domain/          화면과 무관한 순수 로직 (테스트 대상)

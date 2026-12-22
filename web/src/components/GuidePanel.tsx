@@ -16,6 +16,8 @@ interface Props {
   hint: { advanceTo?: number; offRoute?: boolean; arrived?: boolean };
   /** Boarded-train tracking on the current subway ride, if a train was identified. */
   train: { tracking: Tracking; trainNo: string | null; canSwitch: boolean };
+  /** Nearby signal badges are on the map. */
+  signalsShown?: boolean;
   onNextTrain(): void;
   onForgetTrain(): void;
   onStep(i: number): void;
@@ -77,6 +79,7 @@ export function GuidePanel(p: Props) {
       )}
 
       {s.kind === 'ride' && leg.mode === 'SUBWAY' && <TrainBox {...p} />}
+      {p.signalsShown && <p className="signal-note">🚦 지도 위 신호 잔여시간은 참고용이에요 · 건널 때는 실제 신호를 보세요</p>}
 
       {p.hint.arrived ? (
         <div className="hint ok" role="status">

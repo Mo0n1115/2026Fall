@@ -17,6 +17,7 @@ import { useGeolocation } from './hooks/useGeolocation';
 import { diagnoseKakao, loadKakao, searchKakaoPlaces } from './map/kakao';
 import { kakaoTransitLink } from './map/links';
 import { useNow } from './hooks/useNow';
+import { useSignals } from './hooks/useSignals';
 import { useTrainTracking } from './hooks/useTrainTracking';
 import { useTransitData } from './hooks/useTransitData';
 
@@ -75,6 +76,11 @@ export function App() {
     rideLeg && isTransit(rideLeg) ? rideLeg : null,
     lockedTrain,
   );
+  // Pedestrian signals near the user while walking during guidance (real routes only, reference information).
+  const walking = currentStep?.kind === 'walk' || currentStep?.kind === 'transfer' || currentStep?.kind === 'arrive';
+  const signalData = useSignals(load.state === 'done' && load.real ? TRANSIT_API : '', geo.fix?.position ?? null, guiding && walking);
+  const showSignals = guiding && walking && signalData.intersections.length > 0;
+
   // Buzz once when it is time to get off (where the browser supports vibration).
   const buzzed = useRef<string | null>(null);
   useEffect(() => {
@@ -234,6 +240,7 @@ export function App() {
         follow={follow}
         insets={insets}
         onSelect={(id) => !guiding && setSelectedId(id)}
+        signals={showSignals ? { ...signalData, now } : undefined}
         onFollowChange={setFollow}
       />
 
@@ -284,6 +291,7 @@ export function App() {
               now={now}
               geo={geo}
               hint={hint}
+              signalsShown={showSignals}
               train={{
                 tracking,
                 trainNo: lockedTrain,

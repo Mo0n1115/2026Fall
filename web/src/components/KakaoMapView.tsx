@@ -3,6 +3,7 @@ import type { LatLng } from '../domain/types';
 import { toKakao, type Kakao } from '../map/kakao';
 import { mins } from './format';
 import { badgePoint, css, frameKey, framePoints, routeColor, type MapProps } from './mapTypes';
+import { signalBadgeHtml } from '../data/realtime/signals';
 
 /** Remove previously drawn overlays from the map. */
 const clear = (items: Kakao[]) => items.splice(0).forEach((o) => o.setMap(null));
@@ -95,6 +96,26 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
     if (p.destination)
       add(new kakao.maps.CustomOverlay({ position: ll(p.destination.position), content: dot('dest'), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
   }, [p.routes, p.selectedId, p.roles, p.focusLeg, p.origin, p.destination]);
+
+  // Nearby pedestrian signals: one overlay per intersection, its text refreshed every tick.
+  const sigDrawn = useRef<Map<string, { overlay: Kakao; el: HTMLElement }>>(new Map());
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const list = p.signals?.intersections ?? [];
+    const keep = new Set(list.map((i) => i.id));
+    for (const [id, o] of sigDrawn.current) if (!keep.has(id)) (o.overlay.setMap(null), sigDrawn.current.delete(id));
+    for (const i of list) {
+      let o = sigDrawn.current.get(i.id);
+      if (!o) {
+        const el = document.createElement('div');
+        o = { el, overlay: new kakao.maps.CustomOverlay({ position: ll([i.lat, i.lng]), content: el, xAnchor: 0.5, yAnchor: 1.15, zIndex: 8 }) };
+        o.overlay.setMap(m);
+        sigDrawn.current.set(i.id, o);
+      }
+      o.el.innerHTML = signalBadgeHtml(i, p.signals!.receivedAt, p.signals!.now);
+    }
+  }, [p.signals]);
 
   // Current location.
   useEffect(() => {
