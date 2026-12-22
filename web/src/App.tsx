@@ -42,6 +42,8 @@ export function App() {
   const geo = useGeolocation();
   const [engine, setEngine] = useState<MapEngine>({ kind: 'loading' });
   const [search, setSearch] = useState<Search | null>(null);
+  // Prefilled destination. Nothing is searched until 경로 찾기: each search spends the ODsay quota.
+  const [defaultTo, setDefaultTo] = useState<Place | null>(null);
   const [load, setLoad] = useState<Load>({ state: 'idle' });
   const [preference, setPreference] = useState<Preference>('comfort');
   const [extraMinutes, setExtraMinutes] = useState(15);
@@ -133,7 +135,7 @@ export function App() {
       const d = p.find((x) => x.id === 'jamsil');
       if (o && d) {
         setOrigin(o);
-        setSearch({ origin: o, destination: d, departAt: Date.now() });
+        setDefaultTo(d);
       }
     });
   }, []);
@@ -269,9 +271,11 @@ export function App() {
         <span className="brand">
           틈<small>TEUM</small>
         </span>
-        <span className="demo-flag" title={realRoutes ? '경로·도착·혼잡도(통계/실시간)는 실제 데이터, 칸별 좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
-          {realRoutes ? '일부 예시' : '예시 데이터'}
-        </span>
+        {load.state === 'done' && (
+          <span className="demo-flag" title={realRoutes ? '경로·도착·혼잡도(통계/실시간)는 실제 데이터, 칸별 좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
+            {realRoutes ? '일부 예시' : '예시 데이터'}
+          </span>
+        )}
       </header>
 
       <button
@@ -334,7 +338,7 @@ export function App() {
               <SearchForm
                 search={searchPlaces}
                 origin={origin}
-                destination={search?.destination ?? null}
+                destination={search?.destination ?? defaultTo}
                 preference={preference}
                 extraMinutes={extraMinutes}
                 locating={wantOrigin}
@@ -352,6 +356,7 @@ export function App() {
               {(geo.status === 'denied' || geo.status === 'unsupported') && (
                 <p className="note">위치를 쓸 수 없어요 · 출발지를 직접 골라 주세요</p>
               )}
+              {load.state === 'idle' && <p className="note">‘경로 찾기’를 누르면 편한 길과 빠른 길을 비교해요</p>}
               {load.state === 'loading' && <p className="loading">경로를 찾는 중…</p>}
               {load.state === 'error' && <p className="error">{load.message}</p>}
               {load.state === 'done' && load.notice && <p className="note">{load.notice}</p>}
@@ -380,7 +385,9 @@ export function App() {
                 <summary>데이터 안내</summary>
                 <ul>
                   <li>
-                    {realRoutes
+                    {load.state !== 'done'
+                      ? '경로를 검색하면 어떤 데이터가 실제이고 예시인지 여기에 표시합니다.'
+                      : realRoutes
                       ? '경로: ODsay 실제 데이터(예상 시간). 도착: 서울 지하철·버스 실시간. 혼잡도: 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34% ≈ 좌석 만석), 곧 탈 버스는 실시간. 정보 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 빈자리는 공개 데이터가 없어 표시하지 않습니다. 경기·인천 버스 도착은 예시입니다.'
                       : '경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.'}
                   </li>
