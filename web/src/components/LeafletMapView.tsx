@@ -65,7 +65,7 @@ export default function LeafletMapView(p: Props) {
           const dim = isSel && p.focusLeg !== null && p.focusLeg !== i;
           return (
             <Polyline
-              key={`${r.id}-${i}-${isSel}-${dim}`}
+              key={`${r.id}-${i}-${isSel}-${dim}-${leg.path.length}`}
               positions={lls(leg.path)}
               pathOptions={{
                 color,
@@ -116,6 +116,9 @@ export default function LeafletMapView(p: Props) {
       {p.destination && (
         <CircleMarker center={ll(p.destination.position)} radius={9} pathOptions={{ color: '#fff', fillColor: css('--busy'), fillOpacity: 1, weight: 3 }} />
       )}
+      {p.crossings?.map((segment, i) => (
+        <Polyline key={`cross-${i}-${segment.length}`} positions={lls(segment)} pathOptions={{ color: '#f5b400', weight: 9, opacity: 1 }} />
+      ))}
       {p.signals?.intersections.map((i) => (
         <Marker
           key={`sig-${i.id}`}

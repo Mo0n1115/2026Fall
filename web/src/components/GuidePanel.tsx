@@ -16,6 +16,8 @@ interface Props {
   hint: { advanceTo?: number; offRoute?: boolean; arrived?: boolean };
   /** Boarded-train tracking on the current subway ride, if a train was identified. */
   train: { tracking: Tracking; trainNo: string | null; canSwitch: boolean };
+  /** Street geometry of the current walking step, when received. */
+  walk: { loading: boolean; path?: { crossings: unknown[] } };
   /** Nearby signal badges are on the map. */
   signalsShown?: boolean;
   onNextTrain(): void;
@@ -79,6 +81,7 @@ export function GuidePanel(p: Props) {
       )}
 
       {s.kind === 'ride' && leg.mode === 'SUBWAY' && <TrainBox {...p} />}
+      {(s.kind === 'walk' || s.kind === 'transfer') && <WalkNote {...p} />}
       {p.signalsShown && <p className="signal-note">🚦 지도 위 신호 잔여시간은 참고용이에요 · 건널 때는 실제 신호를 보세요</p>}
 
       {p.hint.arrived ? (
@@ -176,4 +179,19 @@ function TrainBox(p: Props) {
       </p>
     </div>
   );
+}
+
+/** Says plainly whether the dotted line is a real walking path or only a straight line. */
+function WalkNote(p: Props) {
+  const i = p.steps[p.step]!.legIndex;
+  if (p.route.legs[i - 1]?.mode === 'SUBWAY' && p.route.legs[i + 1]?.mode === 'SUBWAY')
+    return <p className="signal-note">역 안 환승 · 지도 선 대신 환승 표지판을 따라가세요</p>;
+  if (p.walk.path)
+    return (
+      <p className="signal-note">
+        점선을 따라 걸으세요{p.walk.path.crossings.length > 0 && ` · 횡단보도 ${p.walk.path.crossings.length}곳(노란색)`}
+      </p>
+    );
+  if (p.walk.loading) return <p className="signal-note">보행 경로를 불러오는 중…</p>;
+  return <p className="note">⚠️ 점선은 직선 표시예요 · 길과 횡단보도를 이용하세요</p>;
 }

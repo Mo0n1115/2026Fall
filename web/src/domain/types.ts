@@ -48,6 +48,9 @@ export interface TransitLeg extends LegBase {
   headsign: string;
   stops: number;
   congestion: Congestion | null;
+  /** Station exit coordinates for boarding / alighting, when the provider gives them. */
+  boardAt?: LatLng;
+  alightAt?: LatLng;
   /** Subway exit number at `to`, if known. */
   exit?: string;
   /** Boarding door for the quickest transfer/exit, e.g. "4-1", if the provider knows it. */

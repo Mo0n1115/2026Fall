@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import type { Leg, Route } from './types';
+import { walkRequests, withWalkPaths } from './walk';
+
+const P = (n: string, lat: number) => ({ id: n, name: n, position: [lat, 127] as const });
+const walk = (a: number, b: number): Leg => ({ mode: 'WALK', from: P('a', a), to: P('b', b), duration: 60, distance: 80, path: [[a, 127], [b, 127]] });
+const ride = (mode: 'SUBWAY' | 'BUS', extra: object = {}): Leg =>
+  ({ mode, from: P('s', 37.51), to: P('t', 37.52), duration: 60, distance: 1, path: [], line: '', headsign: '', stops: 1, congestion: null, ...extra }) as Leg;
+const route = (legs: Leg[]): Route => ({ id: 'r', legs, duration: 1, transfers: 0, walkDistance: 0, source: 'forecast' });
+
+describe('walking geometry', () => {
+  it('uses station exits and skips transfers inside a station', () => {
+    const r = route([walk(37.5, 37.51), ride('SUBWAY', { boardAt: [37.511, 127] }), walk(37.52, 37.521), ride('SUBWAY', { alightAt: [37.529, 127] }), walk(37.52, 37.53)]);
+    expect(walkRequests(r)).toEqual([
+      { legIndex: 0, from: [37.5, 127], to: [37.511, 127] },
+      { legIndex: 4, from: [37.529, 127], to: [37.53, 127] },
+    ]);
+  });
+  it('replaces only the paths it received', () => {
+    const r = route([walk(37.5, 37.51), ride('BUS'), walk(37.52, 37.53)]);
+    const out = withWalkPaths(r, new Map([[0, { points: [[37.5, 127], [37.505, 127.001], [37.51, 127]], crossings: [] }]]));
+    expect(out.legs[0]!.path).toHaveLength(3);
+    expect(out.legs[2]).toBe(r.legs[2]);
+    expect(withWalkPaths(r, new Map())).toBe(r);
+  });
+});

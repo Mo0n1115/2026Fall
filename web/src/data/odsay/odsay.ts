@@ -21,6 +21,8 @@ export interface OdsaySubPath {
   way?: string;
   door?: string;
   endExitNo?: string;
+  startExitX?: number | string; startExitY?: number | string;
+  endExitX?: number | string; endExitY?: number | string;
   passStopList?: { stations?: OdsayStation[] };
   startArsID?: string;
   startLocalStationID?: string;
@@ -102,6 +104,8 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
       to: { id: `odsay:${mode}:${sp.endID ?? `${j}e`}`, name: name(sp.endName), position: end },
       path: stops.length >= 2 ? stops : [start, end],
       congestion: null, // filled from statistics / real-time data by the provider
+      boardAt: (mode === 'SUBWAY' && point(sp.startExitX, sp.startExitY)) || undefined,
+      alightAt: (mode === 'SUBWAY' && point(sp.endExitX, sp.endExitY)) || undefined,
       exit: mode === 'SUBWAY' ? clean(sp.endExitNo) : undefined,
       fastDoor: mode === 'SUBWAY' ? clean(sp.door) : undefined,
       stopNames: mode === 'SUBWAY' && stopNames.length >= 2 ? stopNames : undefined,

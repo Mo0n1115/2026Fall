@@ -22,6 +22,8 @@ export interface MapProps {
   insets: Insets;
   onSelect(id: string): void;
   onFollowChange(follow: boolean): void;
+  /** Crosswalk segments on the current walking route. */
+  crossings?: LatLng[][];
   /** Nearby pedestrian signals (reference only), with when they were received and the current time. */
   signals?: { intersections: SignalIntersection[]; receivedAt: number; now: number };
 }
@@ -46,4 +48,7 @@ export function badgePoint(r: Route): LatLng {
   return longest.path[Math.floor(longest.path.length / 2)]!;
 }
 
-export const frameKey = (p: MapProps) => `${p.selectedId}|${p.focusLeg}|${p.origin?.id}|${p.destination?.id}`;
+export const frameKey = (p: MapProps) => {
+  const points = p.focusLeg === null ? 0 : p.routes.find((r) => r.id === p.selectedId)?.legs[p.focusLeg]?.path.length;
+  return `${p.selectedId}|${p.focusLeg}|${p.origin?.id}|${p.destination?.id}|${points}`;
+};

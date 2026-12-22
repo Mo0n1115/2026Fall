@@ -97,6 +97,19 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
       add(new kakao.maps.CustomOverlay({ position: ll(p.destination.position), content: dot('dest'), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
   }, [p.routes, p.selectedId, p.roles, p.focusLeg, p.origin, p.destination]);
 
+  // Crosswalks on the walking route.
+  const crossDrawn = useRef<Kakao[]>([]);
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    clear(crossDrawn.current);
+    for (const segment of p.crossings ?? []) {
+      const line = new kakao.maps.Polyline({ path: segment.map(ll), strokeWeight: 9, strokeColor: '#f5b400', strokeOpacity: 1, zIndex: 3 });
+      line.setMap(m);
+      crossDrawn.current.push(line);
+    }
+  }, [p.crossings, p.routes]);
+
   // Nearby pedestrian signals: one overlay per intersection, its text refreshed every tick.
   const sigDrawn = useRef<Map<string, { overlay: Kakao; el: HTMLElement }>>(new Map());
   useEffect(() => {

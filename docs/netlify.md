@@ -9,6 +9,7 @@
         → https://<사이트>.netlify.app/api/position/subway?line=2호선 (position.mts → 서울시 실시간 열차위치)
         → https://<사이트>.netlify.app/api/arrivals/bus?arsId=02145 (bus.mts → 서울 버스 정류소 도착정보)
         → https://<사이트>.netlify.app/api/signals?lat=37.5232&lng=126.9714 (signals.mts → 신호등 실시간 정보, 참고용)
+        → https://<사이트>.netlify.app/api/walk?loc=sx,sy,ex,ey (walk.mts → ODsay 도보 길찾기, ODSAY_API_KEY 공용)
         → https://<사이트>.netlify.app/api/health (키 설정 여부)
 ```
 
