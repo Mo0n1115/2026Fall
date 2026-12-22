@@ -9,7 +9,12 @@
  *                        <dir><sig>RmndCs = remaining time in centiseconds, <dir><sig>SttsNm = SPaT phase state
  *   Query: serviceKey, pageNo, numOfRows, type=json, stdgCd (region code; the only filter).
  *   resultCode K0 = success. Covered regions so far: Seoul (1100000000), Ulsan (3100000000).
- * The provider asks that the data be used for reference only, never instead of the actual signal.
+ * Seoul signal states come from T-Data (서울교통빅데이터플랫폼) instead, one intersection per call:
+ *   GET v2xSignalPhaseTimingFusionCurrentInfo?apikey&type=json&itstId=<id>  → JSON array
+ *   <dir>PdsgRmdrCs = remaining time in 1/10 s, <dir>PdsgStatNm = SPaT phase state, regDt = ISO time.
+ *   itstId matches the nationwide crsrdId (itstId 1 returned live data on 2026-12-22).
+ * Stale states are dropped: a signal that may already have changed must never look current.
+ * The providers ask that the data be used for reference only, never instead of the actual signal.
  */
 import { distanceM } from '../src/domain/geo.js';
 import { isAllowedCaller, json } from './odsayProxy.js';
@@ -20,6 +25,16 @@ const PAGE = 1000;
 const MAX_PAGES = 20;
 const MAP_TTL_MS = 12 * 3600_000;
 const SIGNAL_TTL_MS = 3_000;
+const TDATA = 'https://t-data.seoul.go.kr/apig/apiman-gateway/tapi/v2xSignalPhaseTimingFusionCurrentInfo/1.0';
+const SEOUL = '1100000000';
+/** One T-Data call per intersection, so only the nearest few. */
+const SEOUL_NEAREST = 4;
+/** Older states than this are not shown. */
+export const MAX_AGE_MS = 15_000;
+
+export interface SignalEnv extends BusEnv {
+  TDATA_API_KEY?: string;
+}
 
 export const DIRECTIONS = [
   ['nt', '북'],
@@ -70,7 +85,8 @@ export interface PedSignal {
 
 export interface NearIntersection extends Intersection {
   distance: number;
-  observedAt: number | null;
+  /** How old the signal state was when the server answered; null when no usable state. */
+  ageMs: number | null;
   signals: PedSignal[];
 }
 
@@ -92,18 +108,21 @@ export function readPage(body: unknown): { rows: Row[]; total: number; error?: s
 }
 
 /**
- * Units of `RmndCs` per region. The spec says centiseconds, but live Ulsan data falls by 10000 over
- * 10 s of `totDt` (checked 2026-12-22), i.e. milliseconds. Seoul returned no signal data at that time,
- * so it keeps the documented unit until it can be checked.
+ * Units of the nationwide `RmndCs` per region. The spec says centiseconds, but live Ulsan data falls
+ * by 10000 over 10 s of `totDt` (checked 2026-12-22), i.e. milliseconds. Seoul uses T-Data instead.
  */
 export const UNITS_PER_SECOND: Record<string, number> = { '3100000000': 1000 };
 export const unitsPerSecond = (stdgCd: string) => UNITS_PER_SECOND[stdgCd] ?? 100;
 
-export function pedestrianSignals(row: Row, perSecond = 100): PedSignal[] {
+export const NATIONWIDE_FIELDS = { time: 'PdsgRmndCs', state: 'PdsgSttsNm' };
+export const SEOUL_FIELDS = { time: 'PdsgRmdrCs', state: 'PdsgStatNm' };
+
+export function pedestrianSignals(row: Row, perSecond = 100, fields = NATIONWIDE_FIELDS): PedSignal[] {
   return DIRECTIONS.flatMap(([dir, label]) => {
-    const state = str(row[`${dir}PdsgSttsNm`]);
-    const raw = Number(str(row[`${dir}PdsgRmndCs`]));
-    if (!state && !str(row[`${dir}PdsgRmndCs`])) return [];
+    const state = str(row[`${dir}${fields.state}`]);
+    const time = str(row[`${dir}${fields.time}`]);
+    const raw = time ? Number(time) : NaN;
+    if (!state && !time) return [];
     // Sentinels such as 36001 ("unknown" in SPaT) and anything ≥ 6 minutes are not a countdown.
     const sec = raw / perSecond;
     const remaining = Number.isFinite(sec) && sec >= 0 && sec < 360 && raw !== 36001 ? Math.round(sec * 10) / 10 : null;
@@ -164,12 +183,40 @@ function signals(stdgCd: string, key: string, f: Fetch) {
   return rows;
 }
 
+type SeoulResult = { row?: Row; error?: string };
+const seoulCache = new Map<string, { at: number; row: Promise<SeoulResult> }>();
+
+function seoulSignal(id: string, key: string, f: Fetch): Promise<SeoulResult> {
+  const hit = seoulCache.get(id);
+  if (hit && Date.now() - hit.at < SIGNAL_TTL_MS) return hit.row;
+  const row = (async (): Promise<SeoulResult> => {
+    const res = await f(`${TDATA}?apikey=${encodeURIComponent(key)}&type=json&pageNo=1&numOfRows=1&itstId=${encodeURIComponent(id)}`);
+    const text = (await res.text()).split(key).join('***');
+    try {
+      const body = JSON.parse(text) as unknown;
+      if (!Array.isArray(body)) return { error: `tdata-unexpected (HTTP ${res.status}) ${text.slice(0, 120)}` };
+      return { row: (body as Row[]).find((r) => str(r.itstId) === id) };
+    } catch {
+      return { error: `tdata-not-json (HTTP ${res.status})` };
+    }
+  })().catch((): SeoulResult => ({ error: 'tdata-unreachable' }));
+  seoulCache.set(id, { at: Date.now(), row });
+  return row;
+}
+
 export function clearSignalCaches() {
   mapCache.clear();
   signalCache.clear();
+  seoulCache.clear();
 }
 
-export async function handleSignals(request: Request, env: BusEnv, f: Fetch = fetch): Promise<Response> {
+/** Drop states we cannot date or that are too old to still be true. */
+function fresh(i: Intersection & { distance: number }, observedAt: number | null, signals: PedSignal[]): NearIntersection {
+  const ageMs = observedAt === null ? null : Math.max(0, Date.now() - observedAt);
+  return ageMs === null || ageMs > MAX_AGE_MS ? { ...i, ageMs: null, signals: [] } : { ...i, ageMs, signals };
+}
+
+export async function handleSignals(request: Request, env: SignalEnv, f: Fetch = fetch): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'method' }, 405);
   if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
   const key = env.DATA_GO_KR_API_KEY?.trim();
@@ -189,15 +236,38 @@ export async function handleSignals(request: Request, env: BusEnv, f: Fetch = fe
       .sort((a, b) => a.distance - b.distance)
       .slice(0, 12);
     if (!near.length) return json({ observedAt: Date.now(), intersections: [] });
+    const debug = q.get('debug') === '1';
+
+    if (stdgCd === SEOUL) {
+      const tkey = env.TDATA_API_KEY?.trim();
+      if (!tkey) return json({ observedAt: Date.now(), intersections: [], upstreamError: 'server-missing-tdata-key' });
+      const nearest = near.slice(0, SEOUL_NEAREST);
+      const rows = await Promise.all(nearest.map((i) => seoulSignal(i.id, tkey, f)));
+      const out = nearest.map((i, n) => {
+        const row = rows[n]!.row;
+        const at = row ? Date.parse(str(row.regDt)) : NaN;
+        return fresh(i, Number.isFinite(at) ? at : null, row ? pedestrianSignals(row, 10, SEOUL_FIELDS) : []);
+      });
+      // ?debug=1: timing fields and pedestrian values, to check freshness and units against live data.
+      const raw = debug
+        ? rows.map(({ row, error }, n) => ({
+            id: nearest[n]!.id,
+            error,
+            ...Object.fromEntries(Object.entries(row ?? {}).filter(([k, v]) => /Pdsg|^regDt$|^trsm|^msgCreat|^itstId$/.test(k) && v !== null)),
+          }))
+        : undefined;
+      const failed = rows.every((r) => r.error) ? rows[0]!.error : undefined;
+      return json({ observedAt: Date.now(), intersections: out, ...(raw ? { raw } : {}), ...(failed ? { upstreamError: failed } : {}) });
+    }
+
     const sig = await signals(stdgCd, key, f);
-    const out: NearIntersection[] = near.map((i) => {
+    const out = near.map((i) => {
       const row = sig.byId.get(i.id);
-      return { ...i, observedAt: row ? parseKstStamp(row.totDt) : null, signals: row ? pedestrianSignals(row, unitsPerSecond(stdgCd)) : [] };
+      return fresh(i, row ? parseKstStamp(row.totDt) : null, row ? pedestrianSignals(row, unitsPerSecond(stdgCd)) : []);
     });
-    // ?debug=1: the nearest intersection's raw non-empty signal fields, to check units against live data.
     const first = sig.byId.get(near[0]!.id);
     const raw =
-      q.get('debug') === '1' && first
+      debug && first
         ? Object.fromEntries(Object.entries(first).filter(([k, v]) => /RmndCs$|SttsNm$|^totDt$|^crsrdId$/.test(k) && str(v)))
         : undefined;
     return json({ observedAt: Date.now(), intersections: out, ...(raw ? { raw } : {}), ...(sig.error ? { upstreamError: sig.error } : {}) });

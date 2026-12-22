@@ -56,20 +56,36 @@ describe('handleSignals', () => {
   const req = (q: string) => new Request(`https://te-um.netlify.app/api/signals?${q}`, { headers: { 'sec-fetch-site': 'same-origin' } });
   const env = { DATA_GO_KR_API_KEY: 'k+1/=' };
 
-  it('returns nearby intersections with pedestrian signals, sharing upstream calls', async () => {
-    const calls: string[] = [];
-    const upstream = (async (url: string) => {
+  const seoulRow = (over: Record<string, unknown> = {}) => ({
+    itstId: '1', regDt: new Date(Date.now() - 2_000).toISOString(),
+    etPdsgRmdrCs: 70.0, etPdsgStatNm: 'permissive-Movement-Allowed',
+    stPdsgRmdrCs: 230.0, stPdsgStatNm: 'stop-And-Remain', ntPdsgRmdrCs: null, ntPdsgStatNm: null, ...over,
+  });
+  const upstreamWith = (row: unknown, calls: string[]) =>
+    (async (url: string) => {
       calls.push(url);
-      return new Response(JSON.stringify(url.includes('crsrd_map_info') ? page(mapRows) : page([sigRow])));
+      return new Response(JSON.stringify(url.includes('crsrd_map_info') ? page(mapRows) : [row]));
     }) as unknown as typeof fetch;
-    const r = await handleSignals(req('lat=37.5232&lng=126.9714&debug=1'), env, upstream);
-    const body = (await r.json()) as { intersections: { id: string; distance: number; signals: unknown[] }[]; raw: Record<string, string> };
-    expect(body.intersections.map((i) => i.id)).toEqual(['1']);
-    expect(body.intersections[0]!.signals).toHaveLength(3);
-    expect(body.raw.ntPdsgRmndCs).toBe('2350');
-    expect(calls[0]).toBe('https://apis.data.go.kr/B551982/rti/crsrd_map_info?serviceKey=k%2B1%2F%3D&pageNo=1&numOfRows=1000&type=json&stdgCd=1100000000');
-    await handleSignals(req('lat=37.5232&lng=126.9714'), env, upstream);
-    expect(calls).toHaveLength(2); // map cached for hours, signals for a few seconds
+  type Body = { intersections: { id: string; ageMs: number | null; signals: { dir: string; remaining: number | null }[] }[]; upstreamError?: string };
+  const seoulEnv = { ...env, TDATA_API_KEY: 'tk' };
+
+  it('reads Seoul pedestrian signals from T-Data in tenths of a second', async () => {
+    const calls: string[] = [];
+    const r = await handleSignals(req('lat=37.5232&lng=126.9714'), seoulEnv, upstreamWith(seoulRow(), calls));
+    const body = (await r.json()) as Body;
+    expect(body.intersections[0]!.signals.map((s) => [s.dir, s.remaining])).toEqual([['et', 7], ['st', 23]]);
+    expect(body.intersections[0]!.ageMs).toBeGreaterThanOrEqual(2_000);
+    expect(calls[1]).toBe('https://t-data.seoul.go.kr/apig/apiman-gateway/tapi/v2xSignalPhaseTimingFusionCurrentInfo/1.0?apikey=tk&type=json&pageNo=1&numOfRows=1&itstId=1');
+    await handleSignals(req('lat=37.5232&lng=126.9714'), seoulEnv, upstreamWith(seoulRow(), calls));
+    expect(calls).toHaveLength(2); // both cached
+  });
+  it('drops old Seoul states and reports a missing T-Data key', async () => {
+    const old = seoulRow({ regDt: new Date(Date.now() - 60_000).toISOString() });
+    const r = await handleSignals(req('lat=37.5232&lng=126.9714'), seoulEnv, upstreamWith(old, []));
+    expect(((await r.json()) as Body).intersections[0]).toMatchObject({ ageMs: null, signals: [] });
+    clearSignalCaches();
+    const m = await handleSignals(req('lat=37.5232&lng=126.9714'), env, upstreamWith(seoulRow(), []));
+    expect(((await m.json()) as Body).upstreamError).toBe('server-missing-tdata-key');
   });
   it('skips the signal call when nothing is near, and validates input', async () => {
     let n = 0;
