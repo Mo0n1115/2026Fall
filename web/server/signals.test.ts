@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clearSignalCaches, handleSignals, parseKstStamp, pedestrianSignals, phaseOf, readPage } from './signals';
+import { clearSignalCaches, handleSignals, parseKstStamp, pedestrianSignals, phaseOf, readPage, unitsPerSecond } from './signals';
 
 const mapRows = [
   { stdgCd: '1100000000', crsrdId: '1', crsrdNm: '이촌역앞', mapCtptIntLat: '37.5231971000', mapCtptIntLot: '126.9713254000' },
@@ -31,6 +31,19 @@ describe('signal parsing', () => {
       { dir: 'st', label: '남', phase: 'clear', remaining: null },
     ]);
   });
+  it('uses milliseconds for Ulsan (checked against live data) and centiseconds elsewhere', () => {
+    expect(unitsPerSecond('3100000000')).toBe(1000);
+    expect(unitsPerSecond('1100000000')).toBe(100);
+    const ulsan = { etPdsgRmndCs: '126000', etPdsgSttsNm: 'stop-And-Remain', wtPdsgRmndCs: '400000', wtPdsgSttsNm: 'stop-And-Remain' };
+    expect(pedestrianSignals(ulsan, 1000)).toEqual([
+      { dir: 'et', label: '동', phase: 'stop', remaining: 126 },
+      { dir: 'wt', label: '서', phase: 'stop', remaining: null },
+    ]);
+  });
+  it('treats the live "K3" no-data answer as empty', () => {
+    expect(readPage({ response: { header: { resultCode: 'K3', resultMsg: 'NODATA_ERROR' }, body: {} } })).toEqual({ rows: [], total: 0 });
+  });
+
   it('reads pages with and without the response wrapper, and errors', () => {
     expect(readPage(page(mapRows)).rows).toHaveLength(2);
     expect(readPage({ header: { resultCode: 'K0' }, body: { totalCount: '1', items: { item: mapRows[0] } } }).rows).toHaveLength(1);

@@ -85,18 +85,28 @@ export function readPage(body: unknown): { rows: Row[]; total: number; error?: s
   const raw = Array.isArray(items) ? items : (items as { item?: unknown })?.item;
   const rows = (Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : []) as Row[];
   const total = Number(str(root?.body?.totalCount)) || rows.length;
+  // No data (documented as K03; the live API answers "K3") is an empty result, not a failure.
+  if (/^K0?3$/.test(code)) return { rows: [], total: 0 };
   if (code && code !== 'K0' && !rows.length) return { rows, total: 0, error: `${code} ${str(root?.header?.resultMsg)}`.trim() };
-  if (code === 'K03') return { rows: [], total: 0 };
   return { rows, total };
 }
 
-export function pedestrianSignals(row: Row): PedSignal[] {
+/**
+ * Units of `RmndCs` per region. The spec says centiseconds, but live Ulsan data falls by 10000 over
+ * 10 s of `totDt` (checked 2026-12-22), i.e. milliseconds. Seoul returned no signal data at that time,
+ * so it keeps the documented unit until it can be checked.
+ */
+export const UNITS_PER_SECOND: Record<string, number> = { '3100000000': 1000 };
+export const unitsPerSecond = (stdgCd: string) => UNITS_PER_SECOND[stdgCd] ?? 100;
+
+export function pedestrianSignals(row: Row, perSecond = 100): PedSignal[] {
   return DIRECTIONS.flatMap(([dir, label]) => {
     const state = str(row[`${dir}PdsgSttsNm`]);
-    const cs = Number(str(row[`${dir}PdsgRmndCs`]));
+    const raw = Number(str(row[`${dir}PdsgRmndCs`]));
     if (!state && !str(row[`${dir}PdsgRmndCs`])) return [];
-    // 36001 and above are "unknown" sentinels in SPaT (≥ 6 minutes is not a countdown).
-    const remaining = Number.isFinite(cs) && cs >= 0 && cs < 36000 ? Math.round(cs) / 100 : null;
+    // Sentinels such as 36001 ("unknown" in SPaT) and anything ≥ 6 minutes are not a countdown.
+    const sec = raw / perSecond;
+    const remaining = Number.isFinite(sec) && sec >= 0 && sec < 360 && raw !== 36001 ? Math.round(sec * 10) / 10 : null;
     return [{ dir, label, phase: phaseOf(state), remaining }];
   });
 }
@@ -182,7 +192,7 @@ export async function handleSignals(request: Request, env: BusEnv, f: Fetch = fe
     const sig = await signals(stdgCd, key, f);
     const out: NearIntersection[] = near.map((i) => {
       const row = sig.byId.get(i.id);
-      return { ...i, observedAt: row ? parseKstStamp(row.totDt) : null, signals: row ? pedestrianSignals(row) : [] };
+      return { ...i, observedAt: row ? parseKstStamp(row.totDt) : null, signals: row ? pedestrianSignals(row, unitsPerSecond(stdgCd)) : [] };
     });
     // ?debug=1: the nearest intersection's raw non-empty signal fields, to check units against live data.
     const first = sig.byId.get(near[0]!.id);
