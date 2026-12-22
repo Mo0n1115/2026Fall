@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { secondsLeft, signalBadgeHtml, type SignalIntersection } from './signals';
+import { mergeSignals, secondsLeft, signalBadgeHtml, type SignalIntersection } from './signals';
 
 const i: SignalIntersection = {
   id: '1', name: '이촌역앞<', lat: 37.5, lng: 126.9, distance: 40, ageMs: 2_000,
@@ -28,5 +28,17 @@ describe('signal countdown', () => {
     expect(html).toContain('이촌역앞&lt;');
     expect(html).not.toContain('동 대기');
     expect(html).toContain('sig-chip unknown">동 전환 중');
+  });
+});
+
+describe('mergeSignals', () => {
+  it('ages a fast answer by the time it waited for a slow one', () => {
+    const slow = { ...i, id: '2' };
+    const merged = mergeSignals([{ arrivedAt: 10_500, intersections: [i] }, { arrivedAt: 18_000, intersections: [slow] }], 18_000);
+    expect(merged.map((m) => [m.id, m.ageMs])).toEqual([['1', 9_500], ['2', 2_000]]);
+  });
+  it('keeps the youngest copy of a junction', () => {
+    const merged = mergeSignals([{ arrivedAt: 0, intersections: [i] }, { arrivedAt: 5_000, intersections: [i] }], 5_000);
+    expect(merged.map((m) => m.ageMs)).toEqual([2_000]);
   });
 });

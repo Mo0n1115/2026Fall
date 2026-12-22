@@ -89,8 +89,8 @@ export function App() {
   const walking = currentStep?.kind === 'walk' || currentStep?.kind === 'transfer' || currentStep?.kind === 'arrive';
   // Around the user, and at the crosswalks of the walking step being shown.
   const signalSpots = [
-    ...(geo.fix ? [{ position: geo.fix.position, radius: 300 }] : []),
-    ...crossingPoints(currentStep ? walk.paths.get(currentStep.legIndex)?.crossings : undefined).map((position) => ({ position, radius: 100 })),
+    ...(geo.fix ? [{ position: geo.fix.position, radius: 300, moving: true }] : []),
+    ...crossingPoints(currentStep ? walk.paths.get(currentStep.legIndex)?.crossings : undefined).map((position) => ({ position, radius: 150 })),
   ];
   const signalData = useSignals(load.state === 'done' && load.real ? TRANSIT_API : '', signalSpots, guiding && walking);
   const showSignals = guiding && walking && signalData.intersections.length > 0;

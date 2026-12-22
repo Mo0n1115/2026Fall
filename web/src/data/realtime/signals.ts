@@ -12,6 +12,23 @@ export interface SignalIntersection {
 }
 export interface SignalsPayload { observedAt: number; intersections: SignalIntersection[]; upstreamError?: string }
 
+/**
+ * Merge answers that arrived at different times. Each state's age grows by the time it waited for
+ * the others, so a fast answer never looks fresher than it is; the youngest copy of a junction wins.
+ */
+export function mergeSignals(answers: { arrivedAt: number; intersections: SignalIntersection[] }[], now: number): SignalIntersection[] {
+  const byId = new Map<string, SignalIntersection>();
+  for (const { arrivedAt, intersections } of answers) {
+    for (const i of intersections) {
+      if (!i.signals.length || i.ageMs === null) continue;
+      const aged = { ...i, ageMs: i.ageMs + Math.max(0, now - arrivedAt) };
+      const prev = byId.get(i.id);
+      if (!prev || aged.ageMs < prev.ageMs!) byId.set(i.id, aged);
+    }
+  }
+  return [...byId.values()];
+}
+
 /** A state older than this is not shown (same limit as the server). */
 export const MAX_AGE_MS = 15_000;
 

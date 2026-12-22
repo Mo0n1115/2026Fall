@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { SignalIntersection, SignalsPayload } from '../data/realtime/signals';
+import { mergeSignals, type SignalIntersection, type SignalsPayload } from '../data/realtime/signals';
 import type { LatLng } from '../domain/types';
 
 export interface SignalSpot {
   position: LatLng;
   radius: number;
+  /** A moving position (GPS): rounded so jitter does not restart polling. */
+  moving?: boolean;
 }
 
 /**
@@ -13,9 +15,12 @@ export interface SignalSpot {
  */
 export function useSignals(apiBase: string, spots: SignalSpot[], enabled: boolean, intervalMs = 5_000) {
   const [state, setState] = useState<{ intersections: SignalIntersection[]; receivedAt: number }>({ intersections: [], receivedAt: 0 });
-  // ~50 m steps, so GPS jitter does not restart polling.
+  // GPS in ~50 m steps; fixed points (crosswalks) as they are.
   const query = spots
-    .map((s) => `lat=${(Math.round(s.position[0] / 0.0005) * 0.0005).toFixed(4)}&lng=${(Math.round(s.position[1] / 0.0005) * 0.0005).toFixed(4)}&radius=${s.radius}`)
+    .map(({ position, radius, moving }) => {
+      const [lat, lng] = moving ? position.map((v) => Math.round(v / 0.0005) * 0.0005) : position;
+      return `lat=${lat!.toFixed(5)}&lng=${lng!.toFixed(5)}&radius=${radius}`;
+    })
     .join(';');
   useEffect(() => {
     if (!enabled || !apiBase || !query) {
@@ -30,15 +35,15 @@ export function useSignals(apiBase: string, spots: SignalSpot[], enabled: boolea
           try {
             const res = await fetch(`${apiBase}/signals?${q}`);
             const body = res.ok ? ((await res.json()) as SignalsPayload) : null;
-            return body && !body.upstreamError ? body.intersections : null;
+            return body && !body.upstreamError ? { arrivedAt: Date.now(), intersections: body.intersections } : null;
           } catch {
             return null;
           }
         }),
       );
       if (!live || answers.every((a) => !a)) return; // keep the last answer
-      const byId = new Map(answers.flatMap((a) => a ?? []).filter((i) => i.signals.length).map((i) => [i.id, i]));
-      setState({ intersections: [...byId.values()], receivedAt: Date.now() });
+      const now = Date.now();
+      setState({ intersections: mergeSignals(answers.flatMap((a) => (a ? [a] : [])), now), receivedAt: now });
     };
     void poll();
     const id = setInterval(poll, intervalMs);
