@@ -84,6 +84,10 @@ describe('handleSignals', () => {
     const r = await handleSignals(req('lat=37.5232&lng=126.9714'), seoulEnv, upstreamWith(old, []));
     expect(((await r.json()) as Body).intersections[0]).toMatchObject({ ageMs: null, signals: [] });
     clearSignalCaches();
+    const ahead = seoulRow({ regDt: new Date(Date.now() + 40_000).toISOString() });
+    const f = await handleSignals(req('lat=37.5232&lng=126.9714'), seoulEnv, upstreamWith(ahead, []));
+    expect(((await f.json()) as Body).intersections[0]).toMatchObject({ ageMs: null, signals: [] });
+    clearSignalCaches();
     const m = await handleSignals(req('lat=37.5232&lng=126.9714'), env, upstreamWith(seoulRow(), []));
     expect(((await m.json()) as Body).upstreamError).toBe('server-missing-tdata-key');
   });

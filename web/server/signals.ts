@@ -12,7 +12,7 @@
  * Seoul signal states come from T-Data (서울교통빅데이터플랫폼) instead, one intersection per call:
  *   GET v2xSignalPhaseTimingFusionCurrentInfo?apikey&type=json&itstId=<id>  → JSON array
  *   <dir>PdsgRmdrCs = remaining time in 1/10 s, <dir>PdsgStatNm = SPaT phase state, regDt = ISO time.
- *   itstId matches the nationwide crsrdId (itstId 1 returned live data on 2026-12-22).
+ *   itstId is assumed to match the nationwide crsrdId; only ID 1 has been seen to return a row (unconfirmed).
  * Stale states are dropped: a signal that may already have changed must never look current.
  * The providers ask that the data be used for reference only, never instead of the actual signal.
  */
@@ -31,6 +31,8 @@ const SEOUL = '1100000000';
 const SEOUL_NEAREST = 4;
 /** Older states than this are not shown. */
 export const MAX_AGE_MS = 15_000;
+/** A state stamped further ahead than this has an unreliable clock and counts as undated. */
+export const MAX_SKEW_MS = 3_000;
 
 export interface SignalEnv extends BusEnv {
   TDATA_API_KEY?: string;
@@ -212,8 +214,8 @@ export function clearSignalCaches() {
 
 /** Drop states we cannot date or that are too old to still be true. */
 function fresh(i: Intersection & { distance: number }, observedAt: number | null, signals: PedSignal[]): NearIntersection {
-  const ageMs = observedAt === null ? null : Math.max(0, Date.now() - observedAt);
-  return ageMs === null || ageMs > MAX_AGE_MS ? { ...i, ageMs: null, signals: [] } : { ...i, ageMs, signals };
+  const age = observedAt === null ? null : Date.now() - observedAt;
+  return age === null || age > MAX_AGE_MS || age < -MAX_SKEW_MS ? { ...i, ageMs: null, signals: [] } : { ...i, ageMs: Math.max(0, age), signals };
 }
 
 export async function handleSignals(request: Request, env: SignalEnv, f: Fetch = fetch): Promise<Response> {

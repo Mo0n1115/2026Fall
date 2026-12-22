@@ -294,6 +294,6 @@ GitHub Pages에서 `web/` 정적 파일을 HTTPS로 제공하는 워크플로를
 
 ### 서울 T-Data 신호 (2026-12-22)
 
-전국 API에는 서울 신호 데이터가 없어, 서울은 T-Data `v2xSignalPhaseTimingFusionCurrentInfo`를 쓴다. 교차로 위치와 ID는 전국 맵 정보를 그대로 쓴다(`itstId` = `crsrdId`, 1번 교차로에서 실제 값 확인). 보행 항목은 `PdsgRmdrCs`(1/10초)·`PdsgStatNm`, 시각은 `regDt`다. 교차로당 1회 호출이라 가까운 4곳만 조회하고 3초간 공유한다. 호출 한도는 명세에 없어 확인이 필요하다.
+전국 API에는 서울 신호 데이터가 없어, 서울은 T-Data `v2xSignalPhaseTimingFusionCurrentInfo`를 쓴다. 교차로 위치와 ID는 전국 맵 정보를 그대로 쓴다(`itstId` = `crsrdId`로 가정. 1번 교차로에서 값이 오는 것만 확인했고 다른 ID와 이름 일치는 배포 후 확인). 보행 항목은 `PdsgRmdrCs`(1/10초)·`PdsgStatNm`, 시각은 `regDt`다. 교차로당 1회 호출이라 가까운 4곳만 조회하고 3초간 공유한다. 호출 한도는 명세에 없어 확인이 필요하다.
 
 안전 원칙: 생성 후 15초가 지난 상태는 색과 시간을 모두 숨기고, 카운트다운이 끝나면 색을 지우고 '전환 중'으로 표시한다. `regDt`가 실제 신호 시점을 뜻하는지는 배포 후 `?debug=1`의 `regDt`·`trsmUtcTime`·`msgCreat*`로 확인한다.
