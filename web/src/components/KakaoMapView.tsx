@@ -108,7 +108,7 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
       line.setMap(m);
       crossDrawn.current.push(line);
     }
-  }, [p.crossings, p.routes]);
+  }, [p.crossings]);
 
   // Nearby pedestrian signals: one overlay per intersection, its text refreshed every tick.
   const sigDrawn = useRef<Map<string, { overlay: Kakao; el: HTMLElement }>>(new Map());

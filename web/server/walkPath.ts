@@ -32,11 +32,13 @@ export function readWalk(raw: unknown, from: LatLng, to: LatLng): WalkResult {
   for (const segment of list(rec(path.recommend).routes)) {
     const s = rec(segment);
     const coords = list(s.coordinate).map(point).filter((p): p is LatLng => !!p);
+    // A one-point crosswalk segment is joined to the previous point so it can be drawn.
+    const before = points.at(-1);
     for (const c of coords) {
       const last = points.at(-1);
       if (!last || last[0] !== c[0] || last[1] !== c[1]) points.push(c);
     }
-    if (Number(s.facility) === CROSSWALK && coords.length) crossings.push(coords);
+    if (Number(s.facility) === CROSSWALK && coords.length) crossings.push(coords.length === 1 && before ? [before, coords[0]!] : coords);
   }
   if (points.length < 2) return { ok: false };
   if (distanceM(points[0]!, from) > 200 || distanceM(points.at(-1)!, to) > 200) return { ok: false, code: 'mismatch' };
@@ -86,5 +88,7 @@ export async function handleWalk(request: Request, env: ProxyEnv, f: typeof fetc
     return json({ paths: [], upstreamError: `${String(e.code ?? '')} ${String(e.msg ?? e.message ?? '')}`.trim() });
   }
   const results = list(rec(body.result).path);
-  return json({ paths: pairs.map((p, i) => readWalk(results[i], p.from, p.to)) });
+  // ?debug=1: the first raw path (truncated), to check the live response shape with a single call.
+  const raw = new URL(request.url).searchParams.get('debug') === '1' ? JSON.stringify(results[0] ?? body).slice(0, 1500) : undefined;
+  return json({ paths: pairs.map((p, i) => readWalk(results[i], p.from, p.to)), ...(raw ? { raw } : {}) });
 }

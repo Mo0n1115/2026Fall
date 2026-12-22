@@ -71,6 +71,8 @@ export function App() {
   // Real walking geometry, requested once when guidance starts (real routes only).
   const walk = useWalkPaths(load.state === 'done' && load.real ? TRANSIT_API : '', selected, guiding);
   const guideRoute = useMemo(() => (selected ? withWalkPaths(selected, walk.paths) : null), [selected, walk.paths]);
+  // Stable array: the clock re-renders every second and the map redraws when this changes.
+  const guideRoutes = useMemo(() => (guideRoute ? [guideRoute] : []), [guideRoute]);
 
   // The train the user boarded, identified from the arrival list when leaving the board step.
   const [trainLock, setTrainLock] = useState<{ legIndex: number; candidates: string[]; index: number } | null>(null);
@@ -236,7 +238,7 @@ export function App() {
     <div className={`app ${guiding ? 'guiding' : ''} ${collapsed ? 'collapsed' : ''}`}>
       <MapView
         engine={engine}
-        routes={guiding && guideRoute ? [guideRoute] : routes}
+        routes={guiding && guideRoute ? guideRoutes : routes}
         crossings={guiding && focusLeg !== null ? walk.paths.get(focusLeg)?.crossings : undefined}
         selectedId={selectedId}
         roles={roles}
@@ -379,7 +381,7 @@ export function App() {
                   <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
                   <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
                   <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>
-                  <li>위치는 화면을 보는 동안에만 쓰고 저장하거나 전송하지 않습니다. 지도 타일 요청에는 보이는 영역이 OpenStreetMap에 전달됩니다.</li>
+                  <li>위치는 저장하지 않습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 현재 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
                 </ul>
               </details>
             </>

@@ -20,6 +20,10 @@ describe('readWalk', () => {
     expect(r.ok && r.points).toEqual([[37.55, 126.97], [37.5503, 126.971], [37.5506, 126.9713], [37.551, 126.972]]);
     expect(r.ok && r.crossings).toHaveLength(1);
   });
+  it('joins a one-point crosswalk to the previous point so it can be drawn', () => {
+    const r = readWalk({ hasPathResult: true, recommend: { routes: [{ facility: 0, coordinate: { x: 126.97, y: 37.55 } }, { facility: 1, coordinate: { x: 126.972, y: 37.551 } }] } }, from, to);
+    expect(r.ok && r.crossings).toEqual([[[37.55, 126.97], [37.551, 126.972]]]);
+  });
   it('rejects failures and paths for some other pair', () => {
     expect(readWalk({ hasPathResult: false, errorCode: '414' }, from, to)).toEqual({ ok: false, code: '414' });
     expect(readWalk(ok, [37.6, 127.0], to)).toEqual({ ok: false, code: 'mismatch' });
