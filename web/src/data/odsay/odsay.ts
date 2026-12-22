@@ -56,6 +56,7 @@ const ODSAY_ERRORS: Record<string, string> = {
   '-8': '경로 검색 요청 형식 오류',
   '-9': '경로 검색 요청 값 누락',
   '500': '경로 서버 내부 오류',
+  '429': '오늘 경로 검색 한도를 다 썼어요 · 내일 다시 검색해 주세요',
 };
 
 export class OdsayError extends Error {

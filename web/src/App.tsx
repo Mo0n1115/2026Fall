@@ -147,20 +147,14 @@ export function App() {
     const { origin, destination, departAt } = search;
     const demo = () => provider.findRoutes(origin, destination, departAt);
     (async () => {
-      if (routeProvider) {
-        try {
-          const routes = await routeProvider.findRoutes(origin, destination, departAt);
-          if (routes.length) return { routes, real: true };
-          return { routes: await demo(), real: false, notice: '실제 경로 없음 · 예시 경로 표시' };
-        } catch (e) {
-          const reason = e instanceof Error ? e.message : '알 수 없는 오류';
-          return { routes: await demo(), real: false, notice: `${reason} · 예시 경로 표시` };
-        }
-      }
-      return { routes: await demo(), real: false };
+      // With a real route source, a failure is shown as a failure: made-up routes look real.
+      if (!routeProvider) return { routes: await demo(), real: false };
+      const routes = await routeProvider.findRoutes(origin, destination, departAt);
+      if (!routes.length) throw new Error('이 구간의 대중교통 경로를 찾지 못했어요');
+      return { routes, real: true };
     })()
       .then((r) => live && setLoad({ state: 'done', ...r }))
-      .catch(() => live && setLoad({ state: 'error', message: '경로를 불러오지 못했어요' }));
+      .catch((e) => live && setLoad({ state: 'error', message: e instanceof Error ? e.message : '경로를 불러오지 못했어요' }));
     return () => {
       live = false;
     };
@@ -358,7 +352,19 @@ export function App() {
               )}
               {load.state === 'idle' && <p className="note">‘경로 찾기’를 누르면 편한 길과 빠른 길을 비교해요</p>}
               {load.state === 'loading' && <p className="loading">경로를 찾는 중…</p>}
-              {load.state === 'error' && <p className="error">{load.message}</p>}
+              {load.state === 'error' && (
+                <p className="error" role="alert">
+                  {load.message}
+                  {search && (
+                    <>
+                      {' · '}
+                      <a href={kakaoTransitLink(search.origin, search.destination)} target="_blank" rel="noreferrer">
+                        카카오맵에서 길찾기
+                      </a>
+                    </>
+                  )}
+                </p>
+              )}
               {load.state === 'done' && load.notice && <p className="note">{load.notice}</p>}
               {load.state === 'done' && (
                 <RouteList
