@@ -87,7 +87,7 @@ export function App() {
   // Stable array: the clock re-renders every second and the map redraws when this changes.
   const guideRoutes = useMemo(() => (guideRoute ? [guideRoute] : []), [guideRoute]);
   // Real track / road shapes for the lines on screen (drawing only).
-  const shaped = useLaneShapes(load.state === 'done' && load.real ? TRANSIT_API : '', guiding && guideRoute ? guideRoutes : routes);
+  const shaped = useLaneShapes(load.state === 'done' && load.real ? TRANSIT_API : '', guiding && guideRoute ? guideRoutes : routes, [selectedId ?? '', ...roles.keys()]);
 
 
   const crossings = useMemo(() => [...walk.paths.values()].flatMap((w) => w.crossings), [walk.paths]);

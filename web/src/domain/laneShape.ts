@@ -11,9 +11,13 @@ export function matchesStops(shape: LatLng[][], stops: LatLng[]): boolean {
   return shape.length > 0 && stops.every((s) => shape.some((section) => distanceToPathM(s, section) <= NEAR_M));
 }
 
-/** Unique ODsay segments of the routes on screen, at most `max`. */
-export function laneSegments(routes: Route[], max = 24): string[] {
-  const all = routes.flatMap((r) => r.legs.flatMap((l) => (isTransit(l) && l.lane ? [l.lane] : [])));
+/** Same rule as the server: one odd segment must not spoil the whole request. */
+const SEGMENT = /^\d{1,7}:[12]:\d{1,4}:\d{1,4}$/;
+
+/** Unique ODsay segments of the routes on screen, at most `max`; `first` routes are never cut off. */
+export function laneSegments(routes: Route[], first: string[] = [], max = 24): string[] {
+  const ordered = [...routes].sort((a, b) => Number(first.includes(b.id)) - Number(first.includes(a.id)));
+  const all = ordered.flatMap((r) => r.legs.flatMap((l) => (isTransit(l) && l.lane && SEGMENT.test(l.lane) ? [l.lane] : [])));
   return [...new Set(all)].slice(0, max);
 }
 

@@ -17,6 +17,8 @@ describe('lane shapes', () => {
   });
   it('collects unique segments and leaves stops in place', () => {
     expect(laneSegments([route, route])).toEqual(['2:2:1:3']);
+    const other = { ...route, id: 'o', legs: [{ ...ride, lane: '5:1:1:9' }, { ...ride, lane: 'odd' }] } as Route;
+    expect(laneSegments([route, other], ['o'], 1)).toEqual(['5:1:1:9']);
     const [out] = withShapes([route], new Map([['2:2:1:3', track]]));
     expect((out!.legs[0] as TransitLeg).shape).toBe(track);
     expect(out!.legs[0]!.path).toBe(stops);
