@@ -123,6 +123,17 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
   });
   if (!transit.some(Boolean)) return null;
 
+  // info.mapObj lists one geometry segment per ride, in order.
+  const segments = p.info.mapObj?.split('@') ?? [];
+  if (segments.length === p.subPath.filter((sp) => sp.trafficType !== 3).length) {
+    let n = 0;
+    p.subPath.forEach((sp, j) => {
+      if (sp.trafficType === 3) return;
+      const segment = segments[n++];
+      if (transit[j]) transit[j]!.lane = segment;
+    });
+  }
+
   // Second pass: walks connect the surrounding points; zero-length in-station walks are dropped.
   const legs: Leg[] = [];
   p.subPath.forEach((sp, j) => {

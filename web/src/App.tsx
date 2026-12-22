@@ -21,6 +21,7 @@ import { useSignals } from './hooks/useSignals';
 import { useTrainTracking } from './hooks/useTrainTracking';
 import { useTransitData } from './hooks/useTransitData';
 import { useWalkPaths } from './hooks/useWalkPaths';
+import { useLaneShapes } from './hooks/useLaneShapes';
 import { crossingPoints, withWalkPaths } from './domain/walk';
 
 type Search = { origin: Place; destination: Place; departAt: number };
@@ -33,6 +34,8 @@ type Load =
 const provider = createDemoProvider();
 // Real routes through the 틈 server API when enabled; demo provider still supplies crowding/arrivals/seating.
 const routeProvider = TRANSIT_API ? createOdsayProvider() : null;
+
+const NO_ROUTES: Route[] = [];
 
 export function App() {
   const now = useNow();
@@ -53,7 +56,7 @@ export function App() {
   const sheet = useRef<HTMLElement>(null);
   const [insets, setInsets] = useState<Insets>({ top: 0, right: 0, bottom: 0, left: 0 });
 
-  const routes = load.state === 'done' ? load.routes : [];
+  const routes = load.state === 'done' ? load.routes : NO_ROUTES;
   const rec = useMemo(() => recommend(routes, extraMinutes), [routes, extraMinutes]);
   const roles = useMemo(() => {
     const m = new Map<string, 'comfort' | 'fast'>();
@@ -83,6 +86,9 @@ export function App() {
   const guideRoute = useMemo(() => (selected ? withWalkPaths(selected, walk.paths) : null), [selected, walk.paths]);
   // Stable array: the clock re-renders every second and the map redraws when this changes.
   const guideRoutes = useMemo(() => (guideRoute ? [guideRoute] : []), [guideRoute]);
+  // Real track / road shapes for the lines on screen (drawing only).
+  const shaped = useLaneShapes(load.state === 'done' && load.real ? TRANSIT_API : '', guiding && guideRoute ? guideRoutes : routes);
+
 
   const crossings = useMemo(() => [...walk.paths.values()].flatMap((w) => w.crossings), [walk.paths]);
   // Pedestrian signals near the user while walking during guidance (real routes only, reference information).
@@ -244,7 +250,7 @@ export function App() {
     <div className={`app ${guiding ? 'guiding' : ''} ${collapsed ? 'collapsed' : ''}`}>
       <MapView
         engine={engine}
-        routes={guiding && guideRoute ? guideRoutes : routes}
+        routes={shaped}
         crossings={guiding ? crossings : undefined}
         selectedId={selectedId}
         roles={roles}

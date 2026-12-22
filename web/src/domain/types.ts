@@ -48,6 +48,10 @@ export interface TransitLeg extends LegBase {
   headsign: string;
   stops: number;
   congestion: Congestion | null;
+  /** ODsay geometry segment of a ride ("ID:Class:StartIdx:EndIdx"). */
+  lane?: string;
+  /** Track / road geometry for drawing; `path` keeps the stop positions. */
+  shape?: LatLng[][];
   /** Station exit coordinates for boarding / alighting, when the provider gives them. */
   boardAt?: LatLng;
   alightAt?: LatLng;

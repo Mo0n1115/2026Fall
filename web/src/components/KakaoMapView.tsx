@@ -59,7 +59,7 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
       const color = routeColor(p, r);
       r.legs.forEach((leg, i) => {
         const dim = isSel && p.focusLeg !== null && p.focusLeg !== i;
-        for (const piece of leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : [leg.path]) {
+        for (const piece of leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : (leg.shape ?? [leg.path])) {
           const line = add(
             new kakao.maps.Polyline({
               path: piece.map(ll),

@@ -64,7 +64,7 @@ export default function LeafletMapView(p: Props) {
         const color = colorFor(r);
         return r.legs.map((leg, i) => {
           const dim = isSel && p.focusLeg !== null && p.focusLeg !== i;
-          return (leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : [leg.path]).map((piece, n) => (
+          return (leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : (leg.shape ?? [leg.path])).map((piece, n) => (
             <Polyline
               key={`${r.id}-${i}-${n}-${isSel}-${dim}-${piece.length}-${p.crossings?.length ?? 0}`}
               positions={lls(piece)}
