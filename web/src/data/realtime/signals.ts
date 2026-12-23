@@ -1,4 +1,4 @@
-import { crosswalkSide, isSeoulRule, matchCrossings, placeOnLights } from '../../domain/crosswalkSignal';
+import { crosswalkSide, isSeoulRule, matchCrossings, confirmByLights } from '../../domain/crosswalkSignal';
 import type { LatLng } from '../../domain/types';
 /** Shape returned by /api/signals (see server/signals.ts). Reference information only. */
 export type Phase = 'go' | 'clear' | 'stop' | 'unknown';
@@ -93,7 +93,7 @@ export function signalMarkers(
 ): SignalMarker[] {
   const usable = new Map(intersections.map((i) => [i.id, i.signals]));
   const known = junctions.map((j) => ({ ...j, signals: usable.get(j.id) ?? [] }));
-  const matches = placeOnLights(matchCrossings(crossings, known), known, lights);
+  const matches = confirmByLights(matchCrossings(crossings, known), known, lights);
   const onWalk = matches.flatMap((m, n): SignalMarker[] => {
     const i = intersections.find((x) => x.id === m.junctionId)!;
     const c = chip(i.signals.find((s) => s.dir === m.dir)!, i.ageMs, receivedAt, now);

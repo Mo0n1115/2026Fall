@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crosswalkSide, matchCrossings, placeOnLights } from './crosswalkSignal';
+import { crosswalkSide, matchCrossings, confirmByLights } from './crosswalkSignal';
 import type { LatLng } from './types';
 
 const C: LatLng = [37.5, 127];
@@ -40,19 +40,16 @@ describe('matchCrossings', () => {
   });
 });
 
-describe('placeOnLights', () => {
+describe('confirmByLights', () => {
   const j = [junction(...all)];
   const m = matchCrossings([across(270)], j);
-  const place = (lights: LatLng[] | null) => placeOnLights(m, j, lights).map((x) => x.position);
-  it('moves to the one surveyed crosswalk on that arm', () => {
-    expect(place([at(270, 26)])).toEqual([at(270, 26)]);
-  });
-  it('stays when two fit or the data is missing', () => {
-    expect(place([at(270, 20), at(270, 30)])).toEqual([m[0]!.position]);
-    expect(place(null)).toEqual([m[0]!.position]);
+  const kept = (lights: LatLng[] | null) => confirmByLights(m, j, lights).map((x) => x.position);
+  it('keeps the walking-network position when a lit crosswalk is on that arm, or without data', () => {
+    expect(kept([at(270, 26)])).toEqual([m[0]!.position]);
+    expect(kept(null)).toEqual([m[0]!.position]);
   });
   it('drops a match with no surveyed light on its arm', () => {
-    expect(place([])).toEqual([]);
-    expect(place([at(320, 20)])).toEqual([]);
+    expect(kept([])).toEqual([]);
+    expect(kept([at(320, 20)])).toEqual([]);
   });
 });
