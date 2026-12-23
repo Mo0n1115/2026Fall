@@ -24,6 +24,7 @@ export interface OdsaySubPath {
   startExitX?: number | string; startExitY?: number | string;
   endExitX?: number | string; endExitY?: number | string;
   wayCode?: number;
+  intervalTime?: number; // minutes
   passStopList?: { stations?: OdsayStation[] };
   startArsID?: string;
   startLocalStationID?: string;
@@ -119,6 +120,7 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
       fastDoor: mode === 'SUBWAY' ? clean(sp.door) : undefined,
       stopNames: mode === 'SUBWAY' && stopNames.length >= 2 ? stopNames : undefined,
       stopList,
+      interval: num(sp.intervalTime) > 0 ? num(sp.intervalTime) : undefined,
       wayCode: mode === 'SUBWAY' ? sp.wayCode : undefined,
       busStop:
         mode === 'BUS'

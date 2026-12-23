@@ -53,6 +53,9 @@ export function recommend(routes: Route[], extraMinutes = 15): Recommendation {
   if (!Number.isFinite(extraMinutes) || extraMinutes < 0) throw new RangeError('extraMinutes must be ≥ 0');
   if (!routes.length) return { fastest: null, comfortable: null, comfortMiss: 'no-routes', ranked: [] };
 
+  // A route whose first vehicle has stopped for the day is only offered when every route has.
+  const running = routes.filter((r) => !r.legs.some((l) => isTransit(l) && l.wait?.ended));
+  if (running.length) routes = running;
   const fastest = routes.reduce((best, r) => (r.duration < best.duration ? r : best));
   const limit = fastest.duration + extraMinutes * 60;
   const ranked = routes

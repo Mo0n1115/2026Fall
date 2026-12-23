@@ -14,6 +14,8 @@ interface Props {
   onSelect(id: string): void;
 }
 
+const waiting = (r: Route) => r.legs.reduce((s, l) => s + (isTransit(l) ? l.wait?.seconds ?? 0 : 0), 0);
+
 export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals, now, onSelect }: Props) {
   const rec = recommend(routes, extraMinutes);
   if (!rec.fastest) return <p className="empty">예시 경로를 만들 수 없는 구간이에요 (200m~60km).</p>;
@@ -50,6 +52,7 @@ export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals
             {r.duration > fastest.duration && <span>+{mins(r.duration - fastest.duration)}분</span>}
             <span>환승 {r.transfers}</span>
             <span>도보 {meters(r.walkDistance)}</span>
+            {waiting(r) > 0 && <span>대기 약 {mins(waiting(r))}분 포함</span>}
           </span>
           <LegBar route={r} />
           {selected && first && isTransit(first) && (

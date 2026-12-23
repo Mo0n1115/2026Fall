@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TransitProvider } from '../data/provider';
 import { isTransit, type ArrivalSnapshot, type Route, type SeatingSnapshot } from '../domain/types';
 
@@ -10,16 +10,20 @@ export function useTransitData(provider: TransitProvider, route: Route | null, n
   const [arrivals, setArrivals] = useState<Map<number, ArrivalSnapshot | null>>(new Map());
   const [seating, setSeating] = useState<Map<number, SeatingSnapshot | null>>(new Map());
 
+  const current = useRef(route);
+  current.current = route;
+
   const load = useCallback(async () => {
     if (!route) return;
     const at = Date.now();
     const legs = route.legs.map((l, i) => [l, i] as const).filter(([l]) => isTransit(l));
-    const [a, s] = await Promise.all([
-      Promise.all(legs.map(([, i]) => provider.getArrivals(route, i, at).then((v) => [i, v] as const))),
-      Promise.all(legs.map(([, i]) => provider.getSeating(route, i, at).then((v) => [i, v] as const))),
-    ]);
-    setArrivals(new Map(a));
-    setSeating(new Map(s));
+    // Each leg shows as soon as its own answer is in.
+    await Promise.all(
+      legs.flatMap(([, i]) => [
+        provider.getArrivals(route, i, at).then((v) => current.current === route && setArrivals((m) => new Map(m).set(i, v))),
+        provider.getSeating(route, i, at).then((v) => current.current === route && setSeating((m) => new Map(m).set(i, v))),
+      ]),
+    );
   }, [provider, route]);
 
   useEffect(() => {

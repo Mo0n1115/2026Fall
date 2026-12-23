@@ -1,5 +1,6 @@
 import { createDemoProvider } from '../demo/demoProvider';
 import type { TransitProvider } from '../provider';
+import type { ArrivalSnapshot, Leg } from '../../domain/types';
 import type { CongestionTable } from '../../domain/subwayCongestion';
 import { addCrowding } from './crowding';
 import { OdsayError, odsayRoutes, type OdsayResponse } from './odsay';
@@ -17,6 +18,9 @@ export const TRANSIT_API: string = (import.meta.env.VITE_TRANSIT_API ?? '/api').
  * Arrivals are real-time (Seoul subway and bus); crowding comes from Seoul Metro statistics (subway)
  * and the next bus's live load; per-car seating is still synthetic and labelled as such.
  */
+const SHARE_MS = 20_000;
+const SEARCH_WAIT_MS = 2_000;
+
 let tablePromise: Promise<CongestionTable | null> | null = null;
 /** Seoul Metro congestion statistics, bundled as a static file and loaded once on demand. */
 function congestionTable(): Promise<CongestionTable | null> {
@@ -28,9 +32,32 @@ function congestionTable(): Promise<CongestionTable | null> {
 
 export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
   const demo = createDemoProvider(0);
-  const busArrivals = async (arsId: string): Promise<BusPayload | null> => {
-    const res = await fetch(`${apiBase}/arrivals/bus?arsId=${arsId}`);
-    return res.ok ? ((await res.json()) as BusPayload) : null;
+  // One request per stop or station for a short while: the search and the route screen ask for the same.
+  const recent = new Map<string, { at: number; body: Promise<unknown> }>();
+  const get = <T,>(path: string): Promise<T | null> => {
+    const hit = recent.get(path);
+    if (hit && Date.now() - hit.at < SHARE_MS) return hit.body as Promise<T | null>;
+    const body = fetch(`${apiBase}${path}`)
+      .then(async (res) => (res.ok ? ((await res.json()) as T & { upstreamError?: string }) : null))
+      .then((b) => (b && !b.upstreamError ? b : null))
+      .catch(() => null);
+    recent.set(path, { at: Date.now(), body });
+    void body.then((b) => b || recent.delete(path)); // a failure is retried
+    return body;
+  };
+  /** Real-time arrivals at the leg's boarding stop; null when there is no source or it failed. */
+  const liveArrivals = async (leg: Leg): Promise<ArrivalSnapshot | null> => {
+    if (leg.mode === 'SUBWAY') {
+      const payload = await get<SubwayPayload>(`/arrivals/subway?station=${encodeURIComponent(leg.from.name)}`);
+      if (!payload) return null;
+      return subwaySnapshot(leg, payload) ?? { source: 'realtime', observedAt: Date.now(), validForMs: 60_000, vehicles: [] };
+    }
+    if (leg.mode === 'BUS' && leg.busStop?.arsId) {
+      const payload = await get<BusPayload>(`/arrivals/bus?arsId=${leg.busStop.arsId}`);
+      if (!payload) return null;
+      return busSnapshot(leg, payload) ?? { source: 'realtime', observedAt: Date.now(), validForMs: 60_000, vehicles: [] };
+    }
+    return null;
   };
   return {
     source: 'forecast',
@@ -39,6 +66,7 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
     async findRoutes(origin, destination, departAt) {
       const [sy, sx] = origin.position;
       const [ey, ex] = destination.position;
+      const table = congestionTable(); // loads alongside the search
       let res: Response;
       try {
         res = await fetch(`${apiBase}/route?sx=${sx}&sy=${sy}&ex=${ex}&ey=${ey}`);
@@ -48,36 +76,15 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
       const body = (await res.json().catch(() => ({}))) as OdsayResponse & { error?: unknown };
       if (!res.ok && typeof body.error === 'string') throw new OdsayError(body.error, `경로 서버 오류 (${body.error})`);
       const routes = odsayRoutes(body, origin, destination);
-      return addCrowding(routes, departAt, await congestionTable(), (arsId) => busArrivals(arsId));
+      // A slow arrival service must not hold the whole result back.
+      const soon = (leg: Leg) => Promise.race([liveArrivals(leg), new Promise<null>((done) => setTimeout(done, SEARCH_WAIT_MS, null))]);
+      return addCrowding(routes, departAt, await table, soon);
     },
     async getArrivals(route, legIndex, now) {
       const leg = route.legs[legIndex];
-      // Real-time subway arrivals at the boarding station; buses (and failures) stay demo.
-      if (leg?.mode === 'SUBWAY') {
-        try {
-          const res = await fetch(`${apiBase}/arrivals/subway?station=${encodeURIComponent(leg.from.name)}`);
-          const payload = res.ok ? ((await res.json()) as SubwayPayload & { upstreamError?: string }) : null;
-          if (payload && !payload.upstreamError) {
-            const snapshot = subwaySnapshot(leg, payload);
-            if (snapshot) return snapshot;
-            return { source: 'realtime', observedAt: now, validForMs: 60_000, vehicles: [] };
-          }
-        } catch {
-          /* fall through to demo */
-        }
-      }
-      // Real-time Seoul bus arrivals at the boarding stop (ARS number from ODsay).
-      if (leg?.mode === 'BUS' && leg.busStop?.arsId) {
-        try {
-          const res = await fetch(`${apiBase}/arrivals/bus?arsId=${leg.busStop.arsId}`);
-          const payload = res.ok ? ((await res.json()) as BusPayload) : null;
-          if (payload && !payload.upstreamError) {
-            return busSnapshot(leg, payload) ?? { source: 'realtime', observedAt: now, validForMs: 60_000, vehicles: [] };
-          }
-        } catch {
-          /* fall through to demo */
-        }
-      }
+      // Real-time Seoul arrivals at the boarding stop; failures stay demo.
+      const live = leg ? await liveArrivals(leg) : null;
+      if (live) return live;
       return demo.getArrivals(route, legIndex, now);
     },
     // No public per-car seat data exists; real routes show evidence-based boarding hints instead.

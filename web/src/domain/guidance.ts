@@ -1,5 +1,5 @@
 import { distanceM, distanceToPathM } from './geo';
-import { isTransit, type LatLng, type Route, type TransitLeg } from './types';
+import { isTransit, type LatLng, type Route, type TransitLeg, type Wait } from './types';
 
 export type StepKind = 'walk' | 'transfer' | 'board' | 'ride' | 'arrive';
 
@@ -11,6 +11,8 @@ export interface GuideStep {
 }
 
 const minutes = (s: number) => `${Math.max(1, Math.round(s / 60))}분`;
+const waitText = (w: Wait) =>
+  w.ended ? '운행 종료' : `대기 약 ${minutes(w.seconds)}(${{ live: '실시간', interval: '배차간격 기준', assumed: '추정' }[w.source]})`;
 const vehicle = (leg: TransitLeg) => (leg.mode === 'SUBWAY' ? '지하철' : '버스');
 
 /** Turn a route into concrete actions: walk → board → ride/alight → transfer … → arrive. */
@@ -40,6 +42,7 @@ export function buildSteps(route: Route): GuideStep[] {
       details: [
         leg.headsign ? `${leg.from.name} · ${leg.headsign} 방면` : leg.from.name,
         vehicle(leg),
+        ...(leg.wait ? [waitText(leg.wait)] : []),
       ],
     });
     steps.push({

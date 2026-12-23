@@ -41,6 +41,13 @@ export interface WalkLeg extends LegBase {
   mode: 'WALK';
 }
 
+export interface Wait {
+  seconds: number;
+  source: 'live' | 'interval' | 'assumed';
+  /** The boarding stop reports service over for the day. */
+  ended?: boolean;
+}
+
 export interface TransitLeg extends LegBase {
   mode: 'SUBWAY' | 'BUS';
   line: string;
@@ -61,6 +68,10 @@ export interface TransitLeg extends LegBase {
   fastDoor?: string;
   /** Station names from boarding to alighting, in order, when the provider lists them. */
   stopNames?: string[];
+  /** Usual minutes between vehicles, from the route provider. */
+  interval?: number;
+  /** Expected time waiting for the vehicle; not part of `duration`. */
+  wait?: Wait;
   /** Subway: ODsay direction, 1 상행(내선) / 2 하행(외선). */
   wayCode?: number;
   /** Every stop from boarding to alighting with its position (subway and bus), for the on-screen list. */

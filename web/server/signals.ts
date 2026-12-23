@@ -147,24 +147,24 @@ export const regionOf = (lat: number, lng: number) => (lat > 35.3 && lat < 35.8 
 type Fetch = typeof fetch;
 
 async function fetchAll(op: string, stdgCd: string, key: string, f: Fetch): Promise<{ rows: Row[]; error?: string }> {
-  const rows: Row[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const url = `${BASE}/${op}?serviceKey=${encodeURIComponent(key)}&pageNo=${page}&numOfRows=${PAGE}&type=json&stdgCd=${stdgCd}`;
+  const page = async (n: number): Promise<{ rows: Row[]; total: number; error?: string }> => {
+    const url = `${BASE}/${op}?serviceKey=${encodeURIComponent(key)}&pageNo=${n}&numOfRows=${PAGE}&type=json&stdgCd=${stdgCd}`;
     const res = await f(url);
     const text = (await res.text()).split(key).join('***');
-    let body: unknown;
     try {
-      body = JSON.parse(text);
+      return readPage(JSON.parse(text));
     } catch {
       const reason = text.match(/<returnAuthMsg>([^<]+)</)?.[1] ?? text.match(/<resultMsg>([^<]+)</)?.[1] ?? `upstream-not-json (HTTP ${res.status})`;
-      return { rows, error: reason };
+      return { rows: [], total: 0, error: reason };
     }
-    const p = readPage(body);
-    if (p.error) return { rows, error: p.error };
-    rows.push(...p.rows);
-    if (!p.rows.length || rows.length >= p.total) break;
-  }
-  return { rows };
+  };
+  const head = await page(1);
+  if (head.error || !head.rows.length) return { rows: head.rows, ...(head.error ? { error: head.error } : {}) };
+  // The first page says how many there are; the rest come together, not one after another.
+  const pages = Math.min(MAX_PAGES, Math.ceil(head.total / head.rows.length));
+  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => page(i + 2)));
+  const error = rest.find((r) => r.error)?.error;
+  return { rows: [head, ...rest].flatMap((r) => r.rows), ...(error ? { error } : {}) };
 }
 
 const mapCache = new Map<string, { at: number; list: Intersection[] }>();
