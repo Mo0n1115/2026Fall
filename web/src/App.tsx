@@ -1,3 +1,4 @@
+import { signalReasons } from './data/realtime/signals';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GuidePanel } from './components/GuidePanel';
 import { MapView, type MapEngine } from './components/MapView';
@@ -105,8 +106,15 @@ export function App() {
   // Only the crosswalks of the walking step being shown are asked about (the daily limit is small).
   const stepAll = walking && currentStep ? walk.paths.get(currentStep.legIndex)?.crossings : undefined;
   const stepCrossings = useMemo(() => stepAll?.filter((c) => signalled.includes(c)), [stepAll, signalled]);
-  const signalData = useSignals(load.state === 'done' && load.real ? TRANSIT_API : '', signalPoints(stepCrossings, geo.fix?.position), guiding && walking);
+  const askedPoints = signalPoints(stepCrossings, geo.fix?.position);
+  const signalData = useSignals(load.state === 'done' && load.real ? TRANSIT_API : '', askedPoints, guiding && walking);
   const showSignals = guiding && walking && signalData.intersections.length > 0;
+
+  // Said on screen when a crosswalk shows "–", so the cause can be seen without a developer.
+  const signalWhy =
+    guiding && walking && stepCrossings && !signalData.limited && load.state === 'done' && load.real
+      ? signalReasons(askedPoints, { ...signalData, asked: stepCrossings, lights: pathLights, now }, signalData.failed)
+      : [];
 
   // Buzz once when it is time to get off (where the browser supports vibration).
   const buzzed = useRef<string | null>(null);
@@ -312,6 +320,7 @@ export function App() {
               hint={hint}
               signalsShown={showSignals}
               signalsLimited={signalData.limited}
+              signalWhy={signalWhy}
               walk={{
                 loading: walk.status === 'loading',
                 path: currentStep ? walk.paths.get(currentStep.legIndex) : undefined,

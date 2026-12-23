@@ -3,8 +3,8 @@ import { junctionPositions, mergeSignals, type JunctionPosition, type SignalInte
 import { nextDelay, PAUSE_MS } from '../data/realtime/signalPoll';
 import type { LatLng } from '../domain/types';
 
-interface State { intersections: SignalIntersection[]; junctions: JunctionPosition[]; receivedAt: number; limited: boolean }
-const NONE: State = { intersections: [], junctions: [], receivedAt: 0, limited: false };
+interface State { intersections: SignalIntersection[]; junctions: JunctionPosition[]; receivedAt: number; limited: boolean; failed: string | null }
+const NONE: State = { intersections: [], junctions: [], receivedAt: 0, limited: false, failed: null };
 
 // Shared by every step, so changing step or moving on does not cause extra calls.
 let lastFetchAt = 0;
@@ -37,8 +37,10 @@ export function useSignals(apiBase: string, points: LatLng[], enabled: boolean):
       if (document.hidden) return later(nextDelay([], 0));
       lastFetchAt = Date.now();
       let body: SignalsPayload | null = null;
+      let status = '연결 실패';
       try {
         const res = await fetch(`${apiBase}/signals?lat=${lat}&lng=${lng}&at=${at}`);
+        status = `HTTP ${res.status}`;
         body = res.ok ? ((await res.json()) as SignalsPayload) : null;
       } catch {
         body = null;
@@ -46,11 +48,15 @@ export function useSignals(apiBase: string, points: LatLng[], enabled: boolean):
       if (body?.upstreamError?.includes('429')) pausedUntil = Date.now() + PAUSE_MS;
       if (!live) return;
       if (body?.upstreamError?.includes('429')) return void poll();
-      if (!body || body.upstreamError) return later(nextDelay([], 0)); // keep the last answer
+      if (!body || body.upstreamError) {
+        const failed = body?.upstreamError?.slice(0, 40) ?? status;
+        setState((s) => ({ ...s, failed })); // keep the last answer
+        return later(nextDelay([], 0));
+      }
       const now = Date.now();
       const got = [{ arrivedAt: now, intersections: body.intersections }];
       const intersections = mergeSignals(got, now);
-      setState({ intersections, junctions: junctionPositions(got), receivedAt: now, limited: false });
+      setState({ intersections, junctions: junctionPositions(got), receivedAt: now, limited: false, failed: null });
       later(nextDelay(intersections, 0));
     };
     later(Math.max(0, lastFetchAt + 3_000 - Date.now()));

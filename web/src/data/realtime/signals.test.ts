@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeSignals, secondsLeft, signalBadgeHtml, signalMarkers, type SignalIntersection } from './signals';
+import { mergeSignals, secondsLeft, signalBadgeHtml, signalMarkers, signalReasons, type SignalIntersection } from './signals';
 
 const i: SignalIntersection = {
   id: '1', name: '이촌역앞<', lat: 37.5, lng: 126.9, distance: 40, ageMs: 2_000,
@@ -59,5 +59,21 @@ describe('signalMarkers', () => {
     const [dot, badge] = at([j, { id: 'k', lat: 37.5, lng: 126.9994 }]);
     expect(badge!.onCrosswalk).toBe(false);
     expect(dot!.html).toContain('>–<'); // the dot stays, without a time
+  });
+});
+
+describe('signalReasons', () => {
+  const line: [number, number][] = [[37.49993, 126.99972], [37.50007, 126.99972]];
+  const point: [number, number] = [37.5, 126.99972];
+  const j: SignalIntersection = { id: 'j', name: '시험', lat: 37.5, lng: 127, distance: 0, ageMs: 0, signals: [{ dir: 'nt', label: '북', phase: 'go', remaining: 20 }] };
+  const why = (intersections: SignalIntersection[], junctions: { id: string; lat: number; lng: number; name?: string }[], receivedAt = 1) =>
+    signalReasons([point], { intersections, junctions, asked: [line], lights: null, receivedAt, now: 1 }, 'HTTP 502').join();
+  it('names the cause, and says nothing when there is a time', () => {
+    expect(why([j], [j])).toBe('');
+    expect(why([], [])).toContain('제공하지 않는');
+    expect(why([], [j])).toContain('들어오지 않아요');
+    expect(why([j], [j, { id: 'k', lat: 37.5, lng: 126.9994 }])).toContain('두 곳');
+    expect(why([{ ...j, signals: [{ ...j.signals[0]!, dir: 'et' }] }], [j])).toContain('확실하지');
+    expect(why([], [], 0)).toContain('HTTP 502');
   });
 });

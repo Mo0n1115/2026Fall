@@ -27,6 +27,8 @@ interface Props {
   signalsShown?: boolean;
   /** The provider refused: today's signal lookups are used up. */
   signalsLimited?: boolean;
+  /** Why crosswalks on this step show no time. */
+  signalWhy?: string[];
   /** Real routes only; '' turns the lookups off. */
   apiBase: string;
   onPickTrain(trainNo: string): void;
@@ -152,6 +154,11 @@ export function GuidePanel(p: Props) {
       {(s.kind === 'walk' || s.kind === 'transfer') && <WalkNote {...p} />}
       {p.signalsShown && <p className="signal-note">🚦 지도 위 신호 잔여시간은 참고용이에요 · 건널 때는 실제 신호를 보세요</p>}
       {p.signalsLimited && <p className="signal-note">🚦 신호 조회 한도를 다 써서 지금은 남은 시간을 보여줄 수 없어요</p>}
+      {p.signalWhy?.map((why) => (
+        <p key={why} className="signal-note">
+          🚦 남은 시간 '–': {why}
+        </p>
+      ))}
 
       {p.hint.arrived ? (
         <div className="hint ok" role="status">

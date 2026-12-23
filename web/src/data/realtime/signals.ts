@@ -1,4 +1,5 @@
 import { crosswalkSide, isSeoulRule, matchCrossings, confirmByLights } from '../../domain/crosswalkSignal';
+import { distanceM } from '../../domain/geo';
 import type { LatLng } from '../../domain/types';
 /** Shape returned by /api/signals (see server/signals.ts). Reference information only. */
 export type Phase = 'go' | 'clear' | 'stop' | 'unknown';
@@ -31,11 +32,11 @@ export function mergeSignals(answers: { arrivedAt: number; intersections: Signal
   return [...byId.values()];
 }
 
-export type JunctionPosition = { id: string; lat: number; lng: number };
+export type JunctionPosition = { id: string; lat: number; lng: number; name?: string };
 
 /** Every junction the answers named, with or without a usable signal: a neighbour must not go unnoticed. */
 export function junctionPositions(answers: { intersections: SignalIntersection[] }[]): JunctionPosition[] {
-  return [...new Map(answers.flatMap((a) => a.intersections).map((i) => [i.id, { id: i.id, lat: i.lat, lng: i.lng }])).values()];
+  return [...new Map(answers.flatMap((a) => a.intersections).map((i) => [i.id, { id: i.id, lat: i.lat, lng: i.lng, name: i.name }])).values()];
 }
 
 /** A state older than this is not shown (same limit as the server). */
@@ -127,4 +128,29 @@ export function signalMarkers(signals: LiveSignals | undefined, crossings: LatLn
     return [{ key: `sig-${i.id}`, position: [i.lat, i.lng], html: signalBadgeHtml(i, receivedAt, now), onCrosswalk: false }];
   });
   return [...onWalk.values(), ...badges];
+}
+
+/**
+ * Why the crosswalks asked about show no time, in words for the guidance panel. `points` are the
+ * crosswalk middles sent to the server, which returns every signal junction within 50 m of them.
+ */
+export function signalReasons(points: LatLng[], signals: LiveSignals, failed: string | null): string[] {
+  const { intersections, junctions, lights, receivedAt, now } = signals;
+  if (!receivedAt) return points.length ? [failed ? `신호 서버에서 받지 못했어요 (${failed})` : '신호를 조회하는 중이에요'] : [];
+  const usable = new Map(intersections.map((i) => [i.id, i]));
+  const known = junctions.map((j) => ({ ...j, signals: usable.get(j.id)?.signals ?? [] }));
+  const why = points.flatMap((point) => {
+    const near = junctions.filter((j) => distanceM(point, [j.lat, j.lng]) <= 50);
+    if (!near.length) return ['이 횡단보도는 신호 데이터를 제공하지 않는 곳이에요'];
+    if (near.length > 1) return ['신호 교차로 두 곳이 가까워 어느 신호인지 알 수 없어요'];
+    const i = usable.get(near[0]!.id);
+    if (!i) return [`${near[0]!.name ?? '이 교차로'}의 신호 데이터가 지금 들어오지 않아요`];
+    // A middle point has no walking direction, so match on the line actually walked.
+    const line = signals.asked.find((l) => l.length && distanceM(middle(l), point) < 2);
+    const [real] = line ? confirmByLights(matchCrossings([line], known, lights), known, lights) : [];
+    if (!real) return [`${i.name}: 이 횡단보도가 어느 보행 신호인지 확실하지 않아요`];
+    const s = i.signals.find((x) => x.dir === real.dir)!;
+    return chip(s, i.ageMs, receivedAt, now).seconds === null ? [`${i.name}: 신호가 바뀌는 중이거나 데이터가 늦어요`] : [];
+  });
+  return [...new Set(why)];
 }
