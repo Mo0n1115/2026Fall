@@ -17,6 +17,10 @@ describe('lane geometry', () => {
     expect(decodeURIComponent(called)).toContain('mapObject=0:0@4:2:426:422@2:2:205:216');
     expect(((await r.json()) as { lanes: unknown[] }).lanes).toHaveLength(2);
   });
+  it('refuses a URL typed into the address bar: ODsay calls are billed', async () => {
+    const typed = new Request('https://te-um.netlify.app/api/lane?obj=2:2:1:2', { headers: { 'sec-fetch-site': 'none' } });
+    expect((await handleLane(typed, env)).status).toBe(403);
+  });
   it('rejects whole-line requests and reports ODsay errors', async () => {
     expect((await handleLane(req('2:2:-1:-1'), env)).status).toBe(400);
     expect((await handleLane(req(Array(25).fill('2:2:1:2').join('@')), env)).status).toBe(400);

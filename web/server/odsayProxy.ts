@@ -34,14 +34,14 @@ function coord(value: string | null, min: number, max: number): number | null {
 }
 
 /**
- * Only the 틈 page itself may spend the daily quota: same-origin browser requests,
- * a URL typed into the address bar (Sec-Fetch-Site: none, handy for checking the API by hand)
- * or explicitly allowed dev origins. Other websites' requests are refused. Non-browser
- * clients can forge these headers, so this limits casual abuse only.
+ * Only the 틈 page itself may call: same-origin browser requests or explicitly allowed dev origins,
+ * plus a URL typed into the address bar (Sec-Fetch-Site: none) where `typed` is allowed, which is
+ * handy for checking free APIs by hand but not for billed ones (ODsay). Other websites' requests are
+ * refused. Non-browser clients can forge these headers, so this limits casual abuse only.
  */
-export function isAllowedCaller(request: Request, env: ProxyEnv): boolean {
+export function isAllowedCaller(request: Request, env: ProxyEnv, typed = true): boolean {
   const site = request.headers.get('sec-fetch-site');
-  if (site === 'same-origin' || site === 'none') return true;
+  if (site === 'same-origin' || (typed && site === 'none')) return true;
   const origin = request.headers.get('origin');
   const self = new URL(request.url).origin;
   const list = [self, ...(env.ALLOWED_ORIGINS || DEFAULT_ORIGINS).split(',').map((s) => s.trim())];
@@ -50,7 +50,7 @@ export function isAllowedCaller(request: Request, env: ProxyEnv): boolean {
 
 export async function handleRoute(request: Request, env: ProxyEnv, upstreamFetch: typeof fetch = fetch): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'method' }, 405);
-  if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
+  if (!isAllowedCaller(request, env, false)) return json({ error: 'origin-not-allowed' }, 403);
   const key = env.ODSAY_API_KEY?.trim();
   if (!key) return json({ error: 'server-missing-key' }, 500);
 

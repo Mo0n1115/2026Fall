@@ -29,7 +29,7 @@ export function readLane(lane: unknown): LatLng[][] {
 
 export async function handleLane(request: Request, env: ProxyEnv, f: typeof fetch = fetch): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'method' }, 405);
-  if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
+  if (!isAllowedCaller(request, env, false)) return json({ error: 'origin-not-allowed' }, 403);
   const key = env.ODSAY_API_KEY?.trim();
   if (!key) return json({ error: 'server-missing-key' }, 500);
   const q = new URL(request.url).searchParams;
