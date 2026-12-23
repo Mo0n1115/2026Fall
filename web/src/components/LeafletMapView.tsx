@@ -6,7 +6,7 @@ import type { LatLng, Route } from '../domain/types';
 import type { GeoFix } from '../hooks/useGeolocation';
 import { mins } from './format';
 import { badgePoint, css, frameKey, framePoints, routeColor, type Insets, type MapProps as Props } from './mapTypes';
-import { signalBadgeHtml } from '../data/realtime/signals';
+import { signalMarkers } from '../data/realtime/signals';
 import { pathPieces } from '../domain/walk';
 
 const SEOUL: L.LatLngTuple = [37.5665, 126.978];
@@ -119,15 +119,16 @@ export default function LeafletMapView(p: Props) {
       {p.destination && (
         <CircleMarker center={ll(p.destination.position)} radius={9} pathOptions={{ color: '#fff', fillColor: css('--busy'), fillOpacity: 1, weight: 3 }} />
       )}
-      {p.signals?.intersections.map((i) => (
-        <Marker
-          key={`sig-${i.id}`}
-          position={[i.lat, i.lng]}
-          zIndexOffset={1500}
-          interactive={false}
-          icon={L.divIcon({ className: 'sig-wrap', html: signalBadgeHtml(i, p.signals!.receivedAt, p.signals!.now), iconSize: [0, 0] })}
-        />
-      ))}
+      {p.signals &&
+        signalMarkers(p.signals.intersections, p.crossings ?? [], p.signals.receivedAt, p.signals.now).map((s) => (
+          <Marker
+            key={s.key}
+            position={ll(s.position)}
+            zIndexOffset={s.onCrosswalk ? 1600 : 1500}
+            interactive={false}
+            icon={L.divIcon({ className: 'sig-wrap', html: s.html, iconSize: [0, 0] })}
+          />
+        ))}
       {p.fix && (
         <>
           <Circle center={ll(p.fix.position)} radius={p.fix.accuracy} pathOptions={{ color: css('--fast'), fillColor: css('--fast'), fillOpacity: 0.12, weight: 1 }} />

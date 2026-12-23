@@ -3,7 +3,7 @@ import type { LatLng } from '../domain/types';
 import { toKakao, type Kakao } from '../map/kakao';
 import { mins } from './format';
 import { badgePoint, css, frameKey, framePoints, routeColor, type MapProps } from './mapTypes';
-import { signalBadgeHtml } from '../data/realtime/signals';
+import { signalMarkers } from '../data/realtime/signals';
 import { pathPieces } from '../domain/walk';
 
 /** Remove previously drawn overlays from the map. */
@@ -107,20 +107,21 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    const list = p.signals?.intersections ?? [];
-    const keep = new Set(list.map((i) => i.id));
-    for (const [id, o] of sigDrawn.current) if (!keep.has(id)) (o.overlay.setMap(null), sigDrawn.current.delete(id));
-    for (const i of list) {
-      let o = sigDrawn.current.get(i.id);
+    const list = p.signals ? signalMarkers(p.signals.intersections, p.crossings ?? [], p.signals.receivedAt, p.signals.now) : [];
+    const keep = new Set(list.map((s) => s.key));
+    for (const [key, o] of sigDrawn.current) if (!keep.has(key)) (o.overlay.setMap(null), sigDrawn.current.delete(key));
+    for (const s of list) {
+      let o = sigDrawn.current.get(s.key);
       if (!o) {
         const el = document.createElement('div');
-        o = { el, overlay: new kakao.maps.CustomOverlay({ position: ll([i.lat, i.lng]), content: el, xAnchor: 0.5, yAnchor: 1.15, zIndex: 8 }) };
+        // Crosswalk times sit just above the stripes so both stay visible.
+        o = { el, overlay: new kakao.maps.CustomOverlay({ position: ll(s.position), content: el, xAnchor: 0.5, yAnchor: s.onCrosswalk ? 1.3 : 1.15, zIndex: s.onCrosswalk ? 9 : 8 }) };
         o.overlay.setMap(m);
-        sigDrawn.current.set(i.id, o);
+        sigDrawn.current.set(s.key, o);
       }
-      o.el.innerHTML = signalBadgeHtml(i, p.signals!.receivedAt, p.signals!.now);
+      o.el.innerHTML = s.html;
     }
-  }, [p.signals]);
+  }, [p.signals, p.crossings]);
 
   // Current location.
   useEffect(() => {

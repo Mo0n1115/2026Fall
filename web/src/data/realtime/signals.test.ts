@@ -19,15 +19,15 @@ describe('signal countdown', () => {
   it('hides states that are too old or undated', () => {
     expect(secondsLeft(i.signals[0]!, 2_000, 1_000_000, 1_020_000)).toBeNull();
     expect(secondsLeft(i.signals[0]!, null, 1_000_000, 1_000_000)).toBeNull();
-    expect(signalBadgeHtml(i, 1_000_000, 1_020_000)).toContain('북 정보 없음');
+    expect(signalBadgeHtml(i, 1_000_000, 1_020_000)).toContain('서쪽 정보 없음');
   });
   it('renders words, escapes names and drops the colour once a countdown ends', () => {
     const html = signalBadgeHtml(i, 1_000_000, 1_000_000);
-    expect(html).toContain('북 초록불 22초');
-    expect(html).toContain('남 깜빡임</span>');
+    expect(html).toContain('서쪽 초록불 22초');
+    expect(html).toContain('동쪽 깜빡임</span>');
     expect(html).toContain('이촌역앞&lt;');
-    expect(html).not.toContain('동 빨간불');
-    expect(html).toContain('sig-chip unknown">동 전환 중');
+    expect(html).not.toContain('북쪽 빨간불');
+    expect(html).toContain('sig-chip unknown">북쪽 전환 중');
   });
 });
 

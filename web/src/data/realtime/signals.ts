@@ -1,3 +1,5 @@
+import { crosswalkSide, matchCrossings } from '../../domain/crosswalkSignal';
+import type { LatLng } from '../../domain/types';
 /** Shape returned by /api/signals (see server/signals.ts). Reference information only. */
 export type Phase = 'go' | 'clear' | 'stop' | 'unknown';
 export interface PedSignal { dir: string; label: string; phase: Phase; remaining: number | null }
@@ -44,18 +46,47 @@ export function secondsLeft(s: PedSignal, ageMs: number | null, receivedAt: numb
 
 const PHASE_WORD: Record<Phase, string> = { go: '초록불', clear: '깜빡임', stop: '빨간불', unknown: '정보 없음' };
 
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+/** Phase and words for one signal now; shared by the junction badge and the crosswalk chips. */
+function chip(s: PedSignal, ageMs: number | null, receivedAt: number, now: number): { phase: Phase; text: string } {
+  const left = secondsLeft(s, ageMs, receivedAt, now);
+  // Once the countdown ends the colour may be wrong, so show neither phase nor time.
+  const phase: Phase = ageNow(ageMs, receivedAt, now) > MAX_AGE_MS || left === 0 ? 'unknown' : s.phase;
+  return { phase, text: left === 0 ? '전환 중' : `${PHASE_WORD[phase]}${left === null || phase === 'unknown' ? '' : ` ${left}초`}` };
+}
+
 /** Badge markup shared by the Kakao and Leaflet maps (words as well as colour). */
 export function signalBadgeHtml(i: SignalIntersection, receivedAt: number, now: number): string {
-  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-  const stale = ageNow(i.ageMs, receivedAt, now) > MAX_AGE_MS;
   const chips = i.signals
     .map((s) => {
-      const left = secondsLeft(s, i.ageMs, receivedAt, now);
-      // Once the countdown ends the colour may be wrong, so show neither phase nor time.
-      const phase: Phase = stale || left === 0 ? 'unknown' : s.phase;
-      const text = left === 0 ? '전환 중' : `${PHASE_WORD[phase]}${left === null || phase === 'unknown' ? '' : ` ${left}초`}`;
-      return `<span class="sig-chip ${phase}">${esc(s.label)} ${text}</span>`;
+      const c = chip(s, i.ageMs, receivedAt, now);
+      // Named by the side the crosswalk is on: the data's own direction is 90° away from it.
+      const side = crosswalkSide(s.dir);
+      return `<span class="sig-chip ${c.phase}">${side ? `${side}쪽` : esc(s.label)} ${c.text}</span>`;
     })
     .join('');
   return `<div class="sig-badge" role="img" aria-label="${esc(i.name)} 보행 신호"><b class="sig-name">🚦 ${esc(i.name)}</b><span class="sig-grid ${i.signals.length > 1 ? 'two' : ''}">${chips}</span></div>`;
+}
+
+export interface SignalMarker { key: string; position: LatLng; html: string; onCrosswalk: boolean }
+
+/**
+ * What to draw: a time on each walking-path crosswalk that can be told apart, and a junction badge
+ * for the signals left over.
+ */
+export function signalMarkers(intersections: SignalIntersection[], crossings: LatLng[][], receivedAt: number, now: number): SignalMarker[] {
+  const matches = matchCrossings(crossings, intersections);
+  const onWalk = matches.flatMap((m, n): SignalMarker[] => {
+    const i = intersections.find((x) => x.id === m.junctionId)!;
+    const c = chip(i.signals.find((s) => s.dir === m.dir)!, i.ageMs, receivedAt, now);
+    const html = `<div class="sig-walk sig-chip ${c.phase}" role="img" aria-label="횡단보도 신호 ${c.text}">${c.text}</div>`;
+    return [{ key: `walk-${n}-${m.position.join()}`, position: m.position, html, onCrosswalk: true }];
+  });
+  const badges = intersections.flatMap((i): SignalMarker[] => {
+    const signals = i.signals.filter((s) => !matches.some((m) => m.junctionId === i.id && m.dir === s.dir));
+    if (!signals.length) return [];
+    return [{ key: `sig-${i.id}`, position: [i.lat, i.lng], html: signalBadgeHtml({ ...i, signals }, receivedAt, now), onCrosswalk: false }];
+  });
+  return [...onWalk, ...badges];
 }
