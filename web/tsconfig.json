@@ -26,6 +26,7 @@
     "src",
     "server",
     "netlify",
+    "api",
     "vite.config.ts"
   ]
 }
