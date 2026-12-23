@@ -60,3 +60,29 @@ export function matchCrossings(crossings: LatLng[][], junctions: Junction[]): Cr
     return fits.length === 1 ? [{ position: mid, junctionId: j.id, dir: fits[0]!.dir }] : [];
   });
 }
+
+const SNAP_M = 20;
+
+/** Lit crosswalks close to the walking path's crossings (a small list to search every tick). */
+export function lightsNear(crossings: LatLng[][], lights: LatLng[]): LatLng[] {
+  const ends = crossings.flatMap((c) => c);
+  return lights.filter((p) => ends.some((e) => Math.abs(e[0] - p[0]) < 0.001 && distanceM(e, p) <= 60));
+}
+
+/**
+ * Put each match on Seoul's surveyed crosswalk, which sits on the painted one better than the walking
+ * network does. It must be on the same arm: one candidate moves the match, several leave it where it
+ * was, none drops it (no surveyed light there). Without the data (`lights` null) nothing changes.
+ */
+export function placeOnLights(matches: CrossingMatch[], junctions: Junction[], lights: LatLng[] | null): CrossingMatch[] {
+  if (!lights) return matches;
+  return matches.flatMap((m) => {
+    const j = junctions.find((x) => x.id === m.junctionId)!;
+    const center: LatLng = [j.lat, j.lng];
+    const fits = lights.filter(
+      (p) => distanceM(p, m.position) <= SNAP_M && distanceM(center, p) >= MIN_M && diff(bearing(center, p), DIR_BEARING[m.dir]! - 90) <= ARM_ERR,
+    );
+    if (fits.length === 0) return [];
+    return [fits.length === 1 ? { ...m, position: fits[0]! } : m];
+  });
+}

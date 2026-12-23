@@ -47,7 +47,7 @@ describe('signalMarkers', () => {
   const j: SignalIntersection = { id: 'j', name: 'j', lat: 37.5, lng: 127, distance: 0, ageMs: 0, signals: [{ dir: 'nt', label: '북', phase: 'go', remaining: 20 }, { dir: 'et', label: '동', phase: 'stop', remaining: 20 }] };
   // North–south crosswalk 25 m west of the centre.
   const crossing: [number, number][] = [[37.49993, 126.99972], [37.50007, 126.99972]];
-  const at = (junctions: { id: string; lat: number; lng: number }[]) => signalMarkers([j], junctions, [crossing], 0, 0);
+  const at = (junctions: { id: string; lat: number; lng: number }[]) => signalMarkers([j], junctions, [crossing], null, 0, 0);
   it('shows the crosswalk time and hides that junction badge', () => {
     expect(at([j]).map((m) => m.onCrosswalk)).toEqual([true]);
   });

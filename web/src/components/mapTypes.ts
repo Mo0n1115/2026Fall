@@ -26,7 +26,7 @@ export interface MapProps {
   walkPending?: boolean;
   crossings?: LatLng[][];
   /** Nearby pedestrian signals (reference only), with when they were received and the current time. */
-  signals?: { intersections: SignalIntersection[]; junctions: JunctionPosition[]; receivedAt: number; now: number };
+  signals?: { intersections: SignalIntersection[]; junctions: JunctionPosition[]; lights: LatLng[] | null; receivedAt: number; now: number };
 }
 
 export const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

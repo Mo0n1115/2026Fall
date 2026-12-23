@@ -21,6 +21,8 @@ import { useSignals } from './hooks/useSignals';
 import { useTrainTracking } from './hooks/useTrainTracking';
 import { useTransitData } from './hooks/useTransitData';
 import { useWalkPaths } from './hooks/useWalkPaths';
+import { useCrosswalks } from './hooks/useCrosswalks';
+import { lightsNear } from './domain/crosswalkSignal';
 import { useLaneShapes } from './hooks/useLaneShapes';
 import { crossingPoints, withWalkPaths } from './domain/walk';
 
@@ -94,6 +96,8 @@ export function App() {
 
 
   const crossings = useMemo(() => [...walk.paths.values()].flatMap((w) => w.crossings), [walk.paths]);
+  const lights = useCrosswalks(guiding);
+  const pathLights = useMemo(() => (lights ? lightsNear(crossings, lights) : null), [lights, crossings]);
   // Pedestrian signals near the user while walking during guidance (real routes only, reference information).
   const walking = currentStep?.kind === 'walk' || currentStep?.kind === 'transfer' || currentStep?.kind === 'arrive';
   // Around the user, and at the crosswalks of the walking step being shown.
@@ -259,7 +263,7 @@ export function App() {
         follow={follow}
         insets={insets}
         onSelect={(id) => !guiding && setSelectedId(id)}
-        signals={showSignals ? { ...signalData, now } : undefined}
+        signals={showSignals ? { ...signalData, lights: pathLights, now } : undefined}
         onFollowChange={setFollow}
       />
 
@@ -399,7 +403,7 @@ export function App() {
                     {load.state !== 'done'
                       ? '경로를 검색하면 어떤 데이터가 실제이고 예시인지 여기에 표시합니다.'
                       : realRoutes
-                      ? '경로: ODsay 실제 데이터(예상 시간). 도착: 서울 지하철·버스 실시간. 혼잡도: 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34% ≈ 좌석 만석), 곧 탈 버스는 실시간. 정보 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 빈자리는 공개 데이터가 없어 표시하지 않습니다. 경기·인천 버스 도착은 예시입니다.'
+                      ? '경로: ODsay 실제 데이터(예상 시간). 도착: 서울 지하철·버스 실시간. 혼잡도: 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34% ≈ 좌석 만석), 곧 탈 버스는 실시간. 정보 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 빈자리는 공개 데이터가 없어 표시하지 않습니다. 횡단보도 위치: 서울특별시 자치구 횡단보도 정보(2026-03-20). 경기·인천 버스 도착은 예시입니다.'
                       : '경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.'}
                   </li>
                   <li>
