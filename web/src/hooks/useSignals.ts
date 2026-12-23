@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { mergeSignals, type SignalIntersection, type SignalsPayload } from '../data/realtime/signals';
+import { junctionPositions, mergeSignals, type JunctionPosition, type SignalIntersection, type SignalsPayload } from '../data/realtime/signals';
 import type { LatLng } from '../domain/types';
 
 export interface SignalSpot {
@@ -9,12 +9,14 @@ export interface SignalSpot {
   moving?: boolean;
 }
 
+const NONE = { intersections: [], junctions: [], receivedAt: 0 };
+
 /**
  * Poll pedestrian signals around each spot (the user, and crosswalks ahead on the route) every
  * `intervalMs` while enabled, merged by intersection; keeps the last good answer.
  */
 export function useSignals(apiBase: string, spots: SignalSpot[], enabled: boolean, intervalMs = 5_000) {
-  const [state, setState] = useState<{ intersections: SignalIntersection[]; receivedAt: number }>({ intersections: [], receivedAt: 0 });
+  const [state, setState] = useState<{ intersections: SignalIntersection[]; junctions: JunctionPosition[]; receivedAt: number }>(NONE);
   // GPS in ~50 m steps; fixed points (crosswalks) as they are.
   const query = spots
     .map(({ position, radius, moving }) => {
@@ -24,7 +26,7 @@ export function useSignals(apiBase: string, spots: SignalSpot[], enabled: boolea
     .join(';');
   useEffect(() => {
     if (!enabled || !apiBase || !query) {
-      setState({ intersections: [], receivedAt: 0 });
+      setState(NONE);
       return;
     }
     let live = true;
@@ -43,7 +45,8 @@ export function useSignals(apiBase: string, spots: SignalSpot[], enabled: boolea
       );
       if (!live || answers.every((a) => !a)) return; // keep the last answer
       const now = Date.now();
-      setState({ intersections: mergeSignals(answers.flatMap((a) => (a ? [a] : [])), now), receivedAt: now });
+      const got = answers.flatMap((a) => (a ? [a] : []));
+      setState({ intersections: mergeSignals(got, now), junctions: junctionPositions(got), receivedAt: now });
     };
     void poll();
     const id = setInterval(poll, intervalMs);

@@ -120,7 +120,7 @@ export default function LeafletMapView(p: Props) {
         <CircleMarker center={ll(p.destination.position)} radius={9} pathOptions={{ color: '#fff', fillColor: css('--busy'), fillOpacity: 1, weight: 3 }} />
       )}
       {p.signals &&
-        signalMarkers(p.signals.intersections, p.crossings ?? [], p.signals.receivedAt, p.signals.now).map((s) => (
+        signalMarkers(p.signals.intersections, p.signals.junctions, p.crossings ?? [], p.signals.receivedAt, p.signals.now).map((s) => (
           <Marker
             key={s.key}
             position={ll(s.position)}

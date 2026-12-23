@@ -32,6 +32,9 @@ describe('matchCrossings', () => {
     const other = { ...junction(...all), id: 'k', lat: at(270, 40)[0], lng: at(270, 40)[1] };
     expect(matchCrossings([across(270)], [junction(...all), other])).toEqual([]);
   });
+  it('rejects a crossing too close to the centre (성수역: 10 m)', () => {
+    expect(dirOf(across(0, 10), junction('et', 'st'))).toBeUndefined();
+  });
   it('names the side the crosswalk is on', () => {
     expect(['nt', 'et', 'st', 'wt', 'ne'].map(crosswalkSide)).toEqual(['서', '북', '동', '남', '북서']);
   });

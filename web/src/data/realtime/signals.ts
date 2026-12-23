@@ -1,4 +1,4 @@
-import { crosswalkSide, matchCrossings } from '../../domain/crosswalkSignal';
+import { crosswalkSide, isSeoulRule, matchCrossings } from '../../domain/crosswalkSignal';
 import type { LatLng } from '../../domain/types';
 /** Shape returned by /api/signals (see server/signals.ts). Reference information only. */
 export type Phase = 'go' | 'clear' | 'stop' | 'unknown';
@@ -29,6 +29,13 @@ export function mergeSignals(answers: { arrivedAt: number; intersections: Signal
     }
   }
   return [...byId.values()];
+}
+
+export type JunctionPosition = { id: string; lat: number; lng: number };
+
+/** Every junction the answers named, with or without a usable signal: a neighbour must not go unnoticed. */
+export function junctionPositions(answers: { intersections: SignalIntersection[] }[]): JunctionPosition[] {
+  return [...new Map(answers.flatMap((a) => a.intersections).map((i) => [i.id, { id: i.id, lat: i.lat, lng: i.lng }])).values()];
 }
 
 /** A state older than this is not shown (same limit as the server). */
@@ -62,7 +69,7 @@ export function signalBadgeHtml(i: SignalIntersection, receivedAt: number, now: 
     .map((s) => {
       const c = chip(s, i.ageMs, receivedAt, now);
       // Named by the side the crosswalk is on: the data's own direction is 90° away from it.
-      const side = crosswalkSide(s.dir);
+      const side = isSeoulRule(i.lat, i.lng) ? crosswalkSide(s.dir) : null;
       return `<span class="sig-chip ${c.phase}">${side ? `${side}쪽` : esc(s.label)} ${c.text}</span>`;
     })
     .join('');
@@ -75,8 +82,15 @@ export interface SignalMarker { key: string; position: LatLng; html: string; onC
  * What to draw: a time on each walking-path crosswalk that can be told apart, and a junction badge
  * for the signals left over.
  */
-export function signalMarkers(intersections: SignalIntersection[], crossings: LatLng[][], receivedAt: number, now: number): SignalMarker[] {
-  const matches = matchCrossings(crossings, intersections);
+export function signalMarkers(
+  intersections: SignalIntersection[],
+  junctions: JunctionPosition[],
+  crossings: LatLng[][],
+  receivedAt: number,
+  now: number,
+): SignalMarker[] {
+  const usable = new Map(intersections.map((i) => [i.id, i.signals]));
+  const matches = matchCrossings(crossings, junctions.map((j) => ({ ...j, signals: usable.get(j.id) ?? [] })));
   const onWalk = matches.flatMap((m, n): SignalMarker[] => {
     const i = intersections.find((x) => x.id === m.junctionId)!;
     const c = chip(i.signals.find((s) => s.dir === m.dir)!, i.ageMs, receivedAt, now);
@@ -84,9 +98,9 @@ export function signalMarkers(intersections: SignalIntersection[], crossings: La
     return [{ key: `walk-${n}-${m.position.join()}`, position: m.position, html, onCrosswalk: true }];
   });
   const badges = intersections.flatMap((i): SignalMarker[] => {
-    const signals = i.signals.filter((s) => !matches.some((m) => m.junctionId === i.id && m.dir === s.dir));
-    if (!signals.length) return [];
-    return [{ key: `sig-${i.id}`, position: [i.lat, i.lng], html: signalBadgeHtml({ ...i, signals }, receivedAt, now), onCrosswalk: false }];
+    // The badge would cover the crosswalk time and its other directions are not being crossed.
+    if (matches.some((m) => m.junctionId === i.id)) return [];
+    return [{ key: `sig-${i.id}`, position: [i.lat, i.lng], html: signalBadgeHtml(i, receivedAt, now), onCrosswalk: false }];
   });
   return [...onWalk, ...badges];
 }

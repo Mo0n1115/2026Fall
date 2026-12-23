@@ -107,7 +107,7 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    const list = p.signals ? signalMarkers(p.signals.intersections, p.crossings ?? [], p.signals.receivedAt, p.signals.now) : [];
+    const list = p.signals ? signalMarkers(p.signals.intersections, p.signals.junctions, p.crossings ?? [], p.signals.receivedAt, p.signals.now) : [];
     const keep = new Set(list.map((s) => s.key));
     for (const [key, o] of sigDrawn.current) if (!keep.has(key)) (o.overlay.setMap(null), sigDrawn.current.delete(key));
     for (const s of list) {

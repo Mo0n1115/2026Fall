@@ -17,10 +17,13 @@ export function crosswalkSide(dir: string): string | null {
   return b === undefined ? null : ['북', '북동', '동', '남동', '남', '남서', '서', '북서'][((b + 270) % 360) / 45]!;
 }
 
-const MIN_M = 8; // closer than this the arm cannot be told (mid-block point on the crossing)
+const MIN_M = 15; // closer than this the bearing from the centre is unreliable
 const MAX_M = 50;
 const ARM_ERR = 30;
 const LINE_ERR = 35;
+
+/** The rule was only checked on Seoul's T-Data; Ulsan (another source) is left as reported. */
+export const isSeoulRule = (lat: number, lng: number) => !(lat > 35.3 && lat < 35.8 && lng > 128.9 && lng < 129.5);
 
 function bearing(a: LatLng, b: LatLng): number {
   const dy = b[0] - a[0];
@@ -45,6 +48,7 @@ export function matchCrossings(crossings: LatLng[][], junctions: Junction[]): Cr
     // Two junctions in reach: the crosswalk could be either one's.
     if (near.length !== 1) return [];
     const j = near[0]!;
+    if (!isSeoulRule(j.lat, j.lng)) return [];
     const center: LatLng = [j.lat, j.lng];
     if (distanceM(center, mid) < MIN_M) return [];
     const arm = bearing(center, mid);
