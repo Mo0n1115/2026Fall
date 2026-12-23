@@ -24,7 +24,7 @@ import { useWalkPaths } from './hooks/useWalkPaths';
 import { useCrosswalks } from './hooks/useCrosswalks';
 import { lightsNear } from './domain/crosswalkSignal';
 import { useLaneShapes } from './hooks/useLaneShapes';
-import { crossingPoints, withWalkPaths } from './domain/walk';
+import { signalPoints, withWalkPaths } from './domain/walk';
 
 type Search = { origin: Place; destination: Place; departAt: number };
 type Load =
@@ -100,12 +100,9 @@ export function App() {
   const pathLights = useMemo(() => (lights ? lightsNear(crossings, lights) : null), [lights, crossings]);
   // Pedestrian signals near the user while walking during guidance (real routes only, reference information).
   const walking = currentStep?.kind === 'walk' || currentStep?.kind === 'transfer' || currentStep?.kind === 'arrive';
-  // Around the user, and at the crosswalks of the walking step being shown.
-  const signalSpots = [
-    ...(geo.fix ? [{ position: geo.fix.position, radius: 300, moving: true }] : []),
-    ...crossingPoints(currentStep ? walk.paths.get(currentStep.legIndex)?.crossings : undefined).map((position) => ({ position, radius: 150 })),
-  ];
-  const signalData = useSignals(load.state === 'done' && load.real ? TRANSIT_API : '', signalSpots, guiding && walking);
+  // Only the crosswalks of the walking step being shown are asked about (the daily limit is small).
+  const stepCrossings = walking && currentStep ? walk.paths.get(currentStep.legIndex)?.crossings : undefined;
+  const signalData = useSignals(load.state === 'done' && load.real ? TRANSIT_API : '', signalPoints(stepCrossings, geo.fix?.position), guiding && walking);
   const showSignals = guiding && walking && signalData.intersections.length > 0;
 
   // Buzz once when it is time to get off (where the browser supports vibration).
@@ -263,7 +260,7 @@ export function App() {
         follow={follow}
         insets={insets}
         onSelect={(id) => !guiding && setSelectedId(id)}
-        signals={showSignals ? { ...signalData, lights: pathLights, now } : undefined}
+        signals={stepCrossings ? { ...signalData, asked: stepCrossings, lights: pathLights, now } : undefined}
         onFollowChange={setFollow}
       />
 
@@ -317,6 +314,7 @@ export function App() {
               geo={geo}
               hint={hint}
               signalsShown={showSignals}
+              signalsLimited={signalData.limited}
               walk={{
                 loading: walk.status === 'loading',
                 path: currentStep ? walk.paths.get(currentStep.legIndex) : undefined,
@@ -415,7 +413,7 @@ export function App() {
                   <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
                   <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
                   <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>
-                  <li>위치는 저장하지 않습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 현재 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
+                  <li>위치는 저장하지 않습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 앞쪽 횡단보도 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
                 </ul>
               </details>
             </>

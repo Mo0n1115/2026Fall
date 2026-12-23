@@ -30,6 +30,11 @@ const TDATA = 'https://t-data.seoul.go.kr/apig/apiman-gateway/tapi/v2xSignalPhas
 const SEOUL = '1100000000';
 /** One T-Data call per intersection, so only the nearest few. */
 const SEOUL_NEAREST = 4;
+/** T-Data allows 1,000 calls a day, so a crosswalk query asks about two junctions at most. */
+const SEOUL_AT_JUNCTIONS = 2;
+/** Same reach as the client's crosswalk matching (domain/crosswalkSignal.ts). */
+const AT_MIN_M = 15;
+const AT_MAX_M = 50;
 /** Older states than this are not shown. */
 export const MAX_AGE_MS = 15_000;
 /** A state stamped further ahead than this has an unreliable clock and counts as undated. */
@@ -233,13 +238,24 @@ export async function handleSignals(request: Request, env: SignalEnv, f: Fetch =
   const radius = Math.min(600, Math.max(50, Number(q.get('radius')) || 300));
   if (!(lat > 33 && lat < 39 && lng > 124 && lng < 132)) return json({ error: 'bad-coordinates' }, 400);
 
+  // at=lat,lng;lat,lng: the middles of the walking path's crosswalks. Only their junctions are asked about.
+  const at = (q.get('at') ?? '')
+    .split(';')
+    .slice(0, 6)
+    .map((p) => p.split(',').map(Number) as [number, number])
+    .filter(([a, b]) => a > 33 && a < 39 && b > 124 && b < 132);
+  if (q.has('at') && !at.length) return json({ error: 'bad-coordinates' }, 400);
+
   const stdgCd = regionOf(lat, lng);
   try {
     const map = await intersections(stdgCd, key, f);
     if (map.error) return json({ observedAt: Date.now(), intersections: [], upstreamError: map.error });
+    const from = at.length ? at : ([[lat, lng]] as [number, number][]);
+    // With crosswalks, every junction in reach of one is returned, asked about or not: the client
+    // must see a second junction to know a crosswalk is ambiguous.
     const near = map.list
-      .map((i) => ({ ...i, distance: Math.round(distanceM([lat, lng], [i.lat, i.lng])) }))
-      .filter((i) => i.distance <= radius)
+      .map((i) => ({ ...i, distance: Math.round(Math.min(...from.map((p) => distanceM(p, [i.lat, i.lng])))) }))
+      .filter((i) => i.distance <= (at.length ? AT_MAX_M : radius))
       .sort((a, b) => a.distance - b.distance)
       .slice(0, 12);
     if (!near.length) return json({ observedAt: Date.now(), intersections: [] });
@@ -248,7 +264,14 @@ export async function handleSignals(request: Request, env: SignalEnv, f: Fetch =
     if (stdgCd === SEOUL) {
       const tkey = env.TDATA_API_KEY?.trim();
       if (!tkey) return json({ observedAt: Date.now(), intersections: [], upstreamError: 'server-missing-tdata-key' });
-      const nearest = near.slice(0, SEOUL_NEAREST);
+      // For crosswalks: in path order, the ones with exactly one junction, not too close to its centre.
+      const wanted = new Set<string>();
+      for (const point of at) {
+        const here = near.filter((i) => distanceM(point, [i.lat, i.lng]) <= AT_MAX_M);
+        if (here.length === 1 && distanceM(point, [here[0]!.lat, here[0]!.lng]) >= AT_MIN_M && wanted.size < SEOUL_AT_JUNCTIONS) wanted.add(here[0]!.id);
+      }
+      const nearest = at.length ? near.filter((i) => wanted.has(i.id)) : near.slice(0, SEOUL_NEAREST);
+      const unasked = at.length ? near.filter((i) => !wanted.has(i.id)).map((i) => fresh(i, null, [])) : [];
       const rows = await Promise.all(nearest.map((i) => seoulSignal(i.id, tkey, f)));
       const out = nearest.map((i, n) => {
         const row = rows[n]!.row;
@@ -264,8 +287,8 @@ export async function handleSignals(request: Request, env: SignalEnv, f: Fetch =
             ...Object.fromEntries(Object.entries(row ?? {}).filter(([k, v]) => /Pdsg|StsgStatNm$|^regDt$|^trsm|^msgCreat|^itstId$/.test(k) && v !== null)),
           }))
         : undefined;
-      const failed = rows.every((r) => r.error) ? rows[0]!.error : undefined;
-      return json({ observedAt: Date.now(), intersections: out, ...(raw ? { raw } : {}), ...(failed ? { upstreamError: failed } : {}) });
+      const failed = rows.length && rows.every((r) => r.error) ? rows[0]!.error : undefined;
+      return json({ observedAt: Date.now(), intersections: [...out, ...unasked], ...(raw ? { raw } : {}), ...(failed ? { upstreamError: failed } : {}) });
     }
 
     const sig = await signals(stdgCd, key, f);

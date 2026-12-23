@@ -95,6 +95,20 @@ describe('handleSignals', () => {
     const m = await handleSignals(req('lat=37.5232&lng=126.9714'), env, upstreamWith(seoulRow(), []));
     expect(((await m.json()) as Body).upstreamError).toBe('server-missing-tdata-key');
   });
+  it('asks T-Data only about the junction of a crosswalk, and about none when two are in reach', async () => {
+    const calls: string[] = [];
+    // The test junction is at 37.5232, 126.9714; 0.0002 of latitude is about 22 m.
+    const ask = (points: string) => handleSignals(req(`lat=37.5232&lng=126.9714&at=${points}`), seoulEnv, upstreamWith(seoulRow(), calls));
+    const tdata = () => calls.filter((c) => c.includes('t-data')).length;
+    const body = (await (await ask('37.5234,126.9714;37.5230,126.9714')).json()) as Body;
+    expect(tdata()).toBe(1);
+    expect(body.intersections[0]!.signals.length).toBeGreaterThan(0);
+    clearSignalCaches();
+    calls.length = 0;
+    await ask('37.5250,126.9714'); // no junction in reach
+    expect(tdata()).toBe(0);
+    expect((await ask('x')).status).toBe(400);
+  });
   it('skips the signal call when nothing is near, and validates input', async () => {
     let n = 0;
     const upstream = (async () => (n++, new Response(JSON.stringify(page(mapRows))))) as unknown as typeof fetch;

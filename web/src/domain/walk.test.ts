@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Leg, Route } from './types';
-import { crossingPoints, pathPieces, walkRequests, withWalkPaths } from './walk';
+import { crossingPoints, signalPoints, pathPieces, walkRequests, withWalkPaths } from './walk';
 
 const P = (n: string, lat: number) => ({ id: n, name: n, position: [lat, 127] as const });
 const walk = (a: number, b: number): Leg => ({ mode: 'WALK', from: P('a', a), to: P('b', b), duration: 60, distance: 80, path: [[a, 127], [b, 127]] });
@@ -34,5 +34,15 @@ describe('crosswalks', () => {
   });
   it('gives crosswalk midpoints', () => {
     expect(crossingPoints([[[1, 2], [3, 4]]])).toEqual([[2, 3]]);
+  });
+});
+
+describe('signalPoints', () => {
+  const lines: [number, number][][] = [0, 1, 2, 3, 4, 5].map((n) => [[37.5 + n * 0.002, 127], [37.5 + n * 0.002, 127]]);
+  it('starts at the crosswalk nearest the user, or at the first one', () => {
+    expect(signalPoints(lines)[0]).toEqual([37.5, 127]);
+    expect(signalPoints(lines, [37.5061, 127])[0]).toEqual([37.506, 127]);
+    expect(signalPoints(lines, [37.6, 127])[0]).toEqual([37.5, 127]); // testing from elsewhere
+    expect(signalPoints([], [37.5, 127])).toEqual([]);
   });
 });

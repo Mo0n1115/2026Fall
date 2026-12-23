@@ -44,14 +44,20 @@ describe('mergeSignals', () => {
 });
 
 describe('signalMarkers', () => {
+  it('draws a bare dot on every crosswalk when signals are not being followed', () => {
+    const [m] = signalMarkers(undefined, [[[37.5, 127], [37.5001, 127]]]);
+    expect(m!.html).not.toContain('sig-chip');
+  });
   const j: SignalIntersection = { id: 'j', name: 'j', lat: 37.5, lng: 127, distance: 0, ageMs: 0, signals: [{ dir: 'nt', label: '북', phase: 'go', remaining: 20 }, { dir: 'et', label: '동', phase: 'stop', remaining: 20 }] };
   // North–south crosswalk 25 m west of the centre.
   const crossing: [number, number][] = [[37.49993, 126.99972], [37.50007, 126.99972]];
-  const at = (junctions: { id: string; lat: number; lng: number }[]) => signalMarkers([j], junctions, [crossing], null, 0, 0);
+  const at = (junctions: { id: string; lat: number; lng: number }[]) => signalMarkers({ intersections: [j], junctions, asked: [crossing], lights: null, receivedAt: 0, now: 0 }, [crossing]);
   it('shows the crosswalk time and hides that junction badge', () => {
     expect(at([j]).map((m) => m.onCrosswalk)).toEqual([true]);
   });
   it('gives up when a neighbour without data is also in reach', () => {
-    expect(at([j, { id: 'k', lat: 37.5, lng: 126.9994 }]).map((m) => m.onCrosswalk)).toEqual([false]);
+    const [dot, badge] = at([j, { id: 'k', lat: 37.5, lng: 126.9994 }]);
+    expect(badge!.onCrosswalk).toBe(false);
+    expect(dot!.html).toContain('>–<'); // the dot stays, without a time
   });
 });

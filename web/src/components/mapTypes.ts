@@ -1,6 +1,6 @@
+import type { LiveSignals } from '../data/realtime/signals';
 import { isTransit, type LatLng, type Place, type Route } from '../domain/types';
 import type { GeoFix } from '../hooks/useGeolocation';
-import type { JunctionPosition, SignalIntersection } from '../data/realtime/signals';
 
 export interface Insets {
   top: number;
@@ -26,7 +26,7 @@ export interface MapProps {
   walkPending?: boolean;
   crossings?: LatLng[][];
   /** Nearby pedestrian signals (reference only), with when they were received and the current time. */
-  signals?: { intersections: SignalIntersection[]; junctions: JunctionPosition[]; lights: LatLng[] | null; receivedAt: number; now: number };
+  signals?: LiveSignals;
 }
 
 export const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

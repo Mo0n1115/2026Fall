@@ -79,32 +79,52 @@ export function signalBadgeHtml(i: SignalIntersection, receivedAt: number, now: 
 
 export interface SignalMarker { key: string; position: LatLng; html: string; onCrosswalk: boolean }
 
+export interface LiveSignals {
+  intersections: SignalIntersection[];
+  junctions: JunctionPosition[];
+  /** Crosswalks of the walking step being followed: they show "–" when there is no time for them. */
+  asked: LatLng[][];
+  lights: LatLng[] | null;
+  receivedAt: number;
+  now: number;
+}
+
+const middle = (line: LatLng[]): LatLng => [(line[0]![0] + line[line.length - 1]![0]) / 2, (line[0]![1] + line[line.length - 1]![1]) / 2];
+
+/** A dot on the crosswalk, with only the seconds under it, coloured by phase; words stay for screen readers. */
+function walkHtml(c: { phase: Phase; text: string; seconds: number | null } | null): string {
+  if (!c) return '<div class="sig-walk" role="img" aria-label="횡단보도"><span class="sig-dot"></span></div>';
+  return `<div class="sig-walk" role="img" aria-label="횡단보도 신호 ${c.text}"><span class="sig-dot"></span><span class="sig-chip ${c.phase}">${c.seconds === null ? '–' : `${c.seconds}초`}</span></div>`;
+}
+
 /**
- * What to draw: a time on each walking-path crosswalk that can be told apart, and a junction badge
- * for the signals left over.
+ * What to draw: a dot on every walking-path crosswalk (signals or not), its time where the crosswalk
+ * can be told apart, and a junction badge for the signals left over.
  */
-export function signalMarkers(
-  intersections: SignalIntersection[],
-  junctions: JunctionPosition[],
-  crossings: LatLng[][],
-  lights: LatLng[] | null,
-  receivedAt: number,
-  now: number,
-): SignalMarker[] {
+export function signalMarkers(signals: LiveSignals | undefined, crossings: LatLng[][]): SignalMarker[] {
+  const { intersections = [], junctions = [], asked = [], lights = null, receivedAt = 0, now = 0 } = signals ?? {};
   const usable = new Map(intersections.map((i) => [i.id, i.signals]));
   const known = junctions.map((j) => ({ ...j, signals: usable.get(j.id) ?? [] }));
   const matches = confirmByLights(matchCrossings(crossings, known), known, lights);
-  const onWalk = matches.flatMap((m, n): SignalMarker[] => {
-    const i = intersections.find((x) => x.id === m.junctionId)!;
-    const c = chip(i.signals.find((s) => s.dir === m.dir)!, i.ageMs, receivedAt, now);
-    // A dot on the crosswalk with only the seconds under it, coloured by phase; the words stay for screen readers.
-    const html = `<div class="sig-walk" role="img" aria-label="횡단보도 신호 ${c.text}"><span class="sig-dot"></span><span class="sig-chip ${c.phase}">${c.seconds === null ? '–' : `${c.seconds}초`}</span></div>`;
-    return [{ key: `walk-${n}-${m.position.join()}`, position: m.position, html, onCrosswalk: true }];
-  });
+  const times = new Map(
+    matches.map((m) => {
+      const i = intersections.find((x) => x.id === m.junctionId)!;
+      return [m.position.join(), chip(i.signals.find((s) => s.dir === m.dir)!, i.ageMs, receivedAt, now)];
+    }),
+  );
+  const waiting = new Set(asked.filter((l) => l.length).map((l) => middle(l).join()));
+  const onWalk = new Map<string, SignalMarker>();
+  for (const line of crossings) {
+    if (!line.length) continue;
+    const position = middle(line);
+    const at = position.join();
+    const c = times.get(at) ?? (waiting.has(at) ? { phase: 'unknown' as const, seconds: null, text: '정보 없음' } : null);
+    onWalk.set(at, { key: `walk-${at}`, position, html: walkHtml(c), onCrosswalk: true });
+  }
   const badges = intersections.flatMap((i): SignalMarker[] => {
     // The badge would cover the crosswalk time and its other directions are not being crossed.
     if (matches.some((m) => m.junctionId === i.id)) return [];
     return [{ key: `sig-${i.id}`, position: [i.lat, i.lng], html: signalBadgeHtml(i, receivedAt, now), onCrosswalk: false }];
   });
-  return [...onWalk, ...badges];
+  return [...onWalk.values(), ...badges];
 }

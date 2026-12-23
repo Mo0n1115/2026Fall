@@ -1,3 +1,4 @@
+import { distanceM } from './geo';
 import type { LatLng, Route } from './types';
 
 export interface WalkPath {
@@ -51,4 +52,19 @@ export function crossingPoints(crossings: LatLng[][] = [], max = 3): LatLng[] {
     const a = c[0]!, b = c.at(-1)!;
     return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   });
+}
+
+/**
+ * Which crosswalk middles to ask signals for, in path order: from the one nearest the user when
+ * they are on this stretch (within 150 m), otherwise from the start of it.
+ */
+export function signalPoints(crossings: LatLng[][] = [], gps: LatLng | null = null): LatLng[] {
+  const mids = crossingPoints(crossings, crossings.length);
+  let from = 0;
+  if (gps) {
+    const d = mids.map((m) => distanceM(gps, m));
+    const best = d.indexOf(Math.min(...d));
+    if (best >= 0 && d[best]! <= 150) from = best;
+  }
+  return mids.slice(from, from + 4);
 }
