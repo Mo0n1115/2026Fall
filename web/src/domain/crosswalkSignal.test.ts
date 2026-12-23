@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crosswalkSide, matchCrossings, confirmByLights } from './crosswalkSignal';
+import { crosswalkSide, matchCrossings, confirmByLights, litCrossings } from './crosswalkSignal';
 import type { LatLng } from './types';
 
 const C: LatLng = [37.5, 127];
@@ -51,5 +51,27 @@ describe('confirmByLights', () => {
   it('drops a match with no surveyed light on its arm', () => {
     expect(kept([])).toEqual([]);
     expect(kept([at(320, 20)])).toEqual([]);
+  });
+});
+
+describe('mid-road crosswalks (real geometry at 수유시장앞)', () => {
+  const j = { id: '1086', lat: 37.6306573, lng: 127.024451, signals: [{ dir: 'sw' }] };
+  const line: LatLng[] = [[37.630650799947354, 127.02439681171373], [37.63062480797218, 127.02427673253742]];
+  const lights: LatLng[] = [[37.63062, 127.02445], [37.6306, 127.02435], [37.63065, 127.02455]];
+  it('pairs the crossing next to the signal', () => {
+    const m = matchCrossings([line], [j], lights);
+    expect(m.map((x) => [x.junctionId, x.dir])).toEqual([['1086', 'sw']]);
+    expect(confirmByLights(m, [j], lights)).toHaveLength(1);
+  });
+  it('stays silent without the survey, with another arm lit, two directions or a crossing the other way', () => {
+    expect(matchCrossings([line], [j])).toEqual([]);
+    expect(matchCrossings([line], [j], [...lights, [37.631, 127.02445]])).toEqual([]);
+    expect(matchCrossings([line], [{ ...j, signals: [{ dir: 'sw' }, { dir: 'et' }] }], lights)).toEqual([]);
+    expect(matchCrossings([[[37.63066, 127.02433], [37.6306, 127.02436]]], [j], lights)).toEqual([]);
+  });
+  it('marks only crossings whose nearest surveyed crosswalk has a light', () => {
+    expect(litCrossings([line], { lit: lights, unlit: [] })).toEqual([line]);
+    expect(litCrossings([line], { lit: [[37.6309, 127.0243]], unlit: [] })).toEqual([]);
+    expect(litCrossings([line], { lit: [[37.63078, 127.02433]], unlit: [[37.63064, 127.02434]] })).toEqual([]);
   });
 });

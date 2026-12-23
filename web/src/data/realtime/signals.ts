@@ -105,7 +105,7 @@ export function signalMarkers(signals: LiveSignals | undefined, crossings: LatLn
   const { intersections = [], junctions = [], asked = [], lights = null, receivedAt = 0, now = 0 } = signals ?? {};
   const usable = new Map(intersections.map((i) => [i.id, i.signals]));
   const known = junctions.map((j) => ({ ...j, signals: usable.get(j.id) ?? [] }));
-  const matches = confirmByLights(matchCrossings(crossings, known), known, lights);
+  const matches = confirmByLights(matchCrossings(crossings, known, lights), known, lights);
   const times = new Map(
     matches.map((m) => {
       const i = intersections.find((x) => x.id === m.junctionId)!;

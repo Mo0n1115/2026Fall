@@ -107,7 +107,7 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    const list = signalMarkers(p.signals, p.walkPending ? [] : (p.crossings ?? []));
+    const list = signalMarkers(p.signals, p.walkPending ? [] : (p.signalCrossings ?? []));
     const keep = new Set(list.map((s) => s.key));
     for (const [key, o] of sigDrawn.current) if (!keep.has(key)) (o.overlay.setMap(null), sigDrawn.current.delete(key));
     for (const s of list) {
@@ -121,7 +121,7 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
       }
       o.el.innerHTML = s.html;
     }
-  }, [p.signals, p.crossings, p.walkPending]);
+  }, [p.signals, p.signalCrossings, p.walkPending]);
 
   // Current location.
   useEffect(() => {

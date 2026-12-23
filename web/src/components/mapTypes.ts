@@ -27,6 +27,8 @@ export interface MapProps {
   crossings?: LatLng[][];
   /** Nearby pedestrian signals (reference only), with when they were received and the current time. */
   signals?: LiveSignals;
+  /** Crosswalks of the walking path that have a pedestrian light: the ones marked. */
+  signalCrossings?: LatLng[][];
 }
 
 export const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

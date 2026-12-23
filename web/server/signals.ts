@@ -33,7 +33,6 @@ const SEOUL_NEAREST = 4;
 /** T-Data allows 1,000 calls a day, so a crosswalk query asks about two junctions at most. */
 const SEOUL_AT_JUNCTIONS = 2;
 /** Same reach as the client's crosswalk matching (domain/crosswalkSignal.ts). */
-const AT_MIN_M = 15;
 const AT_MAX_M = 50;
 /** Older states than this are not shown. */
 export const MAX_AGE_MS = 15_000;
@@ -264,11 +263,12 @@ export async function handleSignals(request: Request, env: SignalEnv, f: Fetch =
     if (stdgCd === SEOUL) {
       const tkey = env.TDATA_API_KEY?.trim();
       if (!tkey) return json({ observedAt: Date.now(), intersections: [], upstreamError: 'server-missing-tdata-key' });
-      // For crosswalks: in path order, the ones with exactly one junction, not too close to its centre.
+      // For crosswalks: in path order, the ones with exactly one junction, however close to its centre.
       const wanted = new Set<string>();
       for (const point of at) {
         const here = near.filter((i) => distanceM(point, [i.lat, i.lng]) <= AT_MAX_M);
-        if (here.length === 1 && distanceM(point, [here[0]!.lat, here[0]!.lng]) >= AT_MIN_M && wanted.size < SEOUL_AT_JUNCTIONS) wanted.add(here[0]!.id);
+        // Crosswalks close to the centre are mid-road ones; the client decides whether they pair.
+        if (here.length === 1 && wanted.size < SEOUL_AT_JUNCTIONS) wanted.add(here[0]!.id);
       }
       const nearest = at.length ? near.filter((i) => wanted.has(i.id)) : near.slice(0, SEOUL_NEAREST);
       const unasked = at.length ? near.filter((i) => !wanted.has(i.id)).map((i) => fresh(i, null, [])) : [];

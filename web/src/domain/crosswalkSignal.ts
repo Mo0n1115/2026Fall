@@ -1,4 +1,4 @@
-import { distanceM } from './geo';
+import { distanceM, distanceToPathM } from './geo';
 import type { LatLng } from './types';
 
 /**
@@ -36,10 +36,10 @@ const diff = (a: number, b: number, turn = 360) => {
 };
 
 export interface Junction { id: string; lat: number; lng: number; signals: { dir: string }[] }
-export interface CrossingMatch { position: LatLng; junctionId: string; dir: string }
+export interface CrossingMatch { position: LatLng; junctionId: string; dir: string; midblock?: boolean }
 
 /** Crosswalks of the walking path that clearly belong to exactly one reported signal. */
-export function matchCrossings(crossings: LatLng[][], junctions: Junction[]): CrossingMatch[] {
+export function matchCrossings(crossings: LatLng[][], junctions: Junction[], lights: LatLng[] | null = null): CrossingMatch[] {
   return crossings.flatMap((line) => {
     const a = line[0], z = line[line.length - 1];
     if (!a || !z || distanceM(a, z) < 3) return [];
@@ -50,9 +50,17 @@ export function matchCrossings(crossings: LatLng[][], junctions: Junction[]): Cr
     const j = near[0]!;
     if (!isSeoulRule(j.lat, j.lng)) return [];
     const center: LatLng = [j.lat, j.lng];
-    if (distanceM(center, mid) < MIN_M) return [];
-    const arm = bearing(center, mid);
     const walk = bearing(a, z);
+    if (distanceM(center, mid) < MIN_M) {
+      // A signal in the middle of a road sits on its one crosswalk, so there is no arm to compare.
+      // Only when the city's data shows no lit crosswalk away from it and one direction is reported.
+      const lit = (lights ?? []).filter((p) => distanceM(p, center) <= MAX_M);
+      const only = j.signals.length === 1 ? j.signals[0]! : null;
+      const d = only ? DIR_BEARING[only.dir] : undefined;
+      if (!only || d === undefined || !lit.length || lit.some((p) => distanceM(p, center) > NEAR_LIGHT_M) || diff(walk, d, 180) > LINE_ERR) return [];
+      return [{ position: mid, junctionId: j.id, dir: only.dir, midblock: true }];
+    }
+    const arm = bearing(center, mid);
     const fits = j.signals.filter((s) => {
       const d = DIR_BEARING[s.dir];
       return d !== undefined && diff(arm, d - 90) <= ARM_ERR && diff(walk, d, 180) <= LINE_ERR;
@@ -66,7 +74,7 @@ const NEAR_LIGHT_M = 20;
 /** Lit crosswalks close to the walking path's crossings (a small list to search every tick). */
 export function lightsNear(crossings: LatLng[][], lights: LatLng[]): LatLng[] {
   const ends = crossings.flatMap((c) => c);
-  return lights.filter((p) => ends.some((e) => Math.abs(e[0] - p[0]) < 0.001 && distanceM(e, p) <= 60));
+  return lights.filter((p) => ends.some((e) => Math.abs(e[0] - p[0]) < 0.001 && distanceM(e, p) <= 70));
 }
 
 /**
@@ -77,10 +85,30 @@ export function lightsNear(crossings: LatLng[][], lights: LatLng[]): LatLng[] {
 export function confirmByLights(matches: CrossingMatch[], junctions: Junction[], lights: LatLng[] | null): CrossingMatch[] {
   if (!lights) return matches;
   return matches.filter((m) => {
+    if (m.midblock) return true; // checked against the lights already
     const j = junctions.find((x) => x.id === m.junctionId)!;
     const center: LatLng = [j.lat, j.lng];
     return lights.some(
       (p) => distanceM(p, m.position) <= NEAR_LIGHT_M && distanceM(center, p) >= MIN_M && diff(bearing(center, p), DIR_BEARING[m.dir]! - 90) <= ARM_ERR,
     );
+  });
+}
+
+export interface CrosswalkData { lit: LatLng[]; unlit: LatLng[] }
+
+/** Walking-path crosswalks that have a pedestrian light: the nearest surveyed one is lit and on the line. */
+export function litCrossings(crossings: LatLng[][], data: CrosswalkData): LatLng[][] {
+  return crossings.filter((line) => {
+    if (!line.length) return false;
+    const mid: LatLng = [(line[0]![0] + line.at(-1)![0]) / 2, (line[0]![1] + line.at(-1)![1]) / 2];
+    let best: { d: number; lit: boolean } = { d: Infinity, lit: false };
+    for (const [list, lit] of [[data.lit, true], [data.unlit, false]] as const)
+      for (const p of list) {
+        if (Math.abs(p[0] - mid[0]) > 0.001 || Math.abs(p[1] - mid[1]) > 0.0012) continue;
+        const d = distanceM(mid, p);
+        if (d < best.d) best = { d, lit };
+      }
+    const nearest = best.d;
+    return best.lit && (nearest <= NEAR_LIGHT_M || data.lit.some((p) => distanceToPathM(p, line) <= NEAR_LIGHT_M));
   });
 }
