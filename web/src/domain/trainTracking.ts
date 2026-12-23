@@ -9,10 +9,13 @@ export interface TrainFix {
   receivedAt: number | null;
 }
 
+/** `reached`: index of the last stop the train got to; `stopped`: it is there now. */
+type Where = { reached: number; stopped: boolean };
+
 export type TrainProgress =
-  | { kind: 'alight-now'; text: string }
-  | { kind: 'alight-next'; text: string }
-  | { kind: 'riding'; remaining: number; text: string }
+  | ({ kind: 'alight-now'; text: string } & Where)
+  | ({ kind: 'alight-next'; text: string } & Where)
+  | ({ kind: 'riding'; remaining: number; text: string } & Where)
   | { kind: 'elsewhere'; text: string };
 
 /** Compare station names across providers: no spaces, no trailing 역, no parenthesised sub-name. */
@@ -31,9 +34,12 @@ export function trainProgress(leg: TransitLeg, fix: TrainFix): TrainProgress {
   const alight = leg.to.name.replace(/역$/, '');
   if (at < 0) return { kind: 'elsewhere', text: `열차 위치 ${fix.station} · 경로 밖` };
   const next = fix.status === '2' ? at + 1 : at; // the next station the train will stop at
-  if (at === last && (fix.status === '0' || fix.status === '1')) return { kind: 'alight-now', text: `${alight} 도착 · 지금 내리세요` };
+  if (at === last && (fix.status === '0' || fix.status === '1')) return { kind: 'alight-now', text: `${alight} 도착 · 지금 내리세요`, reached: last, stopped: true };
   if (next > last) return { kind: 'elsewhere', text: `하차역(${alight})을 지났어요` };
-  if (next === last) return { kind: 'alight-next', text: `다음 역 ${alight}에서 내리세요` };
+  // Approaching a station ('0', '3') is not being there yet.
+  const where = { reached: Math.max(0, fix.status === '0' || fix.status === '3' ? at - 1 : at), stopped: fix.status === '1' };
+  if (next === last) return { kind: 'alight-next', text: `다음 역 ${alight}에서 내리세요`, ...where };
   const state = STATUS[fix.status] ? ` ${STATUS[fix.status]}` : '';
-  return { kind: 'riding', remaining: last - at, text: `${fix.station}${state} · 하차까지 ${last - at}정거장` };
+  const remaining = last - where.reached;
+  return { kind: 'riding', remaining, text: `${fix.station}${state} · 하차까지 ${remaining}정거장`, ...where };
 }

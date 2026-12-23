@@ -322,3 +322,13 @@ p { margin: 0; }
 .sig-grid.two { grid-template-columns: 1fr 1fr; }
 .sig-badge, .sig-badge .sig-name { font-size: 10px; }
 .sig-badge .sig-chip { font-size: 10px; padding: 0 3px; }
+
+.stops { display: grid; gap: 4px; font-size: 14px; }
+.stops p, .stops summary { font-size: 12px; }
+.stops ol { list-style: none; margin: 0; padding: 0; max-height: 168px; overflow-y: auto; }
+.stops li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px; border-left: 3px solid var(--border); }
+.stops li b { flex: none; font-size: 12px; }
+.stops li.passed { color: var(--muted); }
+.stops li.now { border-left-color: var(--subway); background: var(--surface); font-weight: 800; }
+.stops li.alight { font-weight: 800; }
+.stops li.alight b { color: var(--busy); }

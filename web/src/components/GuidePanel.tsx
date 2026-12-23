@@ -1,3 +1,6 @@
+import { useRef } from 'react';
+import { gpsStop, type StopPosition } from '../domain/stopProgress';
+import { StopList } from './StopList';
 import type { GuideStep } from '../domain/guidance';
 import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
 import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
@@ -51,6 +54,24 @@ export function GuidePanel(p: Props) {
   const next = p.steps[p.step + 1];
   const last = p.step === p.steps.length - 1;
 
+  // Where on the ride the user is: the followed train for subway, otherwise GPS.
+  const stops = s.kind === 'ride' && leg.mode !== 'WALK' ? leg.stopList : undefined;
+  const seen = useRef({ leg: '', index: -1 });
+  const rideKey = `${p.route.id}:${s.legIndex}`;
+  if (seen.current.leg !== rideKey) seen.current = { leg: rideKey, index: -1 };
+  let at: StopPosition | null = null;
+  if (stops) {
+    const t = p.train.tracking;
+    // The train counts stations by name; it only lines up with a list of the same length.
+    if (leg.mode === 'SUBWAY' && p.train.trainNo && t.state === 'ok' && 'reached' in t.progress && leg.stopNames?.length === stops.length)
+      at = { reached: t.progress.reached, stopped: t.progress.stopped, source: 'train' };
+    else if (p.geo.active && p.geo.fix) at = gpsStop(stops, p.geo.fix, p.now, seen.current.index);
+    if (at) seen.current.index = at.reached;
+  }
+  const left = stops && at ? stops.length - 1 - at.reached : null;
+  const lost = !!stops && !at && seen.current.index >= 0;
+  const title = left === null ? (lost ? `${leg.to.name} 하차` : s.title) : left > 0 ? `${left}정거장 후 ${leg.to.name} 하차` : `${leg.to.name} 도착 · 내리세요`;
+
   return (
     <section className="guide" aria-label="길 안내">
       <div className="guide-head">
@@ -60,9 +81,11 @@ export function GuidePanel(p: Props) {
         </span>
       </div>
       <h2 className="guide-title" aria-live="polite">
-        {s.title}
+        {title}
       </h2>
       {s.details.length > 0 && <p className="guide-details">{s.details.join(' · ')}</p>}
+
+      {stops && <StopList stops={stops} at={at} locationOn={p.geo.active} />}
 
       {leg.mode !== 'WALK' && (s.kind === 'board' || s.kind === 'ride') && (
         <div className="guide-facts">

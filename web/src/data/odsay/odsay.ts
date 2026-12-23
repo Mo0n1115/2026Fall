@@ -92,6 +92,13 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
     if (!start || !end) return null;
     const stops = (sp.passStopList?.stations ?? []).map((s) => point(s.x, s.y)).filter((x): x is LatLng => !!x);
     const stopNames = (sp.passStopList?.stations ?? []).map((s) => clean(s.stationName)).filter((n): n is string => !!n);
+    // Name and position kept together; with a gap the list would be off by one, so it is dropped.
+    const listed = (sp.passStopList?.stations ?? []).flatMap((s) => {
+      const name = clean(s.stationName);
+      const position = point(s.x, s.y);
+      return name && position ? [{ name, position }] : [];
+    });
+    const stopList = listed.length >= 2 && listed.length === sp.passStopList!.stations!.length ? listed : undefined;
     const lanes = (sp.lane ?? []).map((l) => (mode === 'SUBWAY' ? clean(l.name)?.replace(/^수도권\s*/, '') : clean(l.busNo))).filter(Boolean);
     const name = (n?: string) => (n ? (mode === 'SUBWAY' ? station(n) : n) : mode === 'SUBWAY' ? '역' : '정류장');
     return {
@@ -110,6 +117,7 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
       exit: mode === 'SUBWAY' ? clean(sp.endExitNo) : undefined,
       fastDoor: mode === 'SUBWAY' ? clean(sp.door) : undefined,
       stopNames: mode === 'SUBWAY' && stopNames.length >= 2 ? stopNames : undefined,
+      stopList,
       busStop:
         mode === 'BUS'
           ? {
