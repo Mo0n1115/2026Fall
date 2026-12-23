@@ -255,12 +255,13 @@ export async function handleSignals(request: Request, env: SignalEnv, f: Fetch =
         const at = row ? Date.parse(str(row.regDt)) : NaN;
         return fresh(i, Number.isFinite(at) ? at : null, row ? pedestrianSignals(row, 10, SEOUL_FIELDS) : []);
       });
-      // ?debug=1: timing fields and pedestrian values, to check freshness and units against live data.
+      // ?debug=1: timing fields, pedestrian values and straight-ahead phases (to work out which crosswalk
+      // each pedestrian direction means), to check against live data.
       const raw = debug
         ? rows.map(({ row, error }, n) => ({
             id: nearest[n]!.id,
             error,
-            ...Object.fromEntries(Object.entries(row ?? {}).filter(([k, v]) => /Pdsg|^regDt$|^trsm|^msgCreat|^itstId$/.test(k) && v !== null)),
+            ...Object.fromEntries(Object.entries(row ?? {}).filter(([k, v]) => /Pdsg|StsgStatNm$|^regDt$|^trsm|^msgCreat|^itstId$/.test(k) && v !== null)),
           }))
         : undefined;
       const failed = rows.every((r) => r.error) ? rows[0]!.error : undefined;
