@@ -114,8 +114,8 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
       let o = sigDrawn.current.get(s.key);
       if (!o) {
         const el = document.createElement('div');
-        // Crosswalk times sit just above the stripes so both stay visible.
-        o = { el, overlay: new kakao.maps.CustomOverlay({ position: ll(s.position), content: el, xAnchor: 0.5, yAnchor: s.onCrosswalk ? 1.3 : 1.15, zIndex: s.onCrosswalk ? 9 : 8 }) };
+        // A crosswalk marker has no size: its dot and time place themselves around the point.
+        o = { el, overlay: new kakao.maps.CustomOverlay({ position: ll(s.position), content: el, xAnchor: 0.5, yAnchor: s.onCrosswalk ? 0.5 : 1.15, zIndex: s.onCrosswalk ? 9 : 8 }) };
         o.overlay.setMap(m);
         sigDrawn.current.set(s.key, o);
       }

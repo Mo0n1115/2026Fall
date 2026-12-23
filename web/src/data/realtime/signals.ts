@@ -56,11 +56,12 @@ const PHASE_WORD: Record<Phase, string> = { go: '초록불', clear: '깜빡임',
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** Phase and words for one signal now; shared by the junction badge and the crosswalk chips. */
-function chip(s: PedSignal, ageMs: number | null, receivedAt: number, now: number): { phase: Phase; text: string } {
+function chip(s: PedSignal, ageMs: number | null, receivedAt: number, now: number): { phase: Phase; text: string; seconds: number | null } {
   const left = secondsLeft(s, ageMs, receivedAt, now);
   // Once the countdown ends the colour may be wrong, so show neither phase nor time.
   const phase: Phase = ageNow(ageMs, receivedAt, now) > MAX_AGE_MS || left === 0 ? 'unknown' : s.phase;
-  return { phase, text: left === 0 ? '전환 중' : `${PHASE_WORD[phase]}${left === null || phase === 'unknown' ? '' : ` ${left}초`}` };
+  const seconds = phase === 'unknown' ? null : left;
+  return { phase, seconds, text: left === 0 ? '전환 중' : `${PHASE_WORD[phase]}${seconds === null ? '' : ` ${seconds}초`}` };
 }
 
 /** Badge markup shared by the Kakao and Leaflet maps (words as well as colour). */
@@ -94,7 +95,8 @@ export function signalMarkers(
   const onWalk = matches.flatMap((m, n): SignalMarker[] => {
     const i = intersections.find((x) => x.id === m.junctionId)!;
     const c = chip(i.signals.find((s) => s.dir === m.dir)!, i.ageMs, receivedAt, now);
-    const html = `<div class="sig-walk sig-chip ${c.phase}" role="img" aria-label="횡단보도 신호 ${c.text}">${c.text}</div>`;
+    // A dot on the crosswalk with only the seconds under it, coloured by phase; the words stay for screen readers.
+    const html = `<div class="sig-walk" role="img" aria-label="횡단보도 신호 ${c.text}"><span class="sig-dot"></span><span class="sig-chip ${c.phase}">${c.seconds === null ? '–' : `${c.seconds}초`}</span></div>`;
     return [{ key: `walk-${n}-${m.position.join()}`, position: m.position, html, onCrosswalk: true }];
   });
   const badges = intersections.flatMap((i): SignalMarker[] => {
