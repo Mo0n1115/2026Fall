@@ -63,6 +63,8 @@ export default function LeafletMapView(p: Props) {
         const isSel = r.id === p.selectedId;
         const color = colorFor(r);
         return r.legs.map((leg, i) => {
+          // Walks are drawn for the chosen route only, and not as a straight line while its path loads.
+          if (leg.mode === 'WALK' && (!isSel || p.walkPending)) return null;
           const dim = isSel && p.focusLeg !== null && p.focusLeg !== i;
           return (leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : (leg.shape ?? [leg.path])).map((piece, n) => (
             <Polyline

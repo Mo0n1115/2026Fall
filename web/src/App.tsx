@@ -83,13 +83,14 @@ export function App() {
     rideLeg && isTransit(rideLeg) ? rideLeg : null,
     lockedTrain,
   );
-  // Real walking geometry, requested once when guidance starts (real routes only).
-  const walk = useWalkPaths(load.state === 'done' && load.real ? TRANSIT_API : '', selected, guiding);
+  // Real walking geometry for the selected route (real routes only).
+  const walk = useWalkPaths(load.state === 'done' && load.real ? TRANSIT_API : '', selected, search?.departAt ?? 0);
   const guideRoute = useMemo(() => (selected ? withWalkPaths(selected, walk.paths) : null), [selected, walk.paths]);
   // Stable array: the clock re-renders every second and the map redraws when this changes.
   const guideRoutes = useMemo(() => (guideRoute ? [guideRoute] : []), [guideRoute]);
+  const listed = useMemo(() => routes.map((r) => (r.id === guideRoute?.id ? guideRoute : r)), [routes, guideRoute]);
   // Real track / road shapes for the lines on screen (drawing only).
-  const shaped = useLaneShapes(load.state === 'done' && load.real ? TRANSIT_API : '', guiding && guideRoute ? guideRoutes : routes, [selectedId ?? '', ...roles.keys()]);
+  const shaped = useLaneShapes(load.state === 'done' && load.real ? TRANSIT_API : '', guiding && guideRoute ? guideRoutes : listed, [selectedId ?? '', ...roles.keys()]);
 
 
   const crossings = useMemo(() => [...walk.paths.values()].flatMap((w) => w.crossings), [walk.paths]);
@@ -247,7 +248,8 @@ export function App() {
       <MapView
         engine={engine}
         routes={shaped}
-        crossings={guiding ? crossings : undefined}
+        crossings={crossings}
+        walkPending={walk.status === 'loading'}
         selectedId={selectedId}
         roles={roles}
         focusLeg={focusLeg}
@@ -377,6 +379,9 @@ export function App() {
                   onSelect={setSelectedId}
                 />
               )}
+              {selected && load.state === 'done' && walk.missing && (
+                <p className="note">⚠️ 도보 경로를 일부 받지 못해 점선이 직선으로 표시돼요 · 길과 횡단보도를 이용하세요</p>
+              )}
               {selected && load.state === 'done' && (
                 <RouteDetail
                   route={selected}
@@ -402,7 +407,7 @@ export function App() {
                       ? '지도·장소 검색: 카카오맵 (실제 데이터)'
                       : `지도: OpenStreetMap · 장소 검색: 예시 역 19곳 (카카오맵 미연결${engine.kind === 'fallback' ? `: ${engine.reason}` : ''})`}
                   </li>
-                  <li>지도의 도보 점선은 직선 표시입니다. ‘안내 시작’ 후 ODsay 보행 경로를 받으면 실제 길을 그리고, 횡단보도 구간은 지도의 횡단보도가 보이도록 선을 비웁니다.</li>
+                  <li>지도의 도보 점선은 선택한 경로만 표시합니다. ODsay 보행 경로를 받아 실제 길을 그리고, 횡단보도 구간은 지도의 횡단보도가 보이도록 선을 비웁니다. 받지 못한 구간은 직선 표시입니다.</li>
                   <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
                   <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
                   <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>

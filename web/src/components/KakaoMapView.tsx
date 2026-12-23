@@ -59,6 +59,8 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
       const color = routeColor(p, r);
       r.legs.forEach((leg, i) => {
         const dim = isSel && p.focusLeg !== null && p.focusLeg !== i;
+        // Walks are drawn for the chosen route only, and not as a straight line while its path loads.
+        if (leg.mode === 'WALK' && (!isSel || p.walkPending)) return;
         for (const piece of leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : (leg.shape ?? [leg.path])) {
           const line = add(
             new kakao.maps.Polyline({
@@ -98,7 +100,7 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
     if (p.origin) add(new kakao.maps.CustomOverlay({ position: ll(p.origin.position), content: dot('origin'), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
     if (p.destination)
       add(new kakao.maps.CustomOverlay({ position: ll(p.destination.position), content: dot('dest'), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
-  }, [p.routes, p.selectedId, p.roles, p.focusLeg, p.origin, p.destination, p.crossings]);
+  }, [p.routes, p.selectedId, p.roles, p.focusLeg, p.origin, p.destination, p.crossings, p.walkPending]);
 
   // Nearby pedestrian signals: one overlay per intersection, its text refreshed every tick.
   const sigDrawn = useRef<Map<string, { overlay: Kakao; el: HTMLElement }>>(new Map());
