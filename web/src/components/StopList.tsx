@@ -3,7 +3,7 @@ import type { Stop, StopPosition } from '../domain/stopProgress';
 const SOURCE = { train: '열차 위치 기준', gps: 'GPS 기준' };
 
 /** The stops of a ride. Passed ones are folded away, so the list starts at where the user is. */
-export function StopList({ stops, at, locationOn }: { stops: Stop[]; at: StopPosition | null; locationOn: boolean }) {
+export function StopList({ stops, at, hint }: { stops: Stop[]; at: StopPosition | null; hint: string }) {
   const last = stops.length - 1;
   const passed = at ? (at.stopped ? at.reached : at.reached + 1) : 0;
   const row = (i: number) => {
@@ -20,7 +20,7 @@ export function StopList({ stops, at, locationOn }: { stops: Stop[]; at: StopPos
   return (
     <div className="stops">
       <p className="muted">
-        {at ? `남은 ${last - at.reached}정거장 · ${SOURCE[at.source]}` : locationOn ? '지금 위치를 확인할 수 없어요' : '위치를 켜면 현재 정거장을 표시해요'}
+        {at ? `남은 ${last - at.reached}정거장 · ${SOURCE[at.source]}` : hint}
       </p>
       {passed > 0 && (
         <details>

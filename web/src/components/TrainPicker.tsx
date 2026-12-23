@@ -1,0 +1,42 @@
+import { useEffect, useState } from 'react';
+import { trainChoices } from '../domain/trainChoice';
+import type { TrainFix } from '../domain/trainTracking';
+import type { ArrivalSnapshot, TransitLeg } from '../domain/types';
+
+/** Ask which train the rider is on. */
+export function TrainPicker({ apiBase, leg, arrivals, onPick }: { apiBase: string; leg: TransitLeg; arrivals: ArrivalSnapshot | null | undefined; onPick(trainNo: string): void }) {
+  const [positions, setPositions] = useState<TrainFix[]>([]);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (!apiBase) return;
+    let live = true;
+    fetch(`${apiBase}/position/subway?line=${encodeURIComponent(leg.line)}`)
+      .then((r) => r.json() as Promise<{ trains?: TrainFix[] }>)
+      .then((b) => live && setPositions(b.trains ?? []))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [apiBase, leg.line, asked]);
+  const choices = trainChoices(leg, arrivals?.source === 'realtime' ? arrivals.vehicles : [], positions);
+  return (
+    <div className="picker">
+      <p>
+        <b>탄 열차를 골라 주세요</b> · 현재 역을 표시해요
+      </p>
+      {choices.map((c) => (
+        <button key={c.trainNo} className="ghost" onClick={() => onPick(c.trainNo)}>
+          <span>
+            {c.terminal ? `${c.terminal.replace(/행$/, '')}행` : '열차'} <small className="muted">{c.trainNo}</small>
+            {c.short && <em> · {leg.to.name} 전에 끝나요</em>}
+          </span>
+          <span className="muted">{c.where}</span>
+        </button>
+      ))}
+      {choices.length === 0 && <p className="muted">지금 고를 수 있는 열차 정보가 없어요</p>}
+      <button className="ghost small" onClick={() => setAsked((n) => n + 1)}>
+        목록 새로고침
+      </button>
+    </div>
+  );
+}

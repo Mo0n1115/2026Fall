@@ -52,12 +52,14 @@ export function subwaySnapshot(leg: TransitLeg, payload: SubwayPayload, validFor
   };
   const vehicles = [...trains]
     .sort((a, b) => rank(a) - rank(b))
-    .slice(0, 2)
+    .slice(0, 4)
     .map((t, i) => ({
       id: `${i}`,
       arrivalAt: eta(t),
       message: [t.message, t.terminal && `${t.terminal}행`].filter(Boolean).join(' · '),
       trainNo: t.trainNo || undefined,
+      updown: t.updown || undefined,
+      terminal: t.terminal || undefined,
     }));
   return { source: 'realtime', observedAt: payload.observedAt, validForMs, vehicles };
 }

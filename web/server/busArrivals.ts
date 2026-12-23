@@ -28,9 +28,19 @@ export interface BusRouteArrival {
   direction: string;
   nextStop: string;
   vehicles: BusVehicle[];
+  /** Today's first and last departure ("HH:MM") and interval in minutes, when given. */
+  first: string | null;
+  last: string | null;
+  interval: number | null;
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+/** firstTm / lastTm come as "0410" or a full timestamp. */
+export function clock(v: unknown): string | null {
+  const s = str(v);
+  const m = s.length >= 12 ? s.slice(8, 12) : s.length === 4 ? s : '';
+  return /^\d{4}$/.test(m) && m !== '0000' ? `${m.slice(0, 2)}:${m.slice(2)}` : null;
+}
 const CROWD: Record<string, 1 | 2 | 3> = { '3': 1, '4': 2, '5': 3 };
 
 function vehicle(r: Record<string, unknown>, n: 1 | 2): BusVehicle | null {
@@ -63,6 +73,9 @@ export function normalizeBus(body: unknown): { routes: BusRouteArrival[]; error?
       direction: str(r.adirection),
       nextStop: str(r.nxtStn),
       vehicles: [vehicle(r, 1), vehicle(r, 2)].filter((v): v is BusVehicle => !!v),
+      first: clock(r.firstTm),
+      last: clock(r.lastTm),
+      interval: Number(str(r.term)) > 0 ? Number(str(r.term)) : null,
     })),
   };
 }

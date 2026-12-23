@@ -75,11 +75,11 @@ export function App() {
   const { arrivals, seating } = useTransitData(dataProvider, selected, now);
   const guiding = guideStep !== null && !!selected;
 
-  // The train the user boarded, identified from the arrival list when leaving the board step.
-  const [trainLock, setTrainLock] = useState<{ legIndex: number; candidates: string[]; index: number } | null>(null);
+  // The train the user says they boarded.
+  const [trainLock, setTrainLock] = useState<{ legIndex: number; trainNo: string } | null>(null);
   const currentStep = guiding ? steps[guideStep] : undefined;
   const rideLeg = currentStep?.kind === 'ride' ? selected?.legs[currentStep.legIndex] : undefined;
-  const lockedTrain = trainLock && trainLock.legIndex === currentStep?.legIndex ? trainLock.candidates[trainLock.index] ?? null : null;
+  const lockedTrain = trainLock && trainLock.legIndex === currentStep?.legIndex ? trainLock.trainNo : null;
   const tracking = useTrainTracking(
     load.state === 'done' && load.real ? TRANSIT_API : '',
     rideLeg && isTransit(rideLeg) ? rideLeg : null,
@@ -220,13 +220,6 @@ export function App() {
   }, [geo]);
   const goStep = (i: number) => {
     const target = Math.max(0, Math.min(steps.length - 1, i));
-    const from = guideStep !== null ? steps[guideStep] : undefined;
-    const to = steps[target];
-    // Board → ride on the same subway leg: assume the first train listed is the one boarded.
-    if (from?.kind === 'board' && to?.kind === 'ride' && to.legIndex === from.legIndex) {
-      const candidates = (arrivals.get(to.legIndex)?.vehicles ?? []).map((v) => v.trainNo).filter((n): n is string => !!n);
-      setTrainLock(candidates.length ? { legIndex: to.legIndex, candidates, index: 0 } : null);
-    }
     setGuideStep(target);
     tracker.current = initialTracker;
     setHint({});
@@ -322,9 +315,14 @@ export function App() {
               train={{
                 tracking,
                 trainNo: lockedTrain,
-                canSwitch: !!trainLock && trainLock.index + 1 < trainLock.candidates.length,
               }}
-              onNextTrain={() => setTrainLock((l) => (l ? { ...l, index: l.index + 1 } : l))}
+              apiBase={realRoutes ? TRANSIT_API : ''}
+              onPickTrain={(trainNo) => {
+                if (!currentStep) return;
+                // From the boarding step, choosing a train also moves on to the ride.
+                if (currentStep.kind === 'board') goStep(guideStep! + 1);
+                setTrainLock({ legIndex: currentStep.legIndex, trainNo });
+              }}
               onForgetTrain={() => setTrainLock(null)}
               onStep={goStep}
               onToggleGps={() => (geo.active ? geo.stop() : geo.start())}

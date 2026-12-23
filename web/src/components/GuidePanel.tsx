@@ -1,3 +1,5 @@
+import { endsShort } from '../domain/trainChoice';
+import { TrainPicker } from './TrainPicker';
 import { useRef } from 'react';
 import { gpsStop, type StopPosition } from '../domain/stopProgress';
 import { StopList } from './StopList';
@@ -18,14 +20,16 @@ interface Props {
   geo: { status: GeoStatus; fix: GeoFix | null; active: boolean };
   hint: { advanceTo?: number; offRoute?: boolean; arrived?: boolean };
   /** Boarded-train tracking on the current subway ride, if a train was identified. */
-  train: { tracking: Tracking; trainNo: string | null; canSwitch: boolean };
+  train: { tracking: Tracking; trainNo: string | null };
   /** Street geometry of the current walking step, when received. */
   walk: { loading: boolean; path?: { crossings: unknown[] } };
   /** Nearby signal badges are on the map. */
   signalsShown?: boolean;
   /** The provider refused: today's signal lookups are used up. */
   signalsLimited?: boolean;
-  onNextTrain(): void;
+  /** Real routes only; '' turns the lookups off. */
+  apiBase: string;
+  onPickTrain(trainNo: string): void;
   onForgetTrain(): void;
   onStep(i: number): void;
   onToggleGps(): void;
@@ -63,9 +67,11 @@ export function GuidePanel(p: Props) {
   if (stops) {
     const t = p.train.tracking;
     // The train counts stations by name; it only lines up with a list of the same length.
-    if (leg.mode === 'SUBWAY' && p.train.trainNo && t.state === 'ok' && 'reached' in t.progress && leg.stopNames?.length === stops.length)
-      at = { reached: t.progress.reached, stopped: t.progress.stopped, source: 'train' };
-    else if (p.geo.active && p.geo.fix) at = gpsStop(stops, p.geo.fix, p.now, seen.current.index);
+    // Subway GPS is unreliable underground, so only the chosen train marks it; old reports do not.
+    if (leg.mode === 'SUBWAY') {
+      if (p.train.trainNo && t.state === 'ok' && 'reached' in t.progress && leg.stopNames?.length === stops.length && !(t.receivedAt !== null && p.now - t.receivedAt > 180_000))
+        at = { reached: t.progress.reached, stopped: t.progress.stopped, source: 'train' };
+    } else if (p.geo.active && p.geo.fix) at = gpsStop(stops, p.geo.fix, p.now, seen.current.index);
     if (at) seen.current.index = at.reached;
   }
   const left = stops && at ? stops.length - 1 - at.reached : null;
@@ -85,7 +91,25 @@ export function GuidePanel(p: Props) {
       </h2>
       {s.details.length > 0 && <p className="guide-details">{s.details.join(' · ')}</p>}
 
-      {stops && <StopList stops={stops} at={at} locationOn={p.geo.active} />}
+      {s.kind === 'ride' && leg.mode === 'SUBWAY' && p.apiBase && !p.train.trainNo && (
+        <TrainPicker apiBase={p.apiBase} leg={leg} arrivals={p.arrivals.get(s.legIndex)} onPick={p.onPickTrain} />
+      )}
+
+      {stops && (
+        <StopList
+          stops={stops}
+          at={at}
+          hint={
+            leg.mode === 'SUBWAY'
+              ? p.train.trainNo
+                ? '열차 위치를 확인할 수 없어요'
+                : '탄 열차를 선택하면 현재 역을 표시해요'
+              : p.geo.active
+                ? '지금 위치를 확인할 수 없어요'
+                : '위치를 켜면 현재 정류장을 표시해요'
+          }
+        />
+      )}
 
       {leg.mode !== 'WALK' && (s.kind === 'board' || s.kind === 'ride') && (
         <div className="guide-facts">
@@ -101,6 +125,25 @@ export function GuidePanel(p: Props) {
             <LiveCongestion snapshot={p.arrivals.get(s.legIndex)} fallback={leg.congestion} />
 
           </p>
+          {s.kind === 'board' && leg.mode === 'BUS' && p.arrivals.get(s.legIndex)?.service?.map((line) => <p key={line} className="fine">{line}</p>)}
+          {s.kind === 'board' && leg.mode === 'SUBWAY' && p.apiBase && (
+            <div className="picker">
+              {(p.arrivals.get(s.legIndex)?.source === 'realtime' ? p.arrivals.get(s.legIndex)!.vehicles : []).map(
+                (v, i) =>
+                  v.trainNo && (
+                    <button key={v.trainNo} className="ghost" onClick={() => p.onPickTrain(v.trainNo!)}>
+                      <span>
+                        이 열차 탔어요 <small className="muted">{v.terminal ? `${v.terminal}행` : v.trainNo}</small>
+                        {endsShort(leg, v.terminal ?? '') && <em> · {leg.to.name} 전에 끝나요</em>}
+                      </span>
+                      <span className="muted">
+                        <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} />
+                      </span>
+                    </button>
+                  ),
+              )}
+            </div>
+          )}
           {leg.mode === 'SUBWAY' && s.kind === 'board' && <BoardingPosition leg={leg} snapshot={p.seating.get(s.legIndex)} />}
         </div>
       )}
@@ -165,13 +208,8 @@ export function GuidePanel(p: Props) {
 }
 
 function TrainBox(p: Props) {
-  const { tracking, trainNo, canSwitch } = p.train;
-  if (!trainNo)
-    return (
-      <p className="train-box muted">
-        탄 열차를 알 수 없어요 · 정거장 수를 보고 직접 넘겨 주세요
-      </p>
-    );
+  const { tracking, trainNo } = p.train;
+  if (!trainNo) return null; // the picker asks
   const status =
     tracking.state === 'ok'
       ? tracking.progress.text
@@ -189,13 +227,8 @@ function TrainBox(p: Props) {
       <p className="train-status">🚇 {status}</p>
       <p className="train-meta">
         <span className="muted">{trainNo}번 열차 · 실시간</span>
-        {canSwitch && (
-          <button className="ghost small" onClick={p.onNextTrain}>
-            다음 열차 탔어요
-          </button>
-        )}
         <button className="ghost small" onClick={p.onForgetTrain}>
-          모름
+          열차 변경
         </button>
         {kind === 'alight-now' && !last && (
           <button className="primary small" onClick={() => p.onStep(p.step + 1)}>

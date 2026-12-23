@@ -7,6 +7,9 @@ export interface BusPayload {
   routes: {
     routeId: string;
     routeName: string;
+    first?: string | null;
+    last?: string | null;
+    interval?: number | null;
     vehicles: { seconds: number | null; message: string; crowd: 1 | 2 | 3 | null; seats: number | null; full: boolean; last: boolean }[];
   }[];
   upstreamError?: string;
@@ -43,5 +46,9 @@ export function busSnapshot(leg: TransitLeg, payload: BusPayload, validForMs = 6
     )
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, 2);
-  return { source: 'realtime', observedAt: payload.observedAt, validForMs, vehicles };
+  const service = routes.flatMap((r) => {
+    const parts = [r.first && `첫차 ${r.first}`, r.last && `막차 ${r.last}`, r.interval && `배차 ${r.interval}분`].filter(Boolean);
+    return parts.length ? [`${r.routeName} · ${parts.join(' · ')}`] : [];
+  });
+  return { source: 'realtime', observedAt: payload.observedAt, validForMs, vehicles, service };
 }

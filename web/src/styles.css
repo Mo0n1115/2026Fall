@@ -332,3 +332,7 @@ p { margin: 0; }
 .stops li.now { border-left-color: var(--subway); background: var(--surface); font-weight: 800; }
 .stops li.alight { font-weight: 800; }
 .stops li.alight b { color: var(--busy); }
+
+.picker { display: grid; gap: 6px; font-size: 14px; }
+.picker > button.ghost:not(.small) { display: flex; justify-content: space-between; gap: 8px; min-height: 44px; align-items: center; text-align: left; }
+.picker em { font-style: normal; color: var(--busy); font-size: 12px; }

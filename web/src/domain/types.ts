@@ -61,6 +61,8 @@ export interface TransitLeg extends LegBase {
   fastDoor?: string;
   /** Station names from boarding to alighting, in order, when the provider lists them. */
   stopNames?: string[];
+  /** Subway: ODsay direction, 1 상행(내선) / 2 하행(외선). */
+  wayCode?: number;
   /** Every stop from boarding to alighting with its position (subway and bus), for the on-screen list. */
   stopList?: { name: string; position: LatLng }[];
   /** Bus only: boarding stop's public number (ARS ID, e.g. "02145") and the region's route IDs. */
@@ -87,6 +89,9 @@ export interface Vehicle {
   message?: string;
   /** Train number, when known (Seoul subway), to follow the train after boarding. */
   trainNo?: string;
+  /** Subway: direction (상행/내선…) and last station of this train. */
+  updown?: string;
+  terminal?: string;
   /** Route shown before the countdown when a leg can be served by several routes, e.g. "2412". */
   label?: string;
   /** Real crowding of this vehicle: 1 여유, 2 보통, 3 혼잡. */
@@ -102,6 +107,8 @@ export interface ArrivalSnapshot {
   observedAt: number;
   validForMs: number;
   vehicles: Vehicle[];
+  /** Bus: first and last departure and interval, one line per route. */
+  service?: string[];
 }
 
 export interface CarOccupancy {
