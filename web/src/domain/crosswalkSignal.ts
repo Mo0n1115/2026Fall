@@ -18,6 +18,10 @@ export function crosswalkSide(dir: string): string | null {
 }
 
 const MIN_M = 15; // closer than this the bearing from the centre is unreliable
+// With two or more directions reported it is a junction, not a mid-road signal, and its arms can start
+// at about 13 m (고려대역 north arm). The walking direction and the surveyed light are checked as well.
+const MIN_ARM_M = 10;
+const nearest = (j: Junction) => (j.signals.length > 1 ? MIN_ARM_M : MIN_M);
 const MAX_M = 50;
 const ARM_ERR = 30;
 const LINE_ERR = 35;
@@ -51,7 +55,7 @@ export function matchCrossings(crossings: LatLng[][], junctions: Junction[], lig
     if (!isSeoulRule(j.lat, j.lng)) return [];
     const center: LatLng = [j.lat, j.lng];
     const walk = bearing(a, z);
-    if (distanceM(center, mid) < MIN_M) {
+    if (distanceM(center, mid) < nearest(j)) {
       // A signal in the middle of a road sits on its one crosswalk, so there is no arm to compare.
       // Only when the city's data shows no lit crosswalk away from it and one direction is reported.
       const lit = (lights ?? []).filter((p) => distanceM(p, center) <= MAX_M);
@@ -89,7 +93,7 @@ export function confirmByLights(matches: CrossingMatch[], junctions: Junction[],
     const j = junctions.find((x) => x.id === m.junctionId)!;
     const center: LatLng = [j.lat, j.lng];
     return lights.some(
-      (p) => distanceM(p, m.position) <= NEAR_LIGHT_M && distanceM(center, p) >= MIN_M && diff(bearing(center, p), DIR_BEARING[m.dir]! - 90) <= ARM_ERR,
+      (p) => distanceM(p, m.position) <= NEAR_LIGHT_M && distanceM(center, p) >= nearest(j) && diff(bearing(center, p), DIR_BEARING[m.dir]! - 90) <= ARM_ERR,
     );
   });
 }
