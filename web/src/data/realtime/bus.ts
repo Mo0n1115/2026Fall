@@ -6,6 +6,7 @@ export interface BusPayload {
   observedAt: number;
   routes: {
     routeId: string;
+    stopOrder?: number | null;
     routeName: string;
     first?: string | null;
     last?: string | null;

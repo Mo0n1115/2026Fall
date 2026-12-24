@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { departures, findStationId, searchName, serviceNow, type DayKind, type Departure } from '../domain/timetable';
+import { byHour, departures, findStationId, searchName, serviceNow, type DayKind, type Departure } from '../domain/timetable';
 import type { TransitLeg } from '../domain/types';
 
 const DAYS: [DayKind, string, string][] = [['weekday', '01', '평일'], ['saturday', '02', '토요일'], ['holiday', '03', '일·공휴일']];
@@ -26,6 +26,12 @@ async function load(apiBase: string, leg: TransitLeg, day: string, way: string):
   if (id) return departures(await rows(`${apiBase}/timetable?stationId=${id}&day=${day}&dir=${way}`));
   return 'no-station';
 }
+
+/** Opens the table at the next departure, without moving the panel around it. */
+const showNext = (box: HTMLDivElement | null) => {
+  const next = box?.querySelector<HTMLElement>('.time.next');
+  if (box && next) box.scrollTop = next.closest('tr')!.offsetTop - 30;
+};
 
 /** The boarding station's timetable, fetched only when opened. */
 export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: TransitLeg; now: number }) {
@@ -54,7 +60,7 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
         🕘 {leg.from.name} 시간표
       </button>
     );
-  const list = Array.isArray(state.list) ? state.list.filter((d) => day !== today.day || d.minute >= today.minute) : null;
+  const list = Array.isArray(state.list) ? state.list : null;
   return (
     <div className="timetable">
       <p className="timetable-head">
@@ -89,18 +95,36 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
       ) : !list ? (
         <p className="muted">불러오는 중…</p>
       ) : list.length === 0 ? (
-        <p className="muted">남은 열차가 없어요</p>
+        <p className="muted">이날 운행하는 열차가 없어요</p>
       ) : (
-        <ol>
-          {list.map((d, i) => (
-            <li key={i}>
-              <b>{d.time}</b>
-              <span>{d.end ? `${d.end.replace(/\(.*?\)/, '')}행` : '행선지 정보 없음'}</span>
-            </li>
-          ))}
-        </ol>
+        <div className="times-scroll" ref={showNext}>
+          <table className="times">
+            <caption className="sr-only">{leg.from.name} 시간표</caption>
+            <thead>
+              <tr>
+                <th scope="col">시</th>
+                <th scope="col">분 · 행선지</th>
+              </tr>
+            </thead>
+            <tbody>
+              {byHour(list, day === today.day ? today.minute : null).map((h) => (
+                <tr key={h.hour}>
+                  <th scope="row">{h.hour % 24}</th>
+                  <td>
+                    {h.times.map((d, i) => (
+                      <span key={i} className={`time ${d.past ? 'past' : ''} ${d.next ? 'next' : ''}`}>
+                        <b>{d.time.slice(3)}</b>
+                        <small>{d.end ? d.end.replace(/\(.*?\)/, '') : '미상'}</small>
+                      </span>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-      <p className="fine">시간표 기준 · 실시간 아님 · 임시공휴일·명절은 탭을 직접 골라 주세요</p>
+      <p className="fine">출처: 국토교통부(TAGO) · 실시간 아님 · 임시공휴일·명절은 탭을 직접 골라 주세요</p>
     </div>
   );
 }

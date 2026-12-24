@@ -68,3 +68,17 @@ export function departures(rows: Row[]): Departure[] {
     })
     .sort((a, b) => a.minute - b.minute);
 }
+
+export interface HourRow { hour: number; times: (Departure & { past: boolean; next: boolean })[] }
+
+/** Departures by hour, as station boards show them. `from` is the current service minute, or null on another day. */
+export function byHour(list: Departure[], from: number | null): HourRow[] {
+  const next = from === null ? -1 : list.findIndex((d) => d.minute >= from);
+  const rows: HourRow[] = [];
+  list.forEach((d, i) => {
+    const hour = Math.floor(d.minute / 60);
+    if (rows.at(-1)?.hour !== hour) rows.push({ hour, times: [] });
+    rows.at(-1)!.times.push({ ...d, past: from !== null && d.minute < from, next: i === next });
+  });
+  return rows;
+}

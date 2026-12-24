@@ -449,6 +449,14 @@ export function App() {
                   realRouteLink={search ? kakaoTransitLink(search.origin, search.destination) : null}
                 />
               )}
+              {load.state === 'done' && realRoutes && (
+                <p className="odsay">
+                  powered by{' '}
+                  <a href="https://www.odsay.com" target="_blank" rel="noreferrer">
+                    www.ODsay.com
+                  </a>
+                </p>
+              )}
               <details className="about">
                 <summary>데이터 안내</summary>
                 <ul>
@@ -456,7 +464,7 @@ export function App() {
                     {load.state !== 'done'
                       ? '경로를 검색하면 어떤 데이터가 실제이고 예시인지 여기에 표시합니다.'
                       : realRoutes
-                      ? '경로: ODsay 실제 데이터(예상 시간). 도착: 서울 지하철·버스 실시간. 혼잡도: 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34% ≈ 좌석 만석), 곧 탈 버스는 실시간. 정보 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 빈자리는 공개 데이터가 없어 표시하지 않습니다. 서울의 신호 있는 횡단보도 점·보행등 유무: 서울특별시 자치구 횡단보도 정보(2026-03-20). 경기·인천 버스 도착은 예시입니다.'
+                      ? '경로: ODsay 실제 데이터(예상 시간). 도착: 서울 지하철·버스 실시간. 혼잡도: 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34% ≈ 좌석 만석), 곧 탈 버스는 실시간. 정보 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 빈자리는 공개 데이터가 없어 표시하지 않습니다. 지하철 시간표: 국토교통부(TAGO), 조회한 역만 저장해 다시 씁니다. 버스 첫차·막차·배차: 서울특별시. 서울의 신호 있는 횡단보도 점·보행등 유무: 서울특별시 자치구 횡단보도 정보(2026-03-20). 경기·인천 버스 도착은 예시입니다.'
                       : '경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.'}
                   </li>
                   <li>

@@ -2,15 +2,20 @@
  * Station timetables (TAGO) and one bus's position (Seoul). Both use DATA_GO_KR_API_KEY, which
  * stays on the server. Only fixed operations are called; nothing from the URL chooses a path.
  */
-import type { BusEnv } from './busArrivals.js';
+import { normalizeBus, type BusEnv } from './busArrivals.js';
 import { isAllowedCaller, json } from './odsayProxy.js';
 import { readPage } from './signals.js';
+import { stored, type Row, type StoreEnv } from './store.js';
 
 const TAGO = 'https://apis.data.go.kr/1613000/SubwayInfo';
 const BUS_POS = 'http://ws.bus.go.kr/api/rest/buspos/getBusPosByVehId';
 
-type Row = Record<string, unknown>;
 type Fetched = { rows: Row[]; error?: string };
+/** Timetables change a few times a year. */
+const MONTH = 30 * 24 * 3600_000;
+const DAY = 24 * 3600_000;
+const BUS_STOP = 'http://ws.bus.go.kr/api/rest/stationinfo/getStationByUid';
+const BUS_ROUTE = 'http://ws.bus.go.kr/api/rest/buspos/getBusPosByRtid';
 
 async function call(url: string, key: string, f: typeof fetch): Promise<{ body?: unknown; error?: string }> {
   try {
@@ -53,26 +58,48 @@ function guard(request: Request, env: BusEnv): Response | string {
 }
 const answer = (r: Fetched) => json({ observedAt: Date.now(), rows: r.rows, ...(r.error ? { upstreamError: r.error } : {}) });
 
-/** `?station=<name>` finds stations; `?stationId=&day=01|02|03&dir=U|D` returns that timetable. */
-export async function handleTimetable(request: Request, env: BusEnv, upstream: typeof fetch = fetch): Promise<Response> {
+/**
+ * `?station=<name>` finds stations; `?stationId=&day=01|02|03&dir=U|D` returns that timetable;
+ * `?arsId=<stop number>` returns first and last bus and interval of each route at a stop.
+ */
+export async function handleTimetable(request: Request, env: BusEnv & StoreEnv, upstream: typeof fetch = fetch): Promise<Response> {
   const key = guard(request, env);
   if (typeof key !== 'string') return key;
   const q = new URL(request.url).searchParams;
+  const arsId = q.get('arsId') ?? '';
+  if (arsId) {
+    if (!/^\d{5}$/.test(arsId)) return json({ error: 'bad-arsId' }, 400);
+    const load = async () => {
+      const { body, error } = await call(`${BUS_STOP}?serviceKey=${encodeURIComponent(key)}&arsId=${arsId}&resultType=json`, key, upstream);
+      const { routes, error: refused } = normalizeBus(body);
+      const rows = routes.map(({ routeId, routeName, first, last, interval }) => ({ routeId, routeName, first, last, interval }));
+      return { rows, ...(error || refused ? { error: error ?? refused } : {}) };
+    };
+    return answer(await stored(env, `busstop:${arsId}`, DAY, load, upstream));
+  }
   const station = q.get('station') ?? '';
   if (station) {
     if (!/^[가-힣A-Za-z0-9 ()·.-]{1,20}$/.test(station)) return json({ error: 'bad-station' }, 400);
-    return answer(await tago('GetKwrdFndSubwaySttnList', { subwayStationName: station }, key, upstream));
+    return answer(await stored(env, `station:${station}`, MONTH, () => tago('GetKwrdFndSubwaySttnList', { subwayStationName: station }, key, upstream), upstream));
   }
   const id = q.get('stationId') ?? '', day = q.get('day') ?? '', dir = q.get('dir') ?? '';
   if (!/^[A-Za-z0-9]{1,16}$/.test(id) || !/^0[123]$/.test(day) || !/^[UD]$/.test(dir)) return json({ error: 'bad-query' }, 400);
-  return answer(await tago('GetSubwaySttnAcctoSchdulList', { subwayStationId: id, dailyTypeCode: day, upDownTypeCode: dir }, key, upstream));
+  const load = () => tago('GetSubwaySttnAcctoSchdulList', { subwayStationId: id, dailyTypeCode: day, upDownTypeCode: dir }, key, upstream);
+  return answer(await stored(env, `times:${id}:${day}:${dir}`, MONTH, load, upstream));
 }
 
-/** `?vehId=<id from the arrivals answer>` returns where that bus is. */
+/** `?vehId=<id from the arrivals answer>` returns where that bus is; `?routeId=` where all of a route's are. */
 export async function handleBusPosition(request: Request, env: BusEnv, upstream: typeof fetch = fetch): Promise<Response> {
   const key = guard(request, env);
   if (typeof key !== 'string') return key;
-  const vehId = new URL(request.url).searchParams.get('vehId') ?? '';
+  const q = new URL(request.url).searchParams;
+  const routeId = q.get('routeId') ?? '';
+  if (routeId) {
+    if (!/^\d{6,12}$/.test(routeId)) return json({ error: 'bad-routeId' }, 400);
+    const all = await call(`${BUS_ROUTE}?serviceKey=${encodeURIComponent(key)}&busRouteId=${routeId}&resultType=json`, key, upstream);
+    return answer(all.error ? { rows: [], error: all.error } : readBusPos(all.body));
+  }
+  const vehId = q.get('vehId') ?? '';
   if (!/^\d{5,12}$/.test(vehId)) return json({ error: 'bad-vehId' }, 400);
   const { body, error } = await call(`${BUS_POS}?serviceKey=${encodeURIComponent(key)}&vehId=${vehId}&resultType=json`, key, upstream);
   return answer(error ? { rows: [], error } : readBusPos(body));

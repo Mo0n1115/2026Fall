@@ -1,6 +1,8 @@
 import { endsShort } from '../domain/trainChoice';
 import { TrainPicker } from './TrainPicker';
-import { useRef } from 'react';
+import { BusInfo } from './BusInfo';
+import { DepartedBus } from './DepartedBus';
+import { useRef, useState } from 'react';
 import { gpsStop, type StopPosition } from '../domain/stopProgress';
 import { StopList } from './StopList';
 import { clock } from './format';
@@ -76,6 +78,7 @@ export function GuidePanel(p: Props) {
   // Where on the ride the user is: the followed train for subway, otherwise GPS.
   const stops = s.kind === 'ride' && leg.mode !== 'WALK' ? leg.stopList : undefined;
   const seen = useRef({ leg: '', index: -1 });
+  const [departedFor, setDepartedFor] = useState('');
   const rideKey = `${p.route.id}:${s.legIndex}`;
   if (seen.current.leg !== rideKey) seen.current = { leg: rideKey, index: -1 };
   let at: StopPosition | null = null;
@@ -218,6 +221,16 @@ export function GuidePanel(p: Props) {
               )}
             </div>
           )}
+          {s.kind === 'board' && leg.mode === 'SUBWAY' && p.apiBase &&
+            (departedFor === rideKey ? (
+              <TrainPicker apiBase={p.apiBase} leg={leg} arrivals={p.arrivals.get(s.legIndex)} onPick={p.onPickTrain} />
+            ) : (
+              <button className="ghost small" onClick={() => setDepartedFor(rideKey)}>
+                이미 지나간 열차 고르기
+              </button>
+            ))}
+          {leg.mode === 'BUS' && p.apiBase && (s.kind === 'board' || !p.busId) && <DepartedBus key={rideKey} apiBase={p.apiBase} leg={leg} onPick={p.onPickBus} />}
+          {leg.mode === 'BUS' && p.apiBase && <BusInfo key={`info:${rideKey}`} apiBase={p.apiBase} leg={leg} />}
           {leg.mode === 'SUBWAY' && p.apiBase && <Timetable key={`${p.route.id}:${s.legIndex}`} apiBase={p.apiBase} leg={leg} now={p.now} />}
           {leg.mode === 'SUBWAY' && s.kind === 'board' && <BoardingPosition leg={leg} snapshot={p.seating.get(s.legIndex)} />}
         </div>

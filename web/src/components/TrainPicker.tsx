@@ -18,7 +18,7 @@ export function TrainPicker({ apiBase, leg, arrivals, onPick }: { apiBase: strin
       live = false;
     };
   }, [apiBase, leg.line, asked]);
-  const choices = trainChoices(leg, arrivals?.source === 'realtime' ? arrivals.vehicles : [], positions);
+  const choices = trainChoices(leg, arrivals?.source === 'realtime' ? arrivals.vehicles : [], positions, leg.wayCode);
   return (
     <div className="picker">
       <p>

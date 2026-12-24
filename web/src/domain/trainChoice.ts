@@ -18,8 +18,9 @@ export function endsShort(leg: TransitLeg, terminal: string): boolean {
  * between it and the alighting station going the same way. Without a known direction the second
  * group is left out, as half of it would be going the other way.
  */
-export function trainChoices(leg: TransitLeg, arriving: Vehicle[], positions: (TrainFix & { updown?: string; terminal?: string })[]): TrainChoice[] {
-  const way = arriving.map((v) => updownCode(v.updown)).find((w) => w !== null) ?? null;
+export function trainChoices(leg: TransitLeg, arriving: Vehicle[], positions: (TrainFix & { updown?: string; terminal?: string })[], wayCode?: number): TrainChoice[] {
+  // From the arrivals if any, else from the route's direction (1 up, 2 down).
+  const way = arriving.map((v) => updownCode(v.updown)).find((w) => w !== null) ?? (wayCode === 1 ? '0' : wayCode === 2 ? '1' : null);
   const out: TrainChoice[] = arriving.flatMap((v) =>
     v.trainNo ? [{ trainNo: v.trainNo, where: v.message ?? '도착 예정', terminal: v.terminal ?? '', short: endsShort(leg, v.terminal ?? '') }] : [],
   );

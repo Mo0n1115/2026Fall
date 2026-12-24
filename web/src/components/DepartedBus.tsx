@@ -1,0 +1,55 @@
+import { useState } from 'react';
+import type { BusPayload } from '../data/realtime/bus';
+import { busesOnLeg, type BusOnLeg } from '../domain/departed';
+import type { TransitLeg } from '../domain/types';
+
+/** A bus that already left can still be chosen. Asked only on a tap: one arrivals and one position call per route. */
+export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: TransitLeg; onPick(vehId: string): void }) {
+  const [list, setList] = useState<BusOnLeg[] | 'loading' | 'failed' | null>(null);
+  const stops = leg.stopList;
+  const stop = leg.busStop;
+  if (!stop?.arsId || !stops) return null;
+
+  const load = async () => {
+    setList('loading');
+    try {
+      const get = async <T,>(path: string) => {
+        const res = await fetch(`${apiBase}${path}`);
+        const body = (await res.json()) as T & { upstreamError?: string };
+        if (!res.ok || body.upstreamError) throw new Error('bus');
+        return body;
+      };
+      const here = await get<BusPayload>(`/arrivals/bus?arsId=${stop.arsId}`);
+      const names = new Set(stop.routeNames);
+      const routes = here.routes.filter((r) => (stop.routeIds.includes(r.routeId) || names.has(r.routeName)) && r.stopOrder);
+      if (!routes.length) throw new Error('route');
+      const found = await Promise.all(
+        routes.slice(0, 2).map(async (r) => busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now())),
+      );
+      setList(found.flat().sort((a, b) => a.at - b.at));
+    } catch {
+      setList('failed');
+    }
+  };
+
+  return (
+    <div className="picker">
+      <button className="ghost small" onClick={load} disabled={list === 'loading'}>
+        {list === null ? '이미 지나간 버스 고르기' : list === 'loading' ? '찾는 중…' : '지나간 버스 다시 찾기'}
+      </button>
+      {list === 'failed' && <p className="muted">버스 위치를 불러오지 못했어요</p>}
+      {Array.isArray(list) && list.length === 0 && <p className="muted">이 구간에서 지나간 버스를 찾지 못했어요</p>}
+      {Array.isArray(list) &&
+        list.map((b) => (
+          <button key={b.vehId} className="ghost" onClick={() => onPick(b.vehId)}>
+            <span>
+              이 버스 탔어요 <small className="muted">{b.plate}</small>
+            </span>
+            <span className="muted">
+              {stops[b.at]!.name} {b.stopped ? '부근' : '지남'}
+            </span>
+          </button>
+        ))}
+    </div>
+  );
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import rows from './timetable.fixture.json';
-import { departures, findStationId, searchName, serviceNow } from './timetable';
+import { byHour, departures, findStationId, searchName, serviceNow } from './timetable';
 
 describe('timetable', () => {
   it('reads real rows, keeping after-midnight trains at the end', () => {
@@ -40,4 +40,15 @@ describe('timetable', () => {
     expect(serviceNow(Date.parse('2026-12-25T00:30:00+09:00')).day).toBe('weekday'); // still Thursday's trains
     expect(serviceNow(Date.parse('2026-12-25T12:00:00+09:00')).day).toBe('holiday');
   });
+});
+
+describe('byHour', () => {
+  const list = [{ time: '05:50', minute: 350, end: 'a' }, { time: '06:05', minute: 365, end: 'b' }, { time: '00:10', minute: 1450, end: 'c' }];
+  it('groups by hour and marks what has gone and what is next', () => {
+    const rows = byHour(list, 360);
+    expect(rows.map((r) => r.hour)).toEqual([5, 6, 24]);
+    expect(rows[0]!.times[0]!.past).toBe(true);
+    expect(rows[1]!.times[0]!.next).toBe(true);
+  });
+  it('marks nothing on another day', () => expect(byHour(list, null)[0]!.times[0]).toMatchObject({ past: false, next: false }));
 });

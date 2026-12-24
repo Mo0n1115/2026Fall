@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import type { TransitLeg } from '../domain/types';
+
+interface Line { routeId: string; routeName: string; first: string | null; last: string | null; interval: number | null }
+
+/** First bus, last bus and interval at the boarding stop, as a table. Seoul publishes no full bus timetable. */
+export function BusInfo({ apiBase, leg }: { apiBase: string; leg: TransitLeg }) {
+  const [lines, setLines] = useState<Line[] | 'loading' | 'failed' | null>(null);
+  const stop = leg.busStop;
+  if (!stop?.arsId) return null;
+
+  const load = async () => {
+    setLines('loading');
+    try {
+      const res = await fetch(`${apiBase}/timetable?arsId=${stop.arsId}`);
+      const body = (await res.json()) as { rows?: Line[]; upstreamError?: string };
+      if (!res.ok || body.upstreamError || !body.rows) throw new Error('bus');
+      setLines(body.rows.filter((r) => stop.routeIds.includes(r.routeId) || stop.routeNames.includes(r.routeName)));
+    } catch {
+      setLines('failed');
+    }
+  };
+
+  if (lines === null || lines === 'loading')
+    return (
+      <button className="ghost small" onClick={load} disabled={lines === 'loading'}>
+        {lines ? '불러오는 중…' : '🕘 버스 운행 시간'}
+      </button>
+    );
+  if (lines === 'failed' || !lines.length)
+    return (
+      <p className="muted">
+        운행 시간을 불러오지 못했어요{' '}
+        <button className="ghost small" onClick={load}>
+          다시
+        </button>
+      </p>
+    );
+  return (
+    <div className="timetable">
+      <table className="times">
+        <caption>{leg.from.name} 버스 운행 시간</caption>
+        <thead>
+          <tr>
+            <th scope="col">노선</th>
+            <th scope="col">첫차</th>
+            <th scope="col">막차</th>
+            <th scope="col">배차</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.routeId}>
+              <th scope="row">{l.routeName}</th>
+              <td>{l.first ?? '–'}</td>
+              <td>{l.last ?? '–'}</td>
+              <td>{l.interval ? `${l.interval}분` : '–'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="fine">출처: 서울특별시 · 서울시 버스만 제공 · 정류장별 전체 시간표는 공개되지 않아요</p>
+    </div>
+  );
+}

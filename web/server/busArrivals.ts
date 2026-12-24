@@ -29,6 +29,8 @@ export interface BusRouteArrival {
   routeName: string;
   direction: string;
   nextStop: string;
+  /** Position of this stop in the route's stop order, when given. */
+  stopOrder: number | null;
   vehicles: BusVehicle[];
   /** Today's first and last departure ("HH:MM") and interval in minutes, when given. */
   first: string | null;
@@ -75,6 +77,7 @@ export function normalizeBus(body: unknown): { routes: BusRouteArrival[]; error?
       routeName: str(r.busRouteAbrv) || str(r.rtNm),
       direction: str(r.adirection),
       nextStop: str(r.nxtStn),
+      stopOrder: Number(str(r.staOrd)) > 0 ? Number(str(r.staOrd)) : null,
       vehicles: [vehicle(r, 1), vehicle(r, 2)].filter((v): v is BusVehicle => !!v),
       first: clock(r.firstTm),
       last: clock(r.lastTm),
