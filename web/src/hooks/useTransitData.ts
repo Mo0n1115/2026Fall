@@ -3,11 +3,11 @@ import type { TransitProvider } from '../data/provider';
 import { isTransit, type ArrivalSnapshot, type Route, type SeatingSnapshot } from '../domain/types';
 
 /**
- * Arrival and seating snapshots for the transit legs that still matter: from leg `from` on, without
- * `skip` (a ride whose vehicle is already chosen). Each refresh spends a limited daily quota.
+ * Arrival and seating snapshots for the transit legs on screen: all of them, or only `only`.
+ * Each refresh spends a limited daily quota.
  * Arrivals are refetched automatically once they go stale.
  */
-export function useTransitData(provider: TransitProvider, route: Route | null, now: number, from = 0, skip: number | null = null) {
+export function useTransitData(provider: TransitProvider, route: Route | null, now: number, only: number | null | undefined = undefined) {
   const [arrivals, setArrivals] = useState<Map<number, ArrivalSnapshot | null>>(new Map());
   const [seating, setSeating] = useState<Map<number, SeatingSnapshot | null>>(new Map());
 
@@ -15,7 +15,7 @@ export function useTransitData(provider: TransitProvider, route: Route | null, n
   current.current = route;
 
   // A string, so that the list only changes when its content does.
-  const wanted = route ? route.legs.flatMap((l, i) => (isTransit(l) && i >= from && i !== skip ? [i] : [])).join() : '';
+  const wanted = route ? route.legs.flatMap((l, i) => (isTransit(l) && (only === undefined || i === only) ? [i] : [])).join() : '';
 
   const load = useCallback(async () => {
     if (!route || !wanted) return;

@@ -116,7 +116,8 @@ export function GuidePanel(p: Props) {
           {byBus ? '선택한 버스의 위치 기준이에요' : at ? '휴대폰 위치 기준이에요' : '선택한 버스의 위치를 아직 못 받았어요'}{' '}
           <button className="ghost small" onClick={p.onForgetBus}>
             버스 선택 취소
-          </button>
+          </button>{' '}
+          (이전 단계에서 다시 고를 수 있어요)
         </p>
       )}
 
@@ -147,7 +148,8 @@ export function GuidePanel(p: Props) {
             </p>
           )}
           <p className="facts">
-            <LiveCongestion snapshot={p.arrivals.get(s.legIndex)} fallback={leg.congestion} />
+            {/* Arrivals stop refreshing after boarding, so an old reading must not look live. */}
+            <LiveCongestion snapshot={s.kind === 'board' ? p.arrivals.get(s.legIndex) : null} fallback={leg.congestion} />
 
           </p>
           {s.kind === 'board' && leg.mode === 'BUS' && p.arrivals.get(s.legIndex)?.service?.map((line) => <p key={line} className="fine">{line}</p>)}

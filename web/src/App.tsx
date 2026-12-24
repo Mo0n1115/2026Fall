@@ -82,9 +82,14 @@ export function App() {
   const busKey = `${selected?.id}:${currentStep?.legIndex}`;
   const rideLeg = currentStep?.kind === 'ride' ? selected?.legs[currentStep.legIndex] : undefined;
   const lockedTrain = trainLock && trainLock.legIndex === currentStep?.legIndex ? trainLock.trainNo : null;
-  // Arrivals only for the ride at hand and those ahead; none for a ride whose vehicle is chosen.
-  const riding = !!rideLeg && (!!lockedTrain || busLock?.key === busKey);
-  const { arrivals, seating } = useTransitData(dataProvider, selected, now, currentStep?.legIndex ?? 0, riding ? currentStep!.legIndex : null);
+  // While guiding, ask only for what the screen shows: the boarding step's arrivals, and on a subway
+  // ride the trains to choose from. `null` asks for nothing; before guidance, every ride is listed.
+  const shownLeg = !currentStep
+    ? undefined
+    : currentStep.kind === 'board' || (rideLeg?.mode === 'SUBWAY' && !lockedTrain)
+      ? currentStep.legIndex
+      : null;
+  const { arrivals, seating } = useTransitData(dataProvider, selected, now, shownLeg);
   const tracking = useTrainTracking(
     load.state === 'done' && load.real ? TRANSIT_API : '',
     rideLeg && isTransit(rideLeg) ? rideLeg : null,
