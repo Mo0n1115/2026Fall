@@ -8,10 +8,11 @@ export interface BusPayload {
     routeId: string;
     stopOrder?: number | null;
     routeName: string;
+    kind?: string | null;
     first?: string | null;
     last?: string | null;
     interval?: number | null;
-    vehicles: { vehId?: string; seconds: number | null; message: string; crowd: 1 | 2 | 3 | null; seats: number | null; full: boolean; last: boolean }[];
+    vehicles: { vehId?: string; seconds: number | null; message: string; crowd: 1 | 2 | 3 | null; seats: number | null; full: boolean; last: boolean; lowFloor?: boolean }[];
   }[];
   upstreamError?: string;
 }
@@ -41,6 +42,8 @@ export function busSnapshot(leg: TransitLeg, payload: BusPayload, validForMs = 6
         message: v.message || undefined,
         label: several ? r.routeName : undefined,
         route: r.routeName,
+        kind: r.kind ?? undefined,
+        lowFloor: v.lowFloor,
         crowd: v.crowd ?? undefined,
         seats: v.seats ?? undefined,
         full: v.full || undefined,

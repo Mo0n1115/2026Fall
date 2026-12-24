@@ -39,3 +39,11 @@ describe('handleBusArrivals', () => {
     expect((await handleBusArrivals(new Request('https://t.netlify.app/api/arrivals/bus?arsId=12', { headers: same }), { DATA_GO_KR_API_KEY: 'k' })).status).toBe(400);
   });
 });
+
+describe('route kind and low floor', () => {
+  it('reads routeType and busType, and says nothing for other values', () => {
+    const [a, b] = normalizeBus({ msgBody: { itemList: [{ routeType: '3', arrmsg1: '1분', busType1: '1', arrmsg2: '5분', busType2: '0' }, { routeType: '0' }] } }).routes;
+    expect([a!.kind, b!.kind]).toEqual(['간선', null]);
+    expect(a!.vehicles.map((v) => v.lowFloor)).toEqual([true, undefined]);
+  });
+});

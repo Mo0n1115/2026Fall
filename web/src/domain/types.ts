@@ -113,6 +113,8 @@ export interface Vehicle {
   label?: string;
   /** Route number of the bus, also when the stop has only one. */
   route?: string;
+  kind?: string;
+  lowFloor?: boolean;
   /** Real crowding of this vehicle: 1 여유, 2 보통, 3 혼잡. */
   crowd?: 1 | 2 | 3;
   /** Remaining seats, when the operator reports them. */

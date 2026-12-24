@@ -1,6 +1,7 @@
 import { endsShort } from '../domain/trainChoice';
 import { TrainPicker } from './TrainPicker';
 import { BusInfo } from './BusInfo';
+import { BusName } from './BusName';
 import { DepartedBus } from './DepartedBus';
 import { useRef, useState } from 'react';
 import { gpsStop, type StopPosition } from '../domain/stopProgress';
@@ -194,7 +195,7 @@ export function GuidePanel(p: Props) {
                 (v, i) =>
                   v.vehId && (
                     <button key={v.vehId} className="ghost" onClick={() => p.onPickBus(v.vehId!)}>
-                      <span>{v.route ? <><b className="bus-no">{v.route}번</b> 탔어요</> : '이 버스 탔어요'}</span>
+                      <span>{v.route ? <><BusName route={v.route} kind={v.kind} lowFloor={v.lowFloor} /> 탔어요</> : '이 버스 탔어요'}</span>
                       <span className="muted">
                         <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} />
                       </span>

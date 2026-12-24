@@ -1,6 +1,6 @@
 import { gpsStop, type Stop } from './stopProgress';
 
-export interface BusOnLeg { vehId: string; plate: string; at: number; stopped: boolean }
+export interface BusOnLeg { vehId: string; plate: string; at: number; stopped: boolean; lowFloor?: boolean }
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? Number(v) : NaN);
@@ -18,6 +18,6 @@ export function busesOnLeg(rows: Row[], stops: Stop[], boardOrder: number, now: 
     // One stop of slack: the order counts road sections, which may start one before or after.
     if (!(order >= boardOrder - 1 && order <= boardOrder + stops.length - 1) || !position.every(Number.isFinite) || !/^\d{5,12}$/.test(vehId)) return [];
     const hit = gpsStop(stops, { position, accuracy: 30, timestamp: now }, now);
-    return hit && hit.reached < stops.length - 1 ? [{ vehId, plate: String(r.plainNo ?? ''), at: hit.reached, stopped: hit.stopped }] : [];
+    return hit && hit.reached < stops.length - 1 ? [{ vehId, plate: String(r.plainNo ?? ''), at: hit.reached, stopped: hit.stopped, ...(String(r.busType) === '1' ? { lowFloor: true } : {}) }] : [];
   });
 }

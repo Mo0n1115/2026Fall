@@ -22,11 +22,15 @@ export interface BusVehicle {
   seats: number | null;
   full: boolean;
   last: boolean;
+  /** busType 1: a low-floor bus. */
+  lowFloor?: boolean;
 }
 
 export interface BusRouteArrival {
   routeId: string;
   routeName: string;
+  /** 간선, 지선 … from routeType; null when unknown. */
+  kind: string | null;
   direction: string;
   nextStop: string;
   /** Position of this stop in the route's stop order, when given. */
@@ -45,6 +49,8 @@ export function clock(v: unknown): string | null {
   const m = s.length >= 12 ? s.slice(8, 12) : s.length === 4 ? s : '';
   return /^\d{4}$/.test(m) && m !== '0000' ? `${m.slice(0, 2)}:${m.slice(2)}` : null;
 }
+/** routeType codes of the official guide. */
+const KIND: Record<string, string> = { '1': '공항', '2': '마을', '3': '간선', '4': '지선', '5': '순환', '6': '광역', '7': '인천', '8': '경기' };
 const CROWD: Record<string, 1 | 2 | 3> = { '3': 1, '4': 2, '5': 3 };
 
 function vehicle(r: Record<string, unknown>, n: 1 | 2): BusVehicle | null {
@@ -62,6 +68,7 @@ function vehicle(r: Record<string, unknown>, n: 1 | 2): BusVehicle | null {
     seats: seatsReported && Number.isFinite(seats) && seats >= 0 ? seats : null,
     full: str(r[`isFullFlag${n}`]) === '1',
     last: str(r[`isLast${n}`]) === '1',
+    ...(str(r[`busType${n}`]) === '1' ? { lowFloor: true } : {}),
   };
 }
 
@@ -75,6 +82,7 @@ export function normalizeBus(body: unknown): { routes: BusRouteArrival[]; error?
     routes: rows.map((r) => ({
       routeId: str(r.busRouteId),
       routeName: str(r.busRouteAbrv) || str(r.rtNm),
+      kind: KIND[str(r.routeType)] ?? null,
       direction: str(r.adirection),
       nextStop: str(r.nxtStn),
       stopOrder: Number(str(r.staOrd)) > 0 ? Number(str(r.staOrd)) : null,

@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { BusName } from './BusName';
 import type { BusPayload } from '../data/realtime/bus';
 import { busesOnLeg, type BusOnLeg } from '../domain/departed';
 import type { TransitLeg } from '../domain/types';
 
 /** A bus that already left can still be chosen. Asked only on a tap: one arrivals and one position call per route. */
 export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: TransitLeg; onPick(vehId: string): void }) {
-  const [list, setList] = useState<(BusOnLeg & { route: string })[] | 'loading' | 'failed' | null>(null);
+  const [list, setList] = useState<(BusOnLeg & { route: string; kind?: string | null })[] | 'loading' | 'failed' | null>(null);
   const stops = leg.stopList;
   const stop = leg.busStop;
   if (!stop?.arsId || !stops) return null;
@@ -25,7 +26,7 @@ export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: Tr
       if (!routes.length) throw new Error('route');
       const found = await Promise.all(
         routes.slice(0, 3).map(async (r) =>
-          busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now()).map((b) => ({ ...b, route: r.routeName })),
+          busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now()).map((b) => ({ ...b, route: r.routeName, kind: r.kind })),
         ),
       );
       setList(found.flat().sort((a, b) => a.at - b.at));
@@ -45,7 +46,7 @@ export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: Tr
         list.map((b) => (
           <button key={b.vehId} className="ghost" onClick={() => onPick(b.vehId)}>
             <span>
-              <b className="bus-no">{b.route}번</b> 탔어요 <small className="muted">{b.plate}</small>
+              <BusName route={b.route} kind={b.kind} lowFloor={b.lowFloor} /> 탔어요 <small className="muted">{b.plate}</small>
             </span>
             <span className="muted">
               {stops[b.at]!.name} {b.stopped ? '부근' : '지남'}
