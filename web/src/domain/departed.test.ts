@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { busesOnLeg } from './departed';
 
 const stops = [0, 1, 2, 3].map((i) => ({ name: `s${i}`, position: [37.5, 127 + i * 0.005] as [number, number] }));
-const row = (sectOrd: number, x: number, vehId = '111111111') => ({ sectOrd: String(sectOrd), tmX: String(x), tmY: '37.5', vehId, plainNo: '서울70사1234' });
+const row = (sectOrd: number, x: number, vehId = '111111111') => ({ sectOrd: String(sectOrd), gpsX: String(x), gpsY: '37.5', vehId, plainNo: '서울70사1234' });
 
 describe('busesOnLeg', () => {
   it('keeps buses on this part of the route going this way', () => {

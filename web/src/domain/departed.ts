@@ -12,7 +12,8 @@ const num = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? Nu
 export function busesOnLeg(rows: Row[], stops: Stop[], boardOrder: number, now: number): BusOnLeg[] {
   return rows.flatMap((r) => {
     const order = num(r.sectOrd);
-    const position: [number, number] = [num(r.tmY), num(r.tmX)];
+    // The by-route answer gives WGS84 as gpsX / gpsY (the by-vehicle one uses tmX / tmY).
+    const position: [number, number] = [num(r.gpsY), num(r.gpsX)];
     const vehId = String(r.vehId ?? '');
     // One stop of slack: the order counts road sections, which may start one before or after.
     if (!(order >= boardOrder - 1 && order <= boardOrder + stops.length - 1) || !position.every(Number.isFinite) || !/^\d{5,12}$/.test(vehId)) return [];
