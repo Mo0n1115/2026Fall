@@ -285,6 +285,13 @@ export function GuidePanel(p: Props) {
       )}
 
       <div className="guide-actions">
+        <p className="eta">
+          <span>
+            {p.route.legs.at(-1)!.to.name} 도착 예정 <b>{clock(p.arriveAt)}</b>
+          </span>
+          {/* From the time of the search: it does not follow delays on the way. */}
+          <small>{p.arriveAt > p.now ? `약 ${Math.ceil((p.arriveAt - p.now) / 60_000)}분 남음 · ` : ''}검색 시각 기준</small>
+        </p>
         <button className="ghost" onClick={() => p.onStep(p.step - 1)} disabled={p.step === 0}>
           이전
         </button>
