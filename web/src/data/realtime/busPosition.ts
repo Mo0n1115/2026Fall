@@ -2,7 +2,7 @@ import type { LatLng } from '../../domain/types';
 
 export interface BusFix { position: LatLng; accuracy: number; timestamp: number }
 
-/** A bus reports every few seconds and is asked every 20 s, so a phone's 30 s limit would make it flicker. */
+/** A bus reports every few seconds and is asked once a minute, so a phone's 30 s limit would make it flicker. */
 export const BUS_MAX_AGE_MS = 90_000;
 
 const KOREA = ([lat, lng]: LatLng) => lat > 33 && lat < 39 && lng > 124 && lng < 132;

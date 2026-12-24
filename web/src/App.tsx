@@ -73,7 +73,6 @@ export function App() {
   const steps = useMemo(() => (selected ? buildSteps(selected) : []), [selected]);
   // Arrivals/seating come from the provider that produced the routes (real routes → real subway arrivals).
   const dataProvider = load.state === 'done' && load.real && routeProvider ? routeProvider : provider;
-  const { arrivals, seating } = useTransitData(dataProvider, selected, now);
   const guiding = guideStep !== null && !!selected;
 
   // The train the user says they boarded.
@@ -83,6 +82,9 @@ export function App() {
   const busKey = `${selected?.id}:${currentStep?.legIndex}`;
   const rideLeg = currentStep?.kind === 'ride' ? selected?.legs[currentStep.legIndex] : undefined;
   const lockedTrain = trainLock && trainLock.legIndex === currentStep?.legIndex ? trainLock.trainNo : null;
+  // Arrivals only for the ride at hand and those ahead; none for a ride whose vehicle is chosen.
+  const riding = !!rideLeg && (!!lockedTrain || busLock?.key === busKey);
+  const { arrivals, seating } = useTransitData(dataProvider, selected, now, currentStep?.legIndex ?? 0, riding ? currentStep!.legIndex : null);
   const tracking = useTrainTracking(
     load.state === 'done' && load.real ? TRANSIT_API : '',
     rideLeg && isTransit(rideLeg) ? rideLeg : null,

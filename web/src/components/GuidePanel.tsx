@@ -73,7 +73,9 @@ export function GuidePanel(p: Props) {
   const rideKey = `${p.route.id}:${s.legIndex}`;
   if (seen.current.leg !== rideKey) seen.current = { leg: rideKey, index: -1 };
   let at: StopPosition | null = null;
-  const busFix = useBusFix(p.apiBase, stops && leg.mode === 'BUS' ? p.busId : null);
+  // The phone's location first: it costs nothing. The chosen bus is asked only when that fails.
+  const phoneAt = stops && leg.mode === 'BUS' && p.geo.active && p.geo.fix ? gpsStop(stops, p.geo.fix, p.now, seen.current.index) : null;
+  const busFix = useBusFix(p.apiBase, stops && leg.mode === 'BUS' ? p.busId : null, !phoneAt);
   let byBus = false;
   if (stops) {
     const t = p.train.tracking;
@@ -83,10 +85,8 @@ export function GuidePanel(p: Props) {
       if (p.train.trainNo && t.state === 'ok' && 'reached' in t.progress && leg.stopNames?.length === stops.length && !(t.receivedAt !== null && p.now - t.receivedAt > 180_000))
         at = { reached: t.progress.reached, stopped: t.progress.stopped, source: 'train' };
     } else {
-      // The chosen bus's own report first; the phone's location when it says nothing usable.
-      if (busFix) at = gpsStop(stops, busFix, p.now, seen.current.index, BUS_MAX_AGE_MS);
-      byBus = !!at;
-      if (!at && p.geo.active && p.geo.fix) at = gpsStop(stops, p.geo.fix, p.now, seen.current.index);
+      at = phoneAt ?? (busFix && gpsStop(stops, busFix, p.now, seen.current.index, BUS_MAX_AGE_MS));
+      byBus = !phoneAt && !!at;
     }
     if (at) seen.current.index = at.reached;
   }
@@ -113,7 +113,7 @@ export function GuidePanel(p: Props) {
 
       {stops && leg.mode === 'BUS' && p.busId && (
         <p className="fine">
-          {byBus ? '선택한 버스의 위치 기준이에요' : '선택한 버스의 위치를 아직 못 받았어요'}{' '}
+          {byBus ? '선택한 버스의 위치 기준이에요' : at ? '휴대폰 위치 기준이에요' : '선택한 버스의 위치를 아직 못 받았어요'}{' '}
           <button className="ghost small" onClick={p.onForgetBus}>
             버스 선택 취소
           </button>
