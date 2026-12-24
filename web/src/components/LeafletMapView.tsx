@@ -87,7 +87,10 @@ export default function LeafletMapView(p: Props) {
           // Walks are drawn for the chosen route only, and not as a straight line while its path loads.
           if (leg.mode === 'WALK' && (!isSel || p.walkPending)) return null;
           const dim = isSel && p.focusLeg !== null && p.focusLeg !== i;
-          return (leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : (leg.shape ?? [leg.path])).map((piece, n) => (
+          return (leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : (leg.shape ?? [leg.path])).map((piece, n) => [
+            isSel && !dim && leg.mode !== 'WALK' && (
+              <Polyline key={`edge-${r.id}-${i}-${n}-${piece.length}`} positions={lls(piece)} pathOptions={{ color: '#fff', weight: 13, lineCap: 'round' }} interactive={false} />
+            ),
             <Polyline
               key={`${r.id}-${i}-${n}-${isSel}-${dim}-${piece.length}-${p.crossings?.length ?? 0}`}
               positions={lls(piece)}
@@ -99,8 +102,8 @@ export default function LeafletMapView(p: Props) {
                 lineCap: 'round',
               }}
               eventHandlers={{ click: () => p.onSelect(r.id) }}
-            />
-          ));
+            />,
+          ]);
         });
       })}
       {p.focusLeg === null &&

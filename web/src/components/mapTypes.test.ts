@@ -10,5 +10,5 @@ describe('shouldFit', () => {
     expect(shouldFit(memory, 'b', false)).toBe(true);
     expect(shouldFit(memory, 'b', true)).toBe(false);
   });
-  it('leaves room to frame into', () => expect(clampPad(300, 400)).toBe(140));
+  it('leaves room to frame into', () => expect(clampPad(300, 400)).toBe(180));
 });

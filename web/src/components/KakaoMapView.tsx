@@ -71,6 +71,9 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
         // Walks are drawn for the chosen route only, and not as a straight line while its path loads.
         if (leg.mode === 'WALK' && (!isSel || p.walkPending)) return;
         for (const piece of leg.mode === 'WALK' ? pathPieces(leg.path, p.crossings) : (leg.shape ?? [leg.path])) {
+          // A white edge keeps the chosen line readable over roads of any colour.
+          if (isSel && !dim && leg.mode !== 'WALK')
+            add(new kakao.maps.Polyline({ path: piece.map(ll), strokeWeight: 13, strokeColor: '#ffffff', strokeOpacity: 1, zIndex: 1 }));
           const line = add(
             new kakao.maps.Polyline({
               path: piece.map(ll),

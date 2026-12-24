@@ -59,7 +59,7 @@ export const frameKey = (p: MapProps) => {
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Padding for framing: never so much that no map is left to frame into. */
-export const clampPad = (wanted: number, size: number) => Math.round(Math.min(wanted, size * 0.35));
+export const clampPad = (wanted: number, size: number) => Math.round(Math.min(wanted, size * 0.45));
 
 /**
  * Whether to frame the route again. Always for something new to show; for a mere change of the visible

@@ -1,3 +1,4 @@
+import { TopSlotContext } from './components/TopSlot';
 import { signalReasons } from './data/realtime/signals';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GuidePanel } from './components/GuidePanel';
@@ -59,6 +60,7 @@ export function App() {
   const [wantOrigin, setWantOrigin] = useState(false);
   const [origin, setOrigin] = useState<Place | null>(null);
   const sheet = useRef<HTMLElement>(null);
+  const [topSlot, setTopSlot] = useState<HTMLDivElement | null>(null);
   const [insets, setInsets] = useState<Insets>({ top: 0, right: 0, bottom: 0, left: 0 });
 
   const routes = load.state === 'done' ? load.routes : NO_ROUTES;
@@ -208,21 +210,26 @@ export function App() {
   // Map padding follows the panel so routes are never hidden under it.
   useLayoutEffect(() => {
     const el = sheet.current;
-    if (!el) return;
+    if (!el || !topSlot) return;
     const measure = () => {
       const r = el.getBoundingClientRect();
+      const top = Math.round(topSlot.getBoundingClientRect().bottom);
       const desktop = window.matchMedia('(min-width: 900px)').matches;
-      setInsets(desktop ? { top: 0, right: 0, bottom: 0, left: r.right } : { top: 64, right: 0, bottom: window.innerHeight - r.top, left: 0 });
+      // The stylesheet places the floating buttons and the desktop column from these.
+      el.parentElement!.style.setProperty('--top-h', `${top}px`);
+      el.parentElement!.style.setProperty('--sheet-h', `${desktop ? 0 : Math.round(window.innerHeight - r.top)}px`);
+      setInsets(desktop ? { top: 0, right: 0, bottom: 0, left: Math.round(r.right) } : { top, right: 0, bottom: Math.round(window.innerHeight - r.top), left: 0 });
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    ro.observe(topSlot);
     window.addEventListener('resize', measure);
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [guiding]);
+  }, [guiding, topSlot]);
 
   const startGuide = () => {
     tracker.current = initialTracker;
@@ -258,6 +265,7 @@ export function App() {
   const realRoutes = load.state === 'done' && load.real;
 
   return (
+    <TopSlotContext.Provider value={topSlot}>
     <div className={`app ${guiding ? 'guiding' : ''} ${collapsed ? 'collapsed' : ''}`}>
       <MapView
         engine={engine}
@@ -278,16 +286,7 @@ export function App() {
         onFollowChange={setFollow}
       />
 
-      <header className="topbar">
-        <span className="brand">
-          틈<small>TEUM</small>
-        </span>
-        {load.state === 'done' && (
-          <span className="demo-flag" title={realRoutes ? '경로·도착·혼잡도(통계/실시간)는 실제 데이터, 칸별 좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
-            {realRoutes ? '일부 예시' : '예시 데이터'}
-          </span>
-        )}
-      </header>
+      <div ref={setTopSlot} className="top-slot" />
 
       <button
         className={`locate ${follow ? 'on' : ''}`}
@@ -302,6 +301,17 @@ export function App() {
       </button>
 
       <main ref={sheet} className="sheet" aria-label={guiding ? '길 안내' : '경로 찾기'}>
+        <div className="sheet-top">
+        <header className="topbar">
+          <span className="brand">
+            틈<small>TEUM</small>
+          </span>
+          {load.state === 'done' && (
+            <span className="demo-flag" title={realRoutes ? '경로·도착·혼잡도(통계/실시간)는 실제 데이터, 칸별 좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
+              {realRoutes ? '일부 예시' : '예시 데이터'}
+            </span>
+          )}
+        </header>
         <button
           className="sheet-handle"
           aria-expanded={!collapsed}
@@ -316,6 +326,7 @@ export function App() {
             </span>
           )}
         </button>
+        </div>
         <div id="sheet-body" className="sheet-body" hidden={collapsed}>
           {guiding && selected ? (
             <GuidePanel
@@ -448,5 +459,6 @@ export function App() {
         </div>
       </main>
     </div>
+    </TopSlotContext.Provider>
   );
 }

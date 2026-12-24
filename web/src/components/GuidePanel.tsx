@@ -3,6 +3,7 @@ import { TrainPicker } from './TrainPicker';
 import { useRef } from 'react';
 import { gpsStop, type StopPosition } from '../domain/stopProgress';
 import { StopList } from './StopList';
+import { TopSlot } from './TopSlot';
 import { Timetable } from './Timetable';
 import { useBusFix } from '../hooks/useBusFix';
 import { BUS_MAX_AGE_MS } from '../data/realtime/busPosition';
@@ -94,18 +95,25 @@ export function GuidePanel(p: Props) {
   const lost = !!stops && !at && seen.current.index >= 0;
   const title = left === null ? (lost ? `${leg.to.name} 하차` : s.title) : left > 0 ? `${left}정거장 후 ${leg.to.name} 하차` : `${leg.to.name} 도착 · 내리세요`;
 
+  // Time to get off: the banner stands out even with the panel folded.
+  const urgent = left === 0 || (s.kind === 'ride' && p.train.tracking.state === 'ok' && p.train.tracking.progress.kind === 'alight-now');
+
   return (
     <section className="guide" aria-label="길 안내">
-      <div className="guide-head">
-        <span className={`kind ${s.kind}`}>{kindLabel[s.kind]}</span>
-        <span className="muted">
-          {p.step + 1} / {p.steps.length}
-        </span>
-      </div>
-      <h2 className="guide-title" aria-live="polite">
-        {title}
-      </h2>
-      {s.details.length > 0 && <p className="guide-details">{s.details.join(' · ')}</p>}
+      <TopSlot>
+        <div className={`banner ${urgent ? 'urgent' : ''}`}>
+          <div className="guide-head">
+            <span className={`kind ${s.kind}`}>{kindLabel[s.kind]}</span>
+            <span className="muted">
+              {p.step + 1} / {p.steps.length}
+            </span>
+          </div>
+          <h2 className="guide-title" aria-live="polite">
+            {title}
+          </h2>
+          {s.details.length > 0 && <p className="guide-details">{s.details.join(' · ')}</p>}
+        </div>
+      </TopSlot>
 
       {s.kind === 'ride' && leg.mode === 'SUBWAY' && p.apiBase && !p.train.trainNo && (
         <TrainPicker apiBase={p.apiBase} leg={leg} arrivals={p.arrivals.get(s.legIndex)} onPick={p.onPickTrain} />

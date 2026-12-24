@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Place } from '../domain/types';
 import { PlaceInput } from './PlaceInput';
+import { TopSlot } from './TopSlot';
 
 export type Preference = 'comfort' | 'fast';
 
@@ -33,8 +34,9 @@ export function SearchForm(props: Props) {
   };
 
   return (
-    <form className="search" onSubmit={submit} noValidate>
-      <div className="search-fields">
+    <div className="search">
+      <TopSlot>
+      <form id="search-form" className="search-fields" onSubmit={submit} noValidate>
         <PlaceInput
           label="출발지"
           dot="from"
@@ -67,7 +69,8 @@ export function SearchForm(props: Props) {
             </button>
           }
         />
-      </div>
+      </form>
+      </TopSlot>
       <div className="search-row">
         <div className="segmented" role="radiogroup" aria-label="이동 성향">
           {(['comfort', 'fast'] as const).map((p) => (
@@ -93,7 +96,7 @@ export function SearchForm(props: Props) {
             ))}
           </select>
         </label>
-        <button type="submit" className="primary">
+        <button type="submit" form="search-form" className="primary">
           경로 찾기
         </button>
       </div>
@@ -102,6 +105,6 @@ export function SearchForm(props: Props) {
           {error}
         </p>
       )}
-    </form>
+    </div>
   );
 }
