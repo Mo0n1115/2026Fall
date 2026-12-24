@@ -77,7 +77,8 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
       if (!res.ok && typeof body.error === 'string') throw new OdsayError(body.error, `경로 서버 오류 (${body.error})`);
       const routes = odsayRoutes(body, origin, destination);
       // A slow arrival service must not hold the whole result back.
-      const soon = (leg: Leg) => Promise.race([liveArrivals(leg), new Promise<null>((done) => setTimeout(done, SEARCH_WAIT_MS, null))]);
+      const deadline = new Promise<null>((done) => setTimeout(done, SEARCH_WAIT_MS, null));
+      const soon = (leg: Leg) => Promise.race([liveArrivals(leg), deadline]);
       return addCrowding(routes, departAt, await table, soon);
     },
     async getArrivals(route, legIndex, now) {
