@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+import { lineColor } from './LegBar';
 import { buildSteps } from '../domain/guidance';
 import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
 import { ArrivalText, LiveCongestion } from './Badges';
@@ -33,7 +35,7 @@ export function RouteDetail({ route, arrivals, seating, now, onStart, realRouteL
         {steps.map((s, i) => {
           const leg = route.legs[s.legIndex]!;
           return (
-            <li key={i} className={`step ${s.kind} ${leg.mode.toLowerCase()}`}>
+            <li key={i} className={`step ${s.kind} ${leg.mode.toLowerCase()}`} style={{ '--line': lineColor(leg) } as CSSProperties}>
               <span className="step-icon" aria-hidden="true">
                 {icon[s.kind]}
               </span>

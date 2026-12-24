@@ -188,14 +188,14 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .step { display: grid; grid-template-columns: 32px 1fr; gap: 10px; position: relative; padding-bottom: 14px; }
 .step::before { content: ''; position: absolute; left: 15px; top: 30px; bottom: 0; width: 2px; background: var(--border); }
 .step:last-child::before { display: none; }
-.step.subway::before { background: var(--subway); }
-.step.bus::before { background: var(--bus); }
+.step.subway::before { background: var(--line, var(--subway)); }
+.step.bus::before { background: var(--line, var(--bus)); }
 .step-icon {
   width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
   background: var(--surface); border: 2px solid var(--border); font-size: 14px; z-index: 1;
 }
-.step.subway .step-icon { border-color: var(--subway); }
-.step.bus .step-icon { border-color: var(--bus); }
+.step.subway .step-icon { border-color: var(--line, var(--subway)); }
+.step.bus .step-icon { border-color: var(--line, var(--bus)); }
 .step-title { font-weight: 700; padding-top: 4px; }
 .step-details { font-size: 13px; color: var(--muted); }
 .step-extra { margin-top: 6px; display: grid; gap: 4px; }

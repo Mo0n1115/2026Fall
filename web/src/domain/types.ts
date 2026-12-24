@@ -51,6 +51,8 @@ export interface Wait {
 }
 
 export interface TransitLeg extends LegBase {
+  /** 간선, 지선 … of the first bus of the leg; undefined when unknown. */
+  busKind?: string;
   mode: 'SUBWAY' | 'BUS';
   line: string;
   /** Direction / destination shown on the vehicle. */

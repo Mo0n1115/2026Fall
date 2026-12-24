@@ -9,7 +9,10 @@ import type { LatLng, Leg, Place, Route, TransitLeg } from '../../domain/types';
  */
 
 interface OdsayStation { stationName?: string; x?: string | number; y?: string | number }
-interface OdsayLane { name?: string; busNo?: string; busLocalBlID?: string }
+interface OdsayLane { name?: string; busNo?: string; busLocalBlID?: string; type?: number }
+
+/** ODsay bus type codes (official guide). Codes not listed are left unnamed. */
+const BUS_KIND: Record<number, string> = { 3: '마을', 4: '광역', 5: '공항', 6: '광역', 11: '간선', 12: '지선', 13: '순환', 14: '광역' };
 export interface OdsaySubPath {
   trafficType: 1 | 2 | 3; // 1 subway, 2 bus, 3 walk
   distance?: number;
@@ -105,6 +108,7 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
     const name = (n?: string) => (n ? (mode === 'SUBWAY' ? station(n) : n) : mode === 'SUBWAY' ? '역' : '정류장');
     return {
       mode,
+      busKind: mode === 'BUS' ? BUS_KIND[sp.lane?.[0]?.type ?? -1] : undefined,
       line: mode === 'BUS' ? `${lanes.slice(0, 3).join(', ') || '버스'}${lanes.length > 3 ? ' 외' : ''}` : lanes[0] ?? '지하철',
       headsign: mode === 'SUBWAY' ? clean(sp.way) ?? '' : '',
       stops: Math.max(1, sp.stationCount ?? 1),
