@@ -378,3 +378,5 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .low-floor { font-size: 13px; font-weight: 700; color: var(--accent); }
 .times th .bus-badge { font-size: 13px; white-space: nowrap; }
 .times tbody th:has(.bus-badge) { width: auto; }
+.times tr.usable > * { background: var(--fast-soft); }
+.usable-mark { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; color: var(--fast); white-space: nowrap; }

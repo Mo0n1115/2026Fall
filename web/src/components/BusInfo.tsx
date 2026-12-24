@@ -10,13 +10,16 @@ export function BusInfo({ apiBase, leg }: { apiBase: string; leg: TransitLeg }) 
   const stop = leg.busStop;
   if (!stop?.arsId) return null;
 
+  const usable = (r: Line) => stop.routeIds.includes(r.routeId) || stop.routeNames.includes(r.routeName);
+
   const load = async () => {
     setLines('loading');
     try {
       const res = await fetch(`${apiBase}/timetable?arsId=${stop.arsId}`);
       const body = (await res.json()) as { rows?: Line[]; upstreamError?: string };
       if (!res.ok || body.upstreamError || !body.rows) throw new Error('bus');
-      setLines(body.rows.filter((r) => stop.routeIds.includes(r.routeId) || stop.routeNames.includes(r.routeName)));
+      // Every route at the stop, the ones that go this leg's way first.
+      setLines([...body.rows].sort((a, b) => Number(usable(b)) - Number(usable(a))));
     } catch {
       setLines('failed');
     }
@@ -51,9 +54,10 @@ export function BusInfo({ apiBase, leg }: { apiBase: string; leg: TransitLeg }) 
         </thead>
         <tbody>
           {lines.map((l) => (
-            <tr key={l.routeId}>
+            <tr key={l.routeId} className={usable(l) ? 'usable' : undefined}>
               <th scope="row">
                 <BusName route={l.routeName} kind={l.kind} />
+                {usable(l) && <small className="usable-mark">이번 구간</small>}
               </th>
               <td>{l.first ?? '–'}</td>
               <td>{l.last ?? '–'}</td>
