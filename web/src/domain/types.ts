@@ -7,6 +7,8 @@ export interface Place {
   position: LatLng;
   /** Address or category line shown under search results. */
   address?: string;
+  /** What the user typed to find it, so a saved route can look it up again. */
+  query?: string;
 }
 
 /** Where a value came from. `demo` is synthetic and must never be presented as live. */
@@ -88,6 +90,8 @@ export interface Route {
   /** Seconds, including walking and waiting. */
   duration: number;
   transfers: number;
+  /** Places passed through on the way, in order. */
+  vias?: Place[];
   walkDistance: number;
   source: DataSource;
 }

@@ -9,7 +9,7 @@ export interface TransitProvider {
   readonly source: DataSource;
   readonly label: string;
   searchPlaces(query: string): Promise<Place[]>;
-  findRoutes(origin: Place, destination: Place, departAt: number): Promise<Route[]>;
+  findRoutes(origin: Place, destination: Place, departAt: number, vias?: Place[]): Promise<Route[]>;
   getArrivals(route: Route, legIndex: number, now: number): Promise<ArrivalSnapshot | null>;
   getSeating(route: Route, legIndex: number, now: number): Promise<SeatingSnapshot | null>;
 }

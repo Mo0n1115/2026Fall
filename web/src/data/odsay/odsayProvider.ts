@@ -1,6 +1,7 @@
 import { createDemoProvider } from '../demo/demoProvider';
 import type { TransitProvider } from '../provider';
-import type { ArrivalSnapshot, Leg } from '../../domain/types';
+import type { ArrivalSnapshot, Leg, Place, Route } from '../../domain/types';
+import { joinRoutes } from '../../domain/waypoints';
 import type { CongestionTable } from '../../domain/subwayCongestion';
 import { addCrowding } from './crowding';
 import { OdsayError, odsayRoutes, type OdsayResponse } from './odsay';
@@ -59,23 +60,29 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
     }
     return null;
   };
+  const search = async (origin: Place, destination: Place): Promise<Route[]> => {
+    const [sy, sx] = origin.position;
+    const [ey, ex] = destination.position;
+    let res: Response;
+    try {
+      res = await fetch(`${apiBase}/route?sx=${sx}&sy=${sy}&ex=${ex}&ey=${ey}`);
+    } catch {
+      throw new OdsayError('network', '경로 서버에 연결할 수 없어요');
+    }
+    const body = (await res.json().catch(() => ({}))) as OdsayResponse & { error?: unknown };
+    if (!res.ok && typeof body.error === 'string') throw new OdsayError(body.error, `경로 서버 오류 (${body.error})`);
+    return odsayRoutes(body, origin, destination);
+  };
   return {
     source: 'forecast',
     label: 'ODsay 경로',
     searchPlaces: demo.searchPlaces,
-    async findRoutes(origin, destination, departAt) {
-      const [sy, sx] = origin.position;
-      const [ey, ex] = destination.position;
+    async findRoutes(origin, destination, departAt, vias = []) {
       const table = congestionTable(); // loads alongside the search
-      let res: Response;
-      try {
-        res = await fetch(`${apiBase}/route?sx=${sx}&sy=${sy}&ex=${ex}&ey=${ey}`);
-      } catch {
-        throw new OdsayError('network', '경로 서버에 연결할 수 없어요');
-      }
-      const body = (await res.json().catch(() => ({}))) as OdsayResponse & { error?: unknown };
-      if (!res.ok && typeof body.error === 'string') throw new OdsayError(body.error, `경로 서버 오류 (${body.error})`);
-      const routes = odsayRoutes(body, origin, destination);
+      // ODsay has no waypoint parameter: each part is searched on its own (one billed call each).
+      const stops = [origin, ...vias, destination];
+      const parts = await Promise.all(stops.slice(1).map((to, i) => search(stops[i]!, to)));
+      const routes = joinRoutes(parts, vias);
       // A slow arrival service must not hold the whole result back.
       const deadline = new Promise<null>((done) => setTimeout(done, SEARCH_WAIT_MS, null));
       const soon = (leg: Leg) => Promise.race([liveArrivals(leg), deadline]);

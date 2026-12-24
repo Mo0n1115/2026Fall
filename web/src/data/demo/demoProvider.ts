@@ -1,3 +1,4 @@
+import { joinRoutes } from '../../domain/waypoints';
 import { distanceM } from '../../domain/geo';
 import {
   isTransit,
@@ -231,9 +232,10 @@ export function createDemoProvider(latencyMs = 250): TransitProvider {
     async searchPlaces(query) {
       return searchDemoPlaces(query);
     },
-    async findRoutes(origin, destination, departAt) {
+    async findRoutes(origin, destination, departAt, vias = []) {
       await sleep(latencyMs);
-      return generateRoutes(origin, destination, departAt);
+      const stops = [origin, ...vias, destination];
+      return joinRoutes(stops.slice(1).map((to, i) => generateRoutes(stops[i]!, to, departAt)), vias);
     },
     async getArrivals(route, legIndex, now) {
       const leg = route.legs[legIndex];

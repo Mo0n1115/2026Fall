@@ -3,7 +3,7 @@ import type { Place } from '../domain/types';
 
 interface Props {
   label: string;
-  dot: 'from' | 'to';
+  dot: 'from' | 'to' | 'via';
   value: Place | null;
   onChange(place: Place | null): void;
   search(query: string): Promise<Place[]>;
@@ -43,7 +43,7 @@ export function PlaceInput({ label, dot, value, onChange, search, trailing }: Pr
   }, [text, open, search]);
 
   const choose = (p: Place) => {
-    onChange(p);
+    onChange(text.trim() && text !== value?.name ? { ...p, query: text.trim().slice(0, 40) } : p);
     setText(p.name);
     setOpen(false);
   };

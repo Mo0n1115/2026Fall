@@ -137,6 +137,9 @@ export default function LeafletMapView(p: Props) {
             pathOptions={{ color: colorFor(selected), fillColor: '#fff', fillOpacity: 1, weight: 3 }}
           />
         ))}
+      {(p.vias ?? []).map((via) => (
+        <CircleMarker key={via.id} center={ll(via.position)} radius={7} pathOptions={{ color: css('--fast'), fillColor: '#fff', fillOpacity: 1, weight: 3 }} />
+      ))}
       {p.origin && (
         <CircleMarker center={ll(p.origin.position)} radius={8} pathOptions={{ color: css('--comfort'), fillColor: '#fff', fillOpacity: 1, weight: 3 }} />
       )}

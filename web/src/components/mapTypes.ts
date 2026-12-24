@@ -17,6 +17,8 @@ export interface MapProps {
   focusLeg: number | null;
   origin: Place | null;
   destination: Place | null;
+  /** Waypoints of the current search. */
+  vias?: Place[];
   fix: GeoFix | null;
   follow: boolean;
   insets: Insets;

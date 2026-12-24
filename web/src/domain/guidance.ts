@@ -23,12 +23,15 @@ export function buildSteps(route: Route): GuideStep[] {
       const prev = route.legs[i - 1];
       const next = route.legs[i + 1];
       const between = prev && next && isTransit(prev) && isTransit(next);
+      const toVia = route.vias?.includes(leg.to);
       steps.push({
         kind: between ? 'transfer' : 'walk',
         legIndex: i,
         title: between
           ? `${leg.to.name}에서 환승 · ${(next as TransitLeg).line}`
-          : next
+          : toVia
+            ? `경유지 ${leg.to.name}까지 걷기`
+            : next
             ? `${leg.to.name}까지 걷기`
             : `목적지 ${leg.to.name}까지 걷기`,
         details: [`도보 ${leg.distance}m · 약 ${minutes(leg.duration)}`],

@@ -109,10 +109,12 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
         add(new kakao.maps.CustomOverlay({ position: ll(leg.from.position), content: node, xAnchor: 0.5, yAnchor: 0.5, zIndex: 3 }));
       }
     }
+    for (const via of p.vias ?? [])
+      add(new kakao.maps.CustomOverlay({ position: ll(via.position), content: dot('via'), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
     if (p.origin) add(new kakao.maps.CustomOverlay({ position: ll(p.origin.position), content: dot('origin'), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
     if (p.destination)
       add(new kakao.maps.CustomOverlay({ position: ll(p.destination.position), content: dot('dest'), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
-  }, [p.routes, p.selectedId, p.roles, p.focusLeg, p.origin, p.destination, p.crossings, p.walkPending]);
+  }, [p.routes, p.selectedId, p.roles, p.focusLeg, p.origin, p.destination, p.vias, p.crossings, p.walkPending]);
 
   // Nearby pedestrian signals: one overlay per intersection, its text refreshed every tick.
   const sigDrawn = useRef<Map<string, { overlay: Kakao; el: HTMLElement }>>(new Map());

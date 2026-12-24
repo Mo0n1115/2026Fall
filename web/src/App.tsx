@@ -9,6 +9,8 @@ import type { Insets } from './components/mapTypes';
 import { RouteDetail } from './components/RouteDetail';
 import { RouteList } from './components/RouteList';
 import { SearchForm, type Preference } from './components/SearchForm';
+import { SavedRoutes } from './components/SavedRoutes';
+import { findSaved, type SavedRoute } from './domain/savedRoute';
 import { mins } from './components/format';
 import { createDemoProvider } from './data/demo/demoProvider';
 import { createOdsayProvider, TRANSIT_API } from './data/odsay/odsayProvider';
@@ -30,7 +32,8 @@ import { lightsNear, litCrossings } from './domain/crosswalkSignal';
 import { useLaneShapes } from './hooks/useLaneShapes';
 import { signalPoints, withWalkPaths } from './domain/walk';
 
-type Search = { origin: Place; destination: Place; departAt: number };
+type Search = { origin: Place; destination: Place; vias: Place[]; departAt: number };
+const NO_VIAS: Place[] = [];
 type Load =
   | { state: 'idle' }
   | { state: 'loading' }
@@ -171,12 +174,12 @@ export function App() {
     if (!search) return;
     let live = true;
     setLoad({ state: 'loading' });
-    const { origin, destination, departAt } = search;
-    const demo = () => provider.findRoutes(origin, destination, departAt);
+    const { origin, destination, vias, departAt } = search;
+    const demo = () => provider.findRoutes(origin, destination, departAt, vias);
     (async () => {
       // With a real route source, a failure is shown as a failure: made-up routes look real.
       if (!routeProvider) return { routes: await demo(), real: false };
-      const routes = await routeProvider.findRoutes(origin, destination, departAt);
+      const routes = await routeProvider.findRoutes(origin, destination, departAt, vias);
       if (!routes.length) throw new Error('이 구간의 대중교통 경로를 찾지 못했어요');
       return { routes, real: true };
     })()
@@ -186,6 +189,28 @@ export function App() {
       live = false;
     };
   }, [search]);
+
+  const openSaved = async (saved: SavedRoute): Promise<string | null> => {
+    const here = () =>
+      new Promise<Place | null>((done) => {
+        if (geo.fix) return done(currentLocationPlace(geo.fix.position));
+        navigator.geolocation?.getCurrentPosition(
+          (p) => done(currentLocationPlace([p.coords.latitude, p.coords.longitude])),
+          () => done(null),
+          { timeout: 10_000 },
+        ) ?? done(null);
+      });
+    const found = await Promise.all(saved.places.map((p) => findSaved(p, searchPlaces, here)));
+    if (found.some((p) => !p)) return '저장한 장소 중 찾지 못한 곳이 있어요 · 다시 검색해 저장해 주세요';
+    const places = found as Place[];
+    const o = places[0]!;
+    setPreference(saved.preference);
+    setDetent('mid');
+    setOrigin(o);
+    setSearch({ origin: o, destination: places.at(-1)!, vias: places.slice(1, -1), departAt: Date.now() });
+    return null;
+  };
+  const searchedPlaces = useMemo(() => (search ? [search.origin, ...search.vias, search.destination] : null), [search]);
 
   // Keep the selection on the preferred recommendation whenever inputs change.
   useEffect(() => {
@@ -264,7 +289,10 @@ export function App() {
     const here = currentLocationPlace(geo.fix.position);
     endGuide();
     setOrigin(here);
-    setSearch({ origin: here, destination: search.destination, departAt: Date.now() });
+    // Waypoints already passed are not searched again.
+    const at = currentStep?.legIndex ?? 0;
+    const vias = search.vias.filter((v) => (selected?.legs.findIndex((l) => l.to === v) ?? -1) >= at);
+    setSearch({ origin: here, destination: search.destination, vias, departAt: Date.now() });
   };
 
   const focusLeg = guiding ? steps[guideStep]?.legIndex ?? null : null;
@@ -285,6 +313,7 @@ export function App() {
         focusLeg={focusLeg}
         origin={search?.origin ?? null}
         destination={search?.destination ?? null}
+        vias={search?.vias ?? NO_VIAS}
         fix={geo.fix}
         follow={follow}
         insets={insets}
@@ -390,14 +419,15 @@ export function App() {
                 search={searchPlaces}
                 origin={origin}
                 destination={search?.destination ?? defaultTo}
+                vias={search?.vias ?? NO_VIAS}
                 preference={preference}
                 extraMinutes={extraMinutes}
                 locating={wantOrigin}
-                onSearch={(o, d) => {
+                onSearch={(o, d, vias) => {
                   setDetent('mid');
                   (document.activeElement as HTMLElement | null)?.blur();
                   setOrigin(o);
-                  setSearch({ origin: o, destination: d, departAt: Date.now() });
+                  setSearch({ origin: o, destination: d, vias, departAt: Date.now() });
                 }}
                 onUseLocation={() => {
                   setWantOrigin(true);
@@ -406,6 +436,7 @@ export function App() {
                 onPreference={setPreference}
                 onExtraMinutes={setExtraMinutes}
               />
+              {TRANSIT_API && <SavedRoutes apiBase={TRANSIT_API} places={searchedPlaces} preference={preference} onOpen={openSaved} />}
               {(geo.status === 'denied' || geo.status === 'unsupported') && (
                 <p className="note">위치를 쓸 수 없어요 · 출발지를 직접 골라 주세요</p>
               )}
@@ -476,7 +507,7 @@ export function App() {
                   <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
                   <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
                   <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>
-                  <li>위치는 저장하지 않습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 앞쪽 횡단보도 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
+                  <li>위치는 저장하지 않습니다. 카카오 로그인 후 경로를 저장하면 카카오 회원번호, 경로 이름, 장소 검색어와 장소 ID만 저장하며 ‘저장 정보 모두 삭제’로 지울 수 있습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 앞쪽 횡단보도 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
                 </ul>
               </details>
             </>

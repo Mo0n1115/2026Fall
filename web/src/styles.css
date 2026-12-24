@@ -118,13 +118,17 @@ button { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
 .search { display: grid; gap: 10px; }
 .search-fields { background: var(--surface); border-radius: 16px; }
 .field { display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 14px; }
-.field + .field { border-top: 1px solid var(--border); }
+.search-fields > * + * { border-top: 1px solid var(--border); }
 .field input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; font-size: 16px; font-weight: 600; }
 .field input:focus { outline: none; }
 .field:focus-within { box-shadow: inset 3px 0 0 var(--fast); }
 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .dot.from { border: 3px solid var(--comfort); }
 .dot.to { background: var(--busy); }
+.dot.via { border: 3px solid var(--fast); }
+.add-via { justify-self: start; min-height: 32px; padding: 0 4px; font-size: 14px; font-weight: 600; color: var(--accent); }
+.via-row { position: relative; }
+.via-row:focus-within { z-index: 2; }
 .search-row { display: grid; gap: 10px; }
 .segmented { display: flex; flex: 1; background: var(--surface-2); border-radius: 14px; padding: 3px; }
 .segmented button { flex: 1; min-height: 44px; padding: 0 12px; border-radius: 12px; font-weight: 600; color: var(--muted); }
@@ -281,6 +285,7 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .kmap-dot.node { width: 12px; height: 12px; background: #fff; border: 3px solid var(--comfort); }
 .kmap-dot.origin { width: 18px; height: 18px; background: #fff; border: 4px solid var(--comfort); box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); }
 .kmap-dot.dest { width: 20px; height: 20px; background: var(--busy); border: 3px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); }
+.kmap-dot.via { width: 16px; height: 16px; background: #fff; border: 4px solid var(--fast); box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); }
 .kmap-dot.me { width: 18px; height: 18px; background: var(--fast); border: 3px solid #fff; box-shadow: 0 0 0 4px rgb(37 99 235 / 0.25); }
 
 .demo-mark { font-weight: 500; opacity: 0.7; font-size: 0.8em; }
@@ -348,3 +353,22 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .times td .time.next small { color: #fff; }
 .odsay { font-size: 11px; color: var(--muted); text-align: center; }
 .odsay a { color: inherit; }
+
+/* Login and saved routes */
+.saved { display: grid; gap: 8px; }
+.saved header { display: flex; align-items: center; justify-content: space-between; }
+.saved h2 { margin: 0; font-size: 17px; letter-spacing: -0.01em; }
+.saved ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.saved li { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; background: var(--surface); border-radius: 14px; }
+.saved-open { flex: 1; min-width: 0; min-height: 48px; display: grid; justify-items: start; align-content: center; padding: 4px 10px; text-align: left; }
+.saved-open small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.saved .wide { width: 100%; }
+.save-form { display: flex; gap: 6px; }
+.save-form input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; font-size: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.undo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 0; font-size: 14px; }
+.danger { color: var(--busy); }
+.link-small { justify-self: center; min-height: 32px; font-size: 12px; color: var(--muted); text-decoration: underline; }
+/* Kakao's login button: its yellow, black symbol and label. */
+.kakao-login { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 12px; background: #fee500; color: rgb(0 0 0 / 0.85); font-weight: 600; text-decoration: none; }
+.kakao-login:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .kakao-login:active { transform: none; opacity: 0.7; } }

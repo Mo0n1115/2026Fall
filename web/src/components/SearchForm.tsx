@@ -1,5 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Place } from '../domain/types';
+import { MAX_VIAS } from '../domain/waypoints';
 import { PlaceInput } from './PlaceInput';
 
 export type Preference = 'comfort' | 'fast';
@@ -7,11 +9,12 @@ export type Preference = 'comfort' | 'fast';
 interface Props {
   origin: Place | null;
   destination: Place | null;
+  vias: Place[];
   preference: Preference;
   extraMinutes: number;
   locating: boolean;
   search(query: string): Promise<Place[]>;
-  onSearch(origin: Place, destination: Place): void;
+  onSearch(origin: Place, destination: Place, vias: Place[]): void;
   onUseLocation(): void;
   onPreference(p: Preference): void;
   onExtraMinutes(m: number): void;
@@ -23,13 +26,21 @@ export function SearchForm(props: Props) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setFrom(props.origin), [props.origin]);
   useEffect(() => setTo(props.destination), [props.destination]);
+  const nextKey = useRef(0);
+  const row = (place: Place | null) => ({ key: nextKey.current++, place });
+  const [vias, setVias] = useState(() => props.vias.map(row));
+  useEffect(() => setVias(props.vias.map(row)), [props.vias]);
+  const still = useReducedMotion();
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!from || !to) return setError(`${!from ? '출발지' : '목적지'}를 검색 결과에서 골라 주세요`);
-    if (from.id === to.id) return setError('출발지와 목적지가 같아요');
+    const through = vias.flatMap((v) => (v.place ? [v.place] : []));
+    if (through.length < vias.length) return setError('경유지를 검색 결과에서 골라 주세요');
+    const stops = [from, ...through, to];
+    if (stops.some((s, i) => i && s.id === stops[i - 1]!.id)) return setError('이어지는 두 장소가 같아요');
     setError(null);
-    props.onSearch(from, to);
+    props.onSearch(from, to, through);
   };
 
   return (
@@ -47,6 +58,31 @@ export function SearchForm(props: Props) {
             </button>
           }
         />
+        <AnimatePresence initial={false}>
+          {vias.map((v, i) => (
+            <motion.div
+              key={v.key}
+              className="via-row"
+              initial={{ opacity: 0, y: still ? 0 : -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: still ? 0 : -10 }}
+              transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
+            >
+              <PlaceInput
+                label={vias.length > 1 ? `경유지 ${i + 1}` : '경유지'}
+                dot="via"
+                value={v.place}
+                onChange={(place) => setVias((list) => list.map((x) => (x.key === v.key ? { ...x, place } : x)))}
+                search={props.search}
+                trailing={
+                  <button type="button" className="ghost small" aria-label={`경유지 ${i + 1} 삭제`} onClick={() => setVias((list) => list.filter((x) => x.key !== v.key))}>
+                    ✕
+                  </button>
+                }
+              />
+            </motion.div>
+          ))}
+        </AnimatePresence>
         <PlaceInput
           label="목적지"
           dot="to"
@@ -61,6 +97,7 @@ export function SearchForm(props: Props) {
               onClick={() => {
                 setFrom(to);
                 setTo(from);
+                setVias((list) => [...list].reverse());
               }}
             >
               ⇅
@@ -68,6 +105,12 @@ export function SearchForm(props: Props) {
           }
         />
       </form>
+      {vias.length < MAX_VIAS && (
+        <button type="button" className="add-via" onClick={() => setVias((list) => [...list, row(null)])}>
+          ＋ 경유지 추가
+        </button>
+      )}
+      {vias.length > 0 && <p className="fine">경유지에 머무는 시간은 빼고 계산해요</p>}
       <div className="search-row">
         <div className="segmented" role="radiogroup" aria-label="이동 성향">
           {(['comfort', 'fast'] as const).map((p) => (
