@@ -1,11 +1,11 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Circle, CircleMarker, MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import type { LatLng, Route } from '../domain/types';
 import type { GeoFix } from '../hooks/useGeolocation';
 import { mins } from './format';
-import { badgePoint, css, frameKey, framePoints, routeColor, type Insets, type MapProps as Props } from './mapTypes';
+import { badgePoint, clampPad, css, frameKey, framePoints, reducedMotion, routeColor, shouldFit, type Insets, type MapProps as Props } from './mapTypes';
 import { signalMarkers } from '../data/realtime/signals';
 import { pathPieces } from '../domain/walk';
 
@@ -24,19 +24,40 @@ function Controller({ bounds, fitKey, fix, follow, insets, onFollowChange }: {
   const map = useMap();
   useMapEvents({ dragstart: () => onFollowChange(false) });
 
+  const framed = useRef({ key: '', touched: false });
+  const zoomedToMe = useRef(false);
+
+  useEffect(() => {
+    const touched = () => (framed.current.touched = true);
+    const box = map.getContainer();
+    box.addEventListener('pointerdown', touched, true);
+    box.addEventListener('wheel', touched, { capture: true, passive: true });
+    return () => {
+      box.removeEventListener('pointerdown', touched, true);
+      box.removeEventListener('wheel', touched, true);
+    };
+  }, [map]);
+
   useEffect(() => {
     map.invalidateSize();
-    if (follow || !bounds?.isValid()) return;
+    if (!bounds?.isValid() || !shouldFit(framed.current, fitKey, follow)) return;
+    const { x, y } = map.getSize();
     map.fitBounds(bounds, {
-      paddingTopLeft: [insets.left + 24, insets.top + 24],
-      paddingBottomRight: [insets.right + 24, insets.bottom + 24],
+      paddingTopLeft: [insets.left + 24, clampPad(insets.top + 24, y)],
+      paddingBottomRight: [clampPad(insets.right + 24, x), clampPad(insets.bottom + 24, y)],
       maxZoom: 17,
+      animate: !reducedMotion(),
     });
     // Refit only when what is shown or the visible area changes, not on every render.
   }, [fitKey, follow, insets.top, insets.right, insets.bottom, insets.left]);
 
   useEffect(() => {
-    if (follow && fix) map.setView(ll(fix.position), Math.max(map.getZoom(), 16));
+    if (!follow) zoomedToMe.current = false;
+    if (!follow || !fix) return;
+    // Zoom in once when following starts; afterwards only move, so a pinch is not undone.
+    const zoom = zoomedToMe.current ? map.getZoom() : Math.max(map.getZoom(), 16);
+    zoomedToMe.current = true;
+    map.setView(ll(fix.position), zoom, { animate: !reducedMotion() });
   }, [follow, fix, map]);
   return null;
 }

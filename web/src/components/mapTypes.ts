@@ -55,3 +55,20 @@ export const frameKey = (p: MapProps) => {
   const points = p.focusLeg === null ? 0 : p.routes.find((r) => r.id === p.selectedId)?.legs[p.focusLeg]?.path.length;
   return `${p.selectedId}|${p.focusLeg}|${p.origin?.id}|${p.destination?.id}|${points}`;
 };
+
+export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Padding for framing: never so much that no map is left to frame into. */
+export const clampPad = (wanted: number, size: number) => Math.round(Math.min(wanted, size * 0.35));
+
+/**
+ * Whether to frame the route again. Always for something new to show; for a mere change of the visible
+ * area only while the user has not moved the map, so their own zoom and position are kept.
+ */
+export function shouldFit(memory: { key: string; touched: boolean }, key: string, follow: boolean): boolean {
+  if (memory.key !== key) {
+    memory.key = key;
+    memory.touched = false;
+  }
+  return !follow && !memory.touched;
+}

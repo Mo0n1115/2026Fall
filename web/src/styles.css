@@ -279,7 +279,6 @@ p { margin: 0; }
 .link-out { display: flex; align-items: center; justify-content: center; text-decoration: none; color: var(--text); font-size: 14px; }
 
 /* Kakao map overlays (CustomOverlay anchors handle centring) */
-.kakao-map { transition: bottom 0.15s ease; }
 .time-badge.kmap { position: static; transform: none; font: inherit; font-size: 11px; }
 .kmap-dot { display: block; border-radius: 50%; box-sizing: border-box; }
 .kmap-dot.node { width: 12px; height: 12px; background: #fff; border: 3px solid var(--comfort); }

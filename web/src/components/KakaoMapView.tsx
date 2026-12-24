@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { LatLng } from '../domain/types';
 import { toKakao, type Kakao } from '../map/kakao';
 import { mins } from './format';
-import { badgePoint, css, frameKey, framePoints, routeColor, type MapProps } from './mapTypes';
+import { badgePoint, clampPad, css, frameKey, framePoints, reducedMotion, routeColor, shouldFit, type MapProps } from './mapTypes';
 import { signalMarkers } from '../data/realtime/signals';
 import { pathPieces } from '../domain/walk';
 
@@ -26,6 +26,8 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
   const me = useRef<{ dot: Kakao; circle: Kakao } | null>(null);
   const latest = useRef(p);
   latest.current = p;
+  const framed = useRef({ key: '', touched: false });
+  const zoomedToMe = useRef(false);
   const ll = (pt: LatLng) => toKakao(kakao, pt);
 
   // Create the map once.
@@ -34,10 +36,17 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
     m.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
     kakao.maps.event.addListener(m, 'dragstart', () => latest.current.onFollowChange(false));
     map.current = m;
+    // The user's own drag, pinch or wheel: from then on a resized panel must not move their map.
+    const touched = () => (framed.current.touched = true);
+    const box = el.current!;
+    box.addEventListener('pointerdown', touched, true);
+    box.addEventListener('wheel', touched, { capture: true, passive: true });
     const ro = new ResizeObserver(() => m.relayout());
     ro.observe(el.current!);
     return () => {
       ro.disconnect();
+      box.removeEventListener('pointerdown', touched, true);
+      box.removeEventListener('wheel', touched, true);
       clear(drawn.current);
       map.current = null;
     };
@@ -152,21 +161,26 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
   // Frame the selection (not while following the user).
   useEffect(() => {
     const m = map.current;
-    if (!m || p.follow) return;
+    if (!m || !shouldFit(framed.current, frameKey(p), p.follow)) return;
     m.relayout();
     const pts = framePoints(p);
     if (!pts.length) return;
     const bounds = new kakao.maps.LatLngBounds();
     pts.forEach((pt) => bounds.extend(ll(pt)));
     const { top, right, left } = p.insets;
-    m.setBounds(bounds, top + 24, right + 24, 24, left + 24);
+    const { clientWidth: w, clientHeight: h } = el.current!;
+    m.setBounds(bounds, clampPad(top + 24, h), clampPad(right + 24, w), 24, left + 24);
   }, [frameKey(p), p.follow, p.insets.top, p.insets.right, p.insets.bottom, p.insets.left]);
 
   useEffect(() => {
     const m = map.current;
+    if (!p.follow) zoomedToMe.current = false;
     if (!m || !p.follow || !p.fix) return;
-    if (m.getLevel() > 4) m.setLevel(4);
-    m.panTo(ll(p.fix.position));
+    // Zoom in once when following starts; afterwards only move, so a pinch is not undone.
+    if (!zoomedToMe.current && m.getLevel() > 4) m.setLevel(4);
+    zoomedToMe.current = true;
+    if (reducedMotion()) m.setCenter(ll(p.fix.position));
+    else m.panTo(ll(p.fix.position));
   }, [p.follow, p.fix]);
 
   // The sheet covers the bottom on phones: end the map at its top edge so the Kakao logo and
