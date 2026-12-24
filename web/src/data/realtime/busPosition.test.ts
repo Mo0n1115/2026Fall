@@ -8,3 +8,8 @@ describe('busFix', () => {
     expect(busFix({ rows: [] })).toBeNull();
   });
 });
+
+it('reads a real answer', () => {
+  const real = { vehId: '111049154', stopFlag: '1', dataTm: '20261224092536', tmX: '126.95656', tmY: '37.575642', posX: '196163.16', posY: '452905.39' };
+  expect(busFix({ rows: [real] })).toMatchObject({ position: [37.575642, 126.95656] });
+});

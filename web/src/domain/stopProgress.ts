@@ -29,8 +29,8 @@ function toSegment(p: LatLng, a: LatLng, b: LatLng): number {
  * away from the ride, or two far-apart stretches fit equally), since a wrong stop can make someone
  * get off at the wrong place. `previous` is the last index shown for this ride, or -1.
  */
-export function gpsStop(stops: Stop[], fix: Fix & { timestamp: number }, now: number, previous = -1): StopPosition | null {
-  if (stops.length < 2 || !(fix.accuracy <= MAX_ACCURACY_M) || now - fix.timestamp > MAX_FIX_AGE_MS) return null;
+export function gpsStop(stops: Stop[], fix: Fix & { timestamp: number }, now: number, previous = -1, maxAge = MAX_FIX_AGE_MS): StopPosition | null {
+  if (stops.length < 2 || !(fix.accuracy <= MAX_ACCURACY_M) || now - fix.timestamp > maxAge) return null;
   const pick = <T extends { i: number }>(list: T[]): T | null => {
     const ahead = list.find((c) => c.i >= previous);
     if (previous >= 0) return ahead ?? list[0] ?? null;

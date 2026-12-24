@@ -23,13 +23,35 @@ export function minuteOf(time: string): number {
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-const lineKey = (s: string) => s.replace(/\s|수도권|(선|철도)$/g, '');
+const lineKey = (s: string) => s.replace(/[\s.·]|수도권|(선|철도)$/g, '');
+/** A station name without its closing 역: "서울역" → "서울". */
+const bare = (s: string) => s.trim().replace(/(.)역$/, '$1');
+/** TAGO adds a subtitle to many names, e.g. "충정로(경기대입구)"; either part may be the one in use. */
+const aliases = (s: string) => [s.replace(/\(.*?\)/g, ''), ...(s.match(/\((.*?)\)/)?.slice(1) ?? [])].map(bare);
+/** Stations of the same name in Busan, Daegu, Daejeon or Gwangju. */
+const ELSEWHERE = /^MTR(BS|BG|DG|DJ|GJ)/;
+
+/** What to search for: TAGO's keyword search also finds the longer spellings. */
+export const searchName = (name: string) => bare(name.replace(/\(.*?\)/g, ''));
 
 /** TAGO's station id for this station and line, from a keyword search; null when not certain. */
 export function findStationId(rows: Row[], name: string, line: string): string | null {
-  const hit = rows.filter((r) => str(r.subwayStationName) === name && lineKey(str(r.subwayRouteName)) === lineKey(line));
+  const wanted = aliases(name)[0]!;
+  const sameLine = rows.filter((r) => !ELSEWHERE.test(str(r.subwayStationId)) && lineKey(str(r.subwayRouteName)) === lineKey(line));
+  // The main name first: a subtitle may repeat another station's name.
+  const main = sameLine.filter((r) => aliases(str(r.subwayStationName))[0] === wanted);
+  const hit = main.length ? main : sameLine.filter((r) => aliases(str(r.subwayStationName)).includes(wanted));
   return hit.length === 1 ? str(hit[0]!.subwayStationId) || null : null;
 }
+
+/** Last stations TAGO gives only by id, each confirmed by its station search (2026-12-24). */
+const UNNAMED_ENDS: Record<string, string> = {
+  MTRS14405: '진접',
+  MTRS14406: '오남',
+  MTRS14443: '금정',
+  MTRS14453: '안산',
+  MTRS14456: '오이도',
+};
 
 export interface Departure { time: string; minute: number; end: string }
 
@@ -41,7 +63,7 @@ export function departures(rows: Row[]): Departure[] {
       // The first station of a run has "0" for the time it does not have.
       const raw = [str(r.depTime), str(r.arrTime)].find((t) => t.length === 6);
       return raw
-        ? [{ time: `${raw.slice(0, 2)}:${raw.slice(2, 4)}`, minute: minuteOf(raw), end: str(r.endSubwayStationNm) || names.get(str(r.endSubwayStationId)) || '' }]
+        ? [{ time: `${raw.slice(0, 2)}:${raw.slice(2, 4)}`, minute: minuteOf(raw), end: str(r.endSubwayStationNm) || names.get(str(r.endSubwayStationId)) || UNNAMED_ENDS[str(r.endSubwayStationId)] || '' }]
         : [];
     })
     .sort((a, b) => a.minute - b.minute);

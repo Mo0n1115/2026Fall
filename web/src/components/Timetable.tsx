@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { departures, findStationId, serviceNow, type DayKind, type Departure } from '../domain/timetable';
+import { departures, findStationId, searchName, serviceNow, type DayKind, type Departure } from '../domain/timetable';
 import type { TransitLeg } from '../domain/types';
 
 const DAYS: [DayKind, string, string][] = [['weekday', '01', '평일'], ['saturday', '02', '토요일'], ['holiday', '03', '일·공휴일']];
@@ -21,11 +21,9 @@ async function rows(url: string): Promise<Record<string, unknown>[]> {
 }
 
 async function load(apiBase: string, leg: TransitLeg, day: string, way: string): Promise<Departure[] | 'no-station'> {
-  // TAGO writes most stations without the closing 역, a few (서울역) with it.
-  for (const name of [leg.from.name, leg.from.name.replace(/역$/, '')]) {
-    const id = findStationId(await rows(`${apiBase}/timetable?station=${encodeURIComponent(name)}`), name, leg.line);
-    if (id) return departures(await rows(`${apiBase}/timetable?stationId=${id}&day=${day}&dir=${way}`));
-  }
+  const found = await rows(`${apiBase}/timetable?station=${encodeURIComponent(searchName(leg.from.name))}`);
+  const id = findStationId(found, leg.from.name, leg.line);
+  if (id) return departures(await rows(`${apiBase}/timetable?stationId=${id}&day=${day}&dir=${way}`));
   return 'no-station';
 }
 
@@ -97,7 +95,7 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
           {list.map((d, i) => (
             <li key={i}>
               <b>{d.time}</b>
-              <span>{d.end && `${d.end}행`}</span>
+              <span>{d.end ? `${d.end.replace(/\(.*?\)/, '')}행` : '행선지 정보 없음'}</span>
             </li>
           ))}
         </ol>

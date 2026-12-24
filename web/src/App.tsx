@@ -340,6 +340,7 @@ export function App() {
               }}
               onForgetTrain={() => setTrainLock(null)}
               busId={busLock?.key === busKey ? busLock.vehId : null}
+              onForgetBus={() => setBusLock(null)}
               onPickBus={(vehId) => {
                 if (!currentStep) return;
                 setBusLock({ key: busKey, vehId });

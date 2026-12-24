@@ -5,6 +5,7 @@ import { gpsStop, type StopPosition } from '../domain/stopProgress';
 import { StopList } from './StopList';
 import { Timetable } from './Timetable';
 import { useBusFix } from '../hooks/useBusFix';
+import { BUS_MAX_AGE_MS } from '../data/realtime/busPosition';
 import type { GuideStep } from '../domain/guidance';
 import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
 import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
@@ -38,6 +39,7 @@ interface Props {
   /** The bus the user says they are on. */
   busId: string | null;
   onPickBus(vehId: string): void;
+  onForgetBus(): void;
   onStep(i: number): void;
   onToggleGps(): void;
   onReroute(): void;
@@ -82,7 +84,7 @@ export function GuidePanel(p: Props) {
         at = { reached: t.progress.reached, stopped: t.progress.stopped, source: 'train' };
     } else {
       // The chosen bus's own report first; the phone's location when it says nothing usable.
-      if (busFix) at = gpsStop(stops, busFix, p.now, seen.current.index);
+      if (busFix) at = gpsStop(stops, busFix, p.now, seen.current.index, BUS_MAX_AGE_MS);
       byBus = !!at;
       if (!at && p.geo.active && p.geo.fix) at = gpsStop(stops, p.geo.fix, p.now, seen.current.index);
     }
@@ -109,7 +111,14 @@ export function GuidePanel(p: Props) {
         <TrainPicker apiBase={p.apiBase} leg={leg} arrivals={p.arrivals.get(s.legIndex)} onPick={p.onPickTrain} />
       )}
 
-      {byBus && <p className="fine">선택한 버스의 위치 기준이에요</p>}
+      {stops && leg.mode === 'BUS' && p.busId && (
+        <p className="fine">
+          {byBus ? '선택한 버스의 위치 기준이에요' : '선택한 버스의 위치를 아직 못 받았어요'}{' '}
+          <button className="ghost small" onClick={p.onForgetBus}>
+            버스 선택 취소
+          </button>
+        </p>
+      )}
 
       {stops && (
         <StopList
