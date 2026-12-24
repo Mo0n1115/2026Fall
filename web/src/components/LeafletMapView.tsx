@@ -1,3 +1,4 @@
+import { isTransit } from '../domain/types';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useMemo, useRef } from 'react';
@@ -137,6 +138,11 @@ export default function LeafletMapView(p: Props) {
             pathOptions={{ color: colorFor(selected), fillColor: '#fff', fillOpacity: 1, weight: 3 }}
           />
         ))}
+      {selected?.legs.flatMap((leg, i) =>
+        (isTransit(leg) ? leg.stopList ?? [] : []).map((stop, j) => (
+          <CircleMarker key={`stop-${selected.id}-${i}-${j}`} center={ll(stop.position)} radius={4} pathOptions={{ color: '#111', fillColor: '#fff', fillOpacity: 1, weight: 2 }} />
+        )),
+      )}
       {(p.vias ?? []).map((via) => (
         <CircleMarker key={via.id} center={ll(via.position)} radius={7} pathOptions={{ color: css('--fast'), fillColor: '#fff', fillOpacity: 1, weight: 3 }} />
       ))}

@@ -1,3 +1,4 @@
+import { isTransit } from '../domain/types';
 import { useEffect, useRef } from 'react';
 import type { LatLng } from '../domain/types';
 import { toKakao, type Kakao } from '../map/kakao';
@@ -103,6 +104,11 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
     const selected = p.routes.find((r) => r.id === p.selectedId);
     if (selected) {
       const color = routeColor(p, selected);
+      // Every stop and station the ride goes through, under the other markers.
+      for (const leg of selected.legs)
+        if (isTransit(leg))
+          for (const stop of leg.stopList ?? [])
+            add(new kakao.maps.CustomOverlay({ position: ll(stop.position), content: dot('stop'), xAnchor: 0.5, yAnchor: 0.5, zIndex: 2 }));
       for (const leg of selected.legs.slice(1)) {
         const node = dot('node');
         node.style.borderColor = color;
