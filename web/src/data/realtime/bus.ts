@@ -10,7 +10,7 @@ export interface BusPayload {
     first?: string | null;
     last?: string | null;
     interval?: number | null;
-    vehicles: { seconds: number | null; message: string; crowd: 1 | 2 | 3 | null; seats: number | null; full: boolean; last: boolean }[];
+    vehicles: { vehId?: string; seconds: number | null; message: string; crowd: 1 | 2 | 3 | null; seats: number | null; full: boolean; last: boolean }[];
   }[];
   upstreamError?: string;
 }
@@ -35,6 +35,7 @@ export function busSnapshot(leg: TransitLeg, payload: BusPayload, validForMs = 6
     .flatMap((r) =>
       r.vehicles.map((v, i) => ({
         id: `${r.routeId || r.routeName}:${i}`,
+        vehId: v.vehId,
         arrivalAt: v.seconds !== null ? payload.observedAt + v.seconds * 1000 : NaN,
         message: v.message || undefined,
         label: several ? r.routeName : undefined,

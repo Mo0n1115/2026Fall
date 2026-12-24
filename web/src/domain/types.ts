@@ -100,6 +100,8 @@ export interface Vehicle {
   message?: string;
   /** Train number, when known (Seoul subway), to follow the train after boarding. */
   trainNo?: string;
+  /** Seoul bus id, to follow the bus after boarding. */
+  vehId?: string;
   /** Subway: direction (상행/내선…) and last station of this train. */
   updown?: string;
   terminal?: string;

@@ -6,7 +6,7 @@ describe('normalizeBus', () => {
   const { routes } = normalizeBus(sampleBus);
   it('maps routes, countdowns, crowding and seats', () => {
     expect(routes.map((r) => r.routeName)).toEqual(['2412', '341', 'M4101']);
-    expect(routes[0]!.vehicles[0]).toEqual({ seconds: 151, message: '2분31초후[2번째 전]', crowd: 1, seats: null, full: false, last: false });
+    expect(routes[0]!.vehicles[0]).toEqual({ vehId: '111049154', seconds: 151, message: '2분31초후[2번째 전]', crowd: 1, seats: null, full: false, last: false });
     expect(routes[0]!.vehicles[1]!.crowd).toBe(3);
     expect(routes[2]!.vehicles[0]).toMatchObject({ seconds: 300, seats: 12, crowd: null });
   });

@@ -3,6 +3,8 @@ import { TrainPicker } from './TrainPicker';
 import { useRef } from 'react';
 import { gpsStop, type StopPosition } from '../domain/stopProgress';
 import { StopList } from './StopList';
+import { Timetable } from './Timetable';
+import { useBusFix } from '../hooks/useBusFix';
 import type { GuideStep } from '../domain/guidance';
 import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
 import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
@@ -33,6 +35,9 @@ interface Props {
   apiBase: string;
   onPickTrain(trainNo: string): void;
   onForgetTrain(): void;
+  /** The bus the user says they are on. */
+  busId: string | null;
+  onPickBus(vehId: string): void;
   onStep(i: number): void;
   onToggleGps(): void;
   onReroute(): void;
@@ -66,6 +71,8 @@ export function GuidePanel(p: Props) {
   const rideKey = `${p.route.id}:${s.legIndex}`;
   if (seen.current.leg !== rideKey) seen.current = { leg: rideKey, index: -1 };
   let at: StopPosition | null = null;
+  const busFix = useBusFix(p.apiBase, stops && leg.mode === 'BUS' ? p.busId : null);
+  let byBus = false;
   if (stops) {
     const t = p.train.tracking;
     // The train counts stations by name; it only lines up with a list of the same length.
@@ -73,7 +80,12 @@ export function GuidePanel(p: Props) {
     if (leg.mode === 'SUBWAY') {
       if (p.train.trainNo && t.state === 'ok' && 'reached' in t.progress && leg.stopNames?.length === stops.length && !(t.receivedAt !== null && p.now - t.receivedAt > 180_000))
         at = { reached: t.progress.reached, stopped: t.progress.stopped, source: 'train' };
-    } else if (p.geo.active && p.geo.fix) at = gpsStop(stops, p.geo.fix, p.now, seen.current.index);
+    } else {
+      // The chosen bus's own report first; the phone's location when it says nothing usable.
+      if (busFix) at = gpsStop(stops, busFix, p.now, seen.current.index);
+      byBus = !!at;
+      if (!at && p.geo.active && p.geo.fix) at = gpsStop(stops, p.geo.fix, p.now, seen.current.index);
+    }
     if (at) seen.current.index = at.reached;
   }
   const left = stops && at ? stops.length - 1 - at.reached : null;
@@ -96,6 +108,8 @@ export function GuidePanel(p: Props) {
       {s.kind === 'ride' && leg.mode === 'SUBWAY' && p.apiBase && !p.train.trainNo && (
         <TrainPicker apiBase={p.apiBase} leg={leg} arrivals={p.arrivals.get(s.legIndex)} onPick={p.onPickTrain} />
       )}
+
+      {byBus && <p className="fine">선택한 버스의 위치 기준이에요</p>}
 
       {stops && (
         <StopList
@@ -128,6 +142,21 @@ export function GuidePanel(p: Props) {
 
           </p>
           {s.kind === 'board' && leg.mode === 'BUS' && p.arrivals.get(s.legIndex)?.service?.map((line) => <p key={line} className="fine">{line}</p>)}
+          {s.kind === 'board' && leg.mode === 'BUS' && p.apiBase && (
+            <div className="picker">
+              {(p.arrivals.get(s.legIndex)?.source === 'realtime' ? p.arrivals.get(s.legIndex)!.vehicles : []).map(
+                (v, i) =>
+                  v.vehId && (
+                    <button key={v.vehId} className="ghost" onClick={() => p.onPickBus(v.vehId!)}>
+                      <span>이 버스 탔어요 {v.label && <small className="muted">{v.label}</small>}</span>
+                      <span className="muted">
+                        <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} />
+                      </span>
+                    </button>
+                  ),
+              )}
+            </div>
+          )}
           {s.kind === 'board' && leg.mode === 'SUBWAY' && p.apiBase && (
             <div className="picker">
               {(p.arrivals.get(s.legIndex)?.source === 'realtime' ? p.arrivals.get(s.legIndex)!.vehicles : []).map(
@@ -146,6 +175,7 @@ export function GuidePanel(p: Props) {
               )}
             </div>
           )}
+          {leg.mode === 'SUBWAY' && p.apiBase && <Timetable key={`${p.route.id}:${s.legIndex}`} apiBase={p.apiBase} leg={leg} now={p.now} />}
           {leg.mode === 'SUBWAY' && s.kind === 'board' && <BoardingPosition leg={leg} snapshot={p.seating.get(s.legIndex)} />}
         </div>
       )}

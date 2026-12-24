@@ -336,3 +336,9 @@ p { margin: 0; }
 .picker { display: grid; gap: 6px; font-size: 14px; }
 .picker > button.ghost:not(.small) { display: flex; justify-content: space-between; gap: 8px; min-height: 44px; align-items: center; text-align: left; }
 .picker em { font-style: normal; color: var(--busy); font-size: 12px; }
+
+.timetable { margin-top: 8px; }
+.timetable-head { display: flex; justify-content: space-between; align-items: center; }
+.timetable .tabs { display: flex; gap: 6px; margin: 6px 0; }
+.timetable ol { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; }
+.timetable li { display: flex; gap: 12px; padding: 4px 0; font-variant-numeric: tabular-nums; }

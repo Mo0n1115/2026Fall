@@ -12,6 +12,8 @@ export interface BusEnv extends ProxyEnv {
 }
 
 export interface BusVehicle {
+  /** Bus id, to ask where it is after boarding. */
+  vehId?: string;
   seconds: number | null;
   message: string;
   /** 1 여유, 2 보통, 3 혼잡 (mapped from 3/4/5); null when not provided. */
@@ -51,6 +53,7 @@ function vehicle(r: Record<string, unknown>, n: 1 | 2): BusVehicle | null {
   const seatsReported = str(r[`rerdieDiv${n}`]) === '1';
   const seats = Number(str(r[`remndrNmpr${n}`]));
   return {
+    ...(/^[1-9]\d{4,11}$/.test(vehId) ? { vehId } : {}),
     seconds: Number.isFinite(secs) && secs > 0 && !/운행종료|출발대기/.test(message) ? secs : null,
     message,
     crowd: CROWD[str(r[`congestion${n}`])] ?? null,

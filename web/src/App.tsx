@@ -79,6 +79,8 @@ export function App() {
   // The train the user says they boarded.
   const [trainLock, setTrainLock] = useState<{ legIndex: number; trainNo: string } | null>(null);
   const currentStep = guiding ? steps[guideStep] : undefined;
+  const [busLock, setBusLock] = useState<{ key: string; vehId: string } | null>(null);
+  const busKey = `${selected?.id}:${currentStep?.legIndex}`;
   const rideLeg = currentStep?.kind === 'ride' ? selected?.legs[currentStep.legIndex] : undefined;
   const lockedTrain = trainLock && trainLock.legIndex === currentStep?.legIndex ? trainLock.trainNo : null;
   const tracking = useTrainTracking(
@@ -337,6 +339,12 @@ export function App() {
                 setTrainLock({ legIndex: currentStep.legIndex, trainNo });
               }}
               onForgetTrain={() => setTrainLock(null)}
+              busId={busLock?.key === busKey ? busLock.vehId : null}
+              onPickBus={(vehId) => {
+                if (!currentStep) return;
+                setBusLock({ key: busKey, vehId });
+                if (currentStep.kind === 'board') goStep(guideStep! + 1);
+              }}
               onStep={goStep}
               onToggleGps={() => (geo.active ? geo.stop() : geo.start())}
               onReroute={reroute}
