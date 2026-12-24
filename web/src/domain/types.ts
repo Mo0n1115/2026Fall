@@ -111,6 +111,8 @@ export interface Vehicle {
   terminal?: string;
   /** Route shown before the countdown when a leg can be served by several routes, e.g. "2412". */
   label?: string;
+  /** Route number of the bus, also when the stop has only one. */
+  route?: string;
   /** Real crowding of this vehicle: 1 여유, 2 보통, 3 혼잡. */
   crowd?: 1 | 2 | 3;
   /** Remaining seats, when the operator reports them. */

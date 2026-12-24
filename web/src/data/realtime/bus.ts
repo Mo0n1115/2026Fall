@@ -40,6 +40,7 @@ export function busSnapshot(leg: TransitLeg, payload: BusPayload, validForMs = 6
         arrivalAt: v.seconds !== null ? payload.observedAt + v.seconds * 1000 : NaN,
         message: v.message || undefined,
         label: several ? r.routeName : undefined,
+        route: r.routeName,
         crowd: v.crowd ?? undefined,
         seats: v.seats ?? undefined,
         full: v.full || undefined,

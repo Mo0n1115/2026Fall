@@ -5,7 +5,7 @@ import type { TransitLeg } from '../domain/types';
 
 /** A bus that already left can still be chosen. Asked only on a tap: one arrivals and one position call per route. */
 export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: TransitLeg; onPick(vehId: string): void }) {
-  const [list, setList] = useState<BusOnLeg[] | 'loading' | 'failed' | null>(null);
+  const [list, setList] = useState<(BusOnLeg & { route: string })[] | 'loading' | 'failed' | null>(null);
   const stops = leg.stopList;
   const stop = leg.busStop;
   if (!stop?.arsId || !stops) return null;
@@ -24,7 +24,9 @@ export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: Tr
       const routes = here.routes.filter((r) => (stop.routeIds.includes(r.routeId) || names.has(r.routeName)) && r.stopOrder);
       if (!routes.length) throw new Error('route');
       const found = await Promise.all(
-        routes.slice(0, 2).map(async (r) => busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now())),
+        routes.slice(0, 3).map(async (r) =>
+          busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now()).map((b) => ({ ...b, route: r.routeName })),
+        ),
       );
       setList(found.flat().sort((a, b) => a.at - b.at));
     } catch {
@@ -43,7 +45,7 @@ export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: Tr
         list.map((b) => (
           <button key={b.vehId} className="ghost" onClick={() => onPick(b.vehId)}>
             <span>
-              이 버스 탔어요 <small className="muted">{b.plate}</small>
+              <b className="bus-no">{b.route}번</b> 탔어요 <small className="muted">{b.plate}</small>
             </span>
             <span className="muted">
               {stops[b.at]!.name} {b.stopped ? '부근' : '지남'}
