@@ -95,8 +95,8 @@ export function GuidePanel(p: Props) {
   const lost = !!stops && !at && seen.current.index >= 0;
   const title = left === null ? (lost ? `${leg.to.name} 하차` : s.title) : left > 0 ? `${left}정거장 후 ${leg.to.name} 하차` : `${leg.to.name} 도착 · 내리세요`;
 
-  // Time to get off: the banner stands out even with the panel folded.
-  const urgent = left === 0 || (s.kind === 'ride' && p.train.tracking.state === 'ok' && p.train.tracking.progress.kind === 'alight-now');
+  // Getting off next or now: the banner stands out even with the panel folded.
+  const urgent = left === 0 || (s.kind === 'ride' && p.train.tracking.state === 'ok' && p.train.tracking.progress.kind.startsWith('alight'));
 
   return (
     <section className="guide" aria-label="길 안내">
