@@ -21,7 +21,7 @@ export function RouteDetail({ route, arrivals, seating, now, onStart, realRouteL
     <section className="detail" aria-label="선택한 경로">
       <div className="detail-actions">
         <button className="primary wide" onClick={onStart}>
-          안내 시작
+          이 경로로 안내 시작
         </button>
         {realRouteLink && (
           <a className="ghost link-out" href={realRouteLink} target="_blank" rel="noopener noreferrer">

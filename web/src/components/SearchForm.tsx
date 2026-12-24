@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Place } from '../domain/types';
 import { PlaceInput } from './PlaceInput';
-import { TopSlot } from './TopSlot';
 
 export type Preference = 'comfort' | 'fast';
 
@@ -35,7 +34,6 @@ export function SearchForm(props: Props) {
 
   return (
     <div className="search">
-      <TopSlot>
       <form id="search-form" className="search-fields" onSubmit={submit} noValidate>
         <PlaceInput
           label="출발지"
@@ -70,7 +68,6 @@ export function SearchForm(props: Props) {
           }
         />
       </form>
-      </TopSlot>
       <div className="search-row">
         <div className="segmented" role="radiogroup" aria-label="이동 성향">
           {(['comfort', 'fast'] as const).map((p) => (
@@ -87,7 +84,7 @@ export function SearchForm(props: Props) {
           ))}
         </div>
         <label className="extra">
-          <span>추가 허용</span>
+          <span>추가 허용 시간</span>
           <select value={props.extraMinutes} onChange={(e) => props.onExtraMinutes(Number(e.target.value))}>
             {[0, 5, 10, 15, 20, 30].map((m) => (
               <option key={m} value={m}>

@@ -1,3 +1,5 @@
+import type { Detent } from './components/sheetSnap';
+import { useSheetDrag } from './hooks/useSheetDrag';
 import { TopSlotContext } from './components/TopSlot';
 import { signalReasons } from './data/realtime/signals';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -56,7 +58,8 @@ export function App() {
   const [hint, setHint] = useState<Omit<Suggestion, 'tracker'>>({});
   const tracker = useRef<Tracker>(initialTracker);
   const [follow, setFollow] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [detent, setDetent] = useState<Detent>('mid');
+  const collapsed = detent === 'folded';
   const [wantOrigin, setWantOrigin] = useState(false);
   const [origin, setOrigin] = useState<Place | null>(null);
   const sheet = useRef<HTMLElement>(null);
@@ -212,6 +215,8 @@ export function App() {
     const el = sheet.current;
     if (!el || !topSlot) return;
     const measure = () => {
+      // A panel being dragged or covering the screen says nothing about the map's visible area.
+      if (el.dataset.dragging || el.dataset.detent === 'full') return;
       const r = el.getBoundingClientRect();
       const top = Math.round(topSlot.getBoundingClientRect().bottom);
       const desktop = window.matchMedia('(min-width: 900px)').matches;
@@ -231,11 +236,13 @@ export function App() {
     };
   }, [guiding, topSlot]);
 
+  const dragHandlers = useSheetDrag(sheet, setDetent);
+
   const startGuide = () => {
     tracker.current = initialTracker;
     setHint({});
     setGuideStep(0);
-    setCollapsed(false);
+    setDetent('mid');
     geo.start();
   };
   const endGuide = useCallback(() => {
@@ -266,7 +273,7 @@ export function App() {
 
   return (
     <TopSlotContext.Provider value={topSlot}>
-    <div className={`app ${guiding ? 'guiding' : ''} ${collapsed ? 'collapsed' : ''}`}>
+    <div className={`app ${guiding ? 'guiding' : ''} ${collapsed ? 'collapsed' : ''} ${detent === 'full' ? 'full' : ''}`}>
       <MapView
         engine={engine}
         routes={shaped}
@@ -300,8 +307,15 @@ export function App() {
         ◎
       </button>
 
-      <main ref={sheet} className="sheet" aria-label={guiding ? '길 안내' : '경로 찾기'}>
-        <div className="sheet-top">
+      <main
+        ref={sheet}
+        data-detent={detent}
+        onFocus={(e) => {
+          // Typing a place needs room for the suggestions and the keyboard.
+          if (e.target instanceof HTMLInputElement && !window.matchMedia('(min-width: 900px)').matches) setDetent('full');
+        }}
+        className="sheet" aria-label={guiding ? '길 안내' : '경로 찾기'}>
+        <div className="sheet-top" {...dragHandlers}>
         <header className="topbar">
           <span className="brand">
             틈<small>TEUM</small>
@@ -316,7 +330,7 @@ export function App() {
           className="sheet-handle"
           aria-expanded={!collapsed}
           aria-controls="sheet-body"
-          onClick={() => setCollapsed((c) => !c)}
+          onClick={() => setDetent(collapsed ? 'mid' : 'folded')}
         >
           <span aria-hidden="true" />
           <span className="sr-only">{collapsed ? '패널 펼치기' : '패널 접기'}</span>
@@ -337,6 +351,7 @@ export function App() {
               seating={seating}
               now={now}
               geo={geo}
+              arriveAt={departAt + selected.duration * 1000}
               hint={hint}
               signalsShown={showSignals}
               signalsLimited={signalData.limited}
@@ -379,6 +394,8 @@ export function App() {
                 extraMinutes={extraMinutes}
                 locating={wantOrigin}
                 onSearch={(o, d) => {
+                  setDetent('mid');
+                  (document.activeElement as HTMLElement | null)?.blur();
                   setOrigin(o);
                   setSearch({ origin: o, destination: d, departAt: Date.now() });
                 }}

@@ -3,6 +3,7 @@ import { TrainPicker } from './TrainPicker';
 import { useRef } from 'react';
 import { gpsStop, type StopPosition } from '../domain/stopProgress';
 import { StopList } from './StopList';
+import { clock } from './format';
 import { TopSlot } from './TopSlot';
 import { Timetable } from './Timetable';
 import { useBusFix } from '../hooks/useBusFix';
@@ -12,6 +13,8 @@ import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
 import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
 import type { Tracking } from '../hooks/useTrainTracking';
 import { ArrivalText, LiveCongestion } from './Badges';
+import { lineColor } from './LegBar';
+import { isTransit } from '../domain/types';
 import { BoardingPosition } from './Seating';
 
 interface Props {
@@ -21,6 +24,8 @@ interface Props {
   arrivals: Map<number, ArrivalSnapshot | null>;
   seating: Map<number, SeatingSnapshot | null>;
   now: number;
+  /** Expected arrival at the destination, from the search. */
+  arriveAt: number;
   geo: { status: GeoStatus; fix: GeoFix | null; active: boolean };
   hint: { advanceTo?: number; offRoute?: boolean; arrived?: boolean };
   /** Boarded-train tracking on the current subway ride, if a train was identified. */
@@ -93,25 +98,44 @@ export function GuidePanel(p: Props) {
   }
   const left = stops && at ? stops.length - 1 - at.reached : null;
   const lost = !!stops && !at && seen.current.index >= 0;
-  const title = left === null ? (lost ? `${leg.to.name} 하차` : s.title) : left > 0 ? `${left}정거장 후 ${leg.to.name} 하차` : `${leg.to.name} 도착 · 내리세요`;
+  const title = left === null ? (lost ? `${leg.to.name} 하차` : s.title) : left === 1 ? '다음 역에서 내리세요' : left > 0 ? `${left}정거장 후 ${leg.to.name} 하차` : `${leg.to.name} 도착 · 내리세요`;
 
   // Getting off next or now: the banner stands out even with the panel folded.
   const urgent = left === 0 || (s.kind === 'ride' && p.train.tracking.state === 'ok' && p.train.tracking.progress.kind.startsWith('alight'));
+
+  const line = isTransit(leg) && (s.kind === 'board' || s.kind === 'ride') ? (leg.mode === 'SUBWAY' ? leg.line.replace(/호선.*$/, '') : leg.line) : null;
+  const details = left === 1 ? [leg.to.name, ...s.details] : s.details;
 
   return (
     <section className="guide" aria-label="길 안내">
       <TopSlot>
         <div className={`banner ${urgent ? 'urgent' : ''}`}>
           <div className="guide-head">
+            {line && (
+              <span className="line-chip" style={{ background: isTransit(leg) ? lineColor(leg) : undefined }}>
+                {line}
+              </span>
+            )}
             <span className={`kind ${s.kind}`}>{kindLabel[s.kind]}</span>
             <span className="muted">
               {p.step + 1} / {p.steps.length}
             </span>
+            <b>{clock(p.arriveAt)} 도착</b>
           </div>
           <h2 className="guide-title" aria-live="polite">
             {title}
           </h2>
-          {s.details.length > 0 && <p className="guide-details">{s.details.join(' · ')}</p>}
+          {details.length > 0 && <p className="guide-details">{details.join(' · ')}</p>}
+          {/* Only with a known position: a guessed one would look real. */}
+          {stops && left !== null && stops.length > 1 && (
+            <div className="track" role="img" aria-label={`${leg.from.name}에서 ${leg.to.name}까지 ${left}정거장 남음`}>
+              <span className="rail">
+                <i style={{ width: `${(1 - left / (stops.length - 1)) * 100}%` }} />
+              </span>
+              <span>{leg.from.name}</span>
+              <span>{leg.to.name}</span>
+            </div>
+          )}
         </div>
       </TopSlot>
 
