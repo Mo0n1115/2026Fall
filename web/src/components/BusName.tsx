@@ -4,15 +4,11 @@ const KIND_COLOR: Record<string, string> = { 간선: '#0061a8', 지선: '#2f7d32
 export function BusName({ route, kind, lowFloor }: { route: string; kind?: string | null; lowFloor?: boolean }) {
   return (
     <>
-      {kind && (
-        <span className="bus-kind" style={{ background: KIND_COLOR[kind] ?? 'var(--muted)' }}>
-          {kind}
-        </span>
-      )}{' '}
-      <b className="bus-no" style={{ color: kind ? KIND_COLOR[kind] : undefined }}>
+      <b className="bus-badge" style={{ background: (kind && KIND_COLOR[kind]) || 'var(--muted)' }}>
+        {kind ? `${kind} ` : ''}
         {route}번
       </b>
-      {lowFloor && <span className="low-floor">저상</span>}
+      {lowFloor && <span className="low-floor"> 저상</span>}
     </>
   );
 }
