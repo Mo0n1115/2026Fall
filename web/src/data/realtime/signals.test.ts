@@ -16,10 +16,16 @@ describe('signal countdown', () => {
     expect(secondsLeft(i.signals[0]!, 2_000, 1_000_000, 1_008_000)).toBe(14);
     expect(secondsLeft(i.signals[2]!, 2_000, 1_000_000, 1_000_000)).toBeNull();
   });
+  it('runs a countdown that arrived fresh until it ends, without asking again', () => {
+    expect(secondsLeft(i.signals[0]!, 2_000, 1_000_000, 1_020_000)).toBe(2);
+    expect(secondsLeft(i.signals[0]!, 2_000, 1_000_000, 1_025_000)).toBe(0);
+  });
   it('hides states that are too old or undated', () => {
-    expect(secondsLeft(i.signals[0]!, 2_000, 1_000_000, 1_020_000)).toBeNull();
+    expect(secondsLeft(i.signals[0]!, 16_000, 1_000_000, 1_000_000)).toBeNull();
+    expect(secondsLeft(i.signals[0]!, 2_000, 1_000_000, 1_061_000)).toBeNull();
+    expect(secondsLeft(i.signals[1]!, 2_000, 1_000_000, 1_020_000)).toBeNull();
     expect(secondsLeft(i.signals[0]!, null, 1_000_000, 1_000_000)).toBeNull();
-    expect(signalBadgeHtml(i, 1_000_000, 1_020_000)).toContain('서쪽 정보 없음');
+    expect(signalBadgeHtml(i, 1_000_000, 1_061_000)).toContain('서쪽 정보 없음');
   });
   it('renders words, escapes names and drops the colour once a countdown ends', () => {
     const html = signalBadgeHtml(i, 1_000_000, 1_000_000);

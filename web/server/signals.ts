@@ -25,7 +25,7 @@ const BASE = 'https://apis.data.go.kr/B551982/rti';
 const PAGE = 1000;
 const MAX_PAGES = 20;
 const MAP_TTL_MS = 12 * 3600_000;
-const SIGNAL_TTL_MS = 3_000;
+const SIGNAL_TTL_MS = 1_000;
 const TDATA = 'https://t-data.seoul.go.kr/apig/apiman-gateway/tapi/v2xSignalPhaseTimingFusionCurrentInfo/1.0';
 const SEOUL = '1100000000';
 /** One T-Data call per intersection, so only the nearest few. */

@@ -7,11 +7,18 @@ const at = (remaining: number | null): SignalIntersection[] => [
 ];
 
 describe('nextDelay', () => {
-  it('asks every 8 s, sooner at a change, never under 3 s', () => {
+  it('waits for the end of a countdown, checking a long one on the way', () => {
+    expect(nextDelay(at(21), 0)).toBe(20_500);
+    expect(nextDelay(at(61), 0)).toBe(30_000);
+    expect(nextDelay(at(300), 0)).toBe(50_000);
+    expect(nextDelay(at(2), 0)).toBe(3000);
+  });
+  it('asks again shortly after a countdown ends, a few times', () => {
+    expect(nextDelay(at(1), 0)).toBe(1500);
+    expect(nextDelay(at(1), 4)).toBe(8000);
+  });
+  it('asks every 8 s without a countdown', () => {
     expect(nextDelay([], 0)).toBe(8000);
-    expect(nextDelay(at(60), 0)).toBe(8000);
-    expect(nextDelay(at(6), 0)).toBe(5500);
-    expect(nextDelay(at(1), 0)).toBe(3000);
     expect(nextDelay(at(null), 0)).toBe(8000);
   });
 });

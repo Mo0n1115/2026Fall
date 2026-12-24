@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { junctionPositions, mergeSignals, type JunctionPosition, type SignalIntersection, type SignalsPayload } from '../data/realtime/signals';
-import { nextDelay, PAUSE_MS } from '../data/realtime/signalPoll';
+import { hasEnded, nextDelay, PAUSE_MS, POLL_MS } from '../data/realtime/signalPoll';
 import type { LatLng } from '../domain/types';
 
 interface State { intersections: SignalIntersection[]; junctions: JunctionPosition[]; receivedAt: number; limited: boolean; failed: string | null }
@@ -25,6 +25,7 @@ export function useSignals(apiBase: string, points: LatLng[], enabled: boolean):
     }
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
+    let tries = 0; // quick queries since a countdown ended
     const [lat, lng] = at.split(';')[0]!.split(',');
     const later = (ms: number) => {
       if (live) timer = setTimeout(poll, ms);
@@ -34,7 +35,7 @@ export function useSignals(apiBase: string, points: LatLng[], enabled: boolean):
         setState({ ...NONE, limited: true });
         return later(pausedUntil - Date.now());
       }
-      if (document.hidden) return later(nextDelay([], 0));
+      if (document.hidden) return later(POLL_MS);
       lastFetchAt = Date.now();
       let body: SignalsPayload | null = null;
       let status = '연결 실패';
@@ -51,13 +52,14 @@ export function useSignals(apiBase: string, points: LatLng[], enabled: boolean):
       if (!body || body.upstreamError) {
         const failed = body?.upstreamError?.slice(0, 40) ?? status;
         setState((s) => ({ ...s, failed })); // keep the last answer
-        return later(nextDelay([], 0));
+        return later(POLL_MS);
       }
       const now = Date.now();
       const got = [{ arrivedAt: now, intersections: body.intersections }];
       const intersections = mergeSignals(got, now);
       setState({ intersections, junctions: junctionPositions(got), receivedAt: now, limited: false, failed: null });
-      later(nextDelay(intersections, 0));
+      later(nextDelay(intersections, tries));
+      tries = hasEnded(intersections) ? tries + 1 : 0;
     };
     later(Math.max(0, lastFetchAt + 3_000 - Date.now()));
     return () => {

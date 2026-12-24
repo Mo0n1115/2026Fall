@@ -39,17 +39,21 @@ export function junctionPositions(answers: { intersections: SignalIntersection[]
   return [...new Map(answers.flatMap((a) => a.intersections).map((i) => [i.id, { id: i.id, lat: i.lat, lng: i.lng, name: i.name }])).values()];
 }
 
-/** A state older than this is not shown (same limit as the server). */
+/** A state older than this on arrival is not used (same limit as the server). */
 export const MAX_AGE_MS = 15_000;
+/** How long a countdown received fresh is run on the page without a newer answer. */
+export const HOLD_MS = 60_000;
+/** An ended countdown says "about to change" this long, then nothing. */
+const ENDED_S = 10;
 
 /** Age of the state now: its age at the server plus the time since we received it. */
 const ageNow = (ageMs: number | null, receivedAt: number, now: number) => (ageMs === null ? Infinity : ageMs + Math.max(0, now - receivedAt));
 
 /** Seconds left now for one signal; null when unknown or the state is too old. */
 export function secondsLeft(s: PedSignal, ageMs: number | null, receivedAt: number, now: number): number | null {
-  const age = ageNow(ageMs, receivedAt, now);
-  if (s.remaining === null || age > MAX_AGE_MS) return null;
-  return Math.max(0, Math.round(s.remaining - age / 1000));
+  if (s.remaining === null || ageMs === null || ageMs > MAX_AGE_MS || now - receivedAt > HOLD_MS) return null;
+  const left = s.remaining - ageNow(ageMs, receivedAt, now) / 1000;
+  return left < -ENDED_S ? null : Math.max(0, Math.round(left));
 }
 
 const PHASE_WORD: Record<Phase, string> = { go: '초록불', clear: '깜빡임', stop: '빨간불', unknown: '정보 없음' };
@@ -60,7 +64,9 @@ const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function chip(s: PedSignal, ageMs: number | null, receivedAt: number, now: number): { phase: Phase; text: string; seconds: number | null } {
   const left = secondsLeft(s, ageMs, receivedAt, now);
   // Once the countdown ends the colour may be wrong, so show neither phase nor time.
-  const phase: Phase = ageNow(ageMs, receivedAt, now) > MAX_AGE_MS || left === 0 ? 'unknown' : s.phase;
+  // Without a countdown the colour is only as good as the answer's age.
+  const old = s.remaining === null ? ageNow(ageMs, receivedAt, now) > MAX_AGE_MS : left === null;
+  const phase: Phase = old || left === 0 ? 'unknown' : s.phase;
   const seconds = phase === 'unknown' ? null : left;
   return { phase, seconds, text: left === 0 ? '전환 중' : `${PHASE_WORD[phase]}${seconds === null ? '' : ` ${seconds}초`}` };
 }
@@ -95,7 +101,7 @@ const middle = (line: LatLng[]): LatLng => [(line[0]![0] + line[line.length - 1]
 /** A dot on the crosswalk, with only the seconds under it, coloured by phase; words stay for screen readers. */
 function walkHtml(c: { phase: Phase; text: string; seconds: number | null } | null): string {
   if (!c) return '<div class="sig-walk" role="img" aria-label="횡단보도"><span class="sig-dot"></span></div>';
-  return `<div class="sig-walk" role="img" aria-label="횡단보도 신호 ${c.text}"><span class="sig-dot"></span><span class="sig-chip ${c.phase}">${c.seconds === null ? '–' : `${c.seconds}초`}</span></div>`;
+  return `<div class="sig-walk" role="img" aria-label="횡단보도 신호 ${c.text}"><span class="sig-dot"></span><span class="sig-chip ${c.phase}">${c.seconds !== null ? `${c.seconds}초` : c.text === '전환 중' ? '곧 변경' : '–'}</span></div>`;
 }
 
 /**
