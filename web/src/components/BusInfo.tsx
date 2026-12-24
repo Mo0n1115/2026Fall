@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { TransitLeg } from '../domain/types';
+import { BusName } from './BusName';
 
-interface Line { routeId: string; routeName: string; first: string | null; last: string | null; interval: number | null }
+interface Line { routeId: string; routeName: string; kind?: string | null; first: string | null; last: string | null; interval: number | null }
 
 /** First bus, last bus and interval at the boarding stop, as a table. Seoul publishes no full bus timetable. */
 export function BusInfo({ apiBase, leg }: { apiBase: string; leg: TransitLeg }) {
@@ -51,7 +52,9 @@ export function BusInfo({ apiBase, leg }: { apiBase: string; leg: TransitLeg }) 
         <tbody>
           {lines.map((l) => (
             <tr key={l.routeId}>
-              <th scope="row">{l.routeName}</th>
+              <th scope="row">
+                <BusName route={l.routeName} kind={l.kind} />
+              </th>
               <td>{l.first ?? '–'}</td>
               <td>{l.last ?? '–'}</td>
               <td>{l.interval ? `${l.interval}분` : '–'}</td>

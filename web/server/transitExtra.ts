@@ -72,10 +72,10 @@ export async function handleTimetable(request: Request, env: BusEnv & StoreEnv, 
     const load = async () => {
       const { body, error } = await call(`${BUS_STOP}?serviceKey=${encodeURIComponent(key)}&arsId=${arsId}&resultType=json`, key, upstream);
       const { routes, error: refused } = normalizeBus(body);
-      const rows = routes.map(({ routeId, routeName, first, last, interval }) => ({ routeId, routeName, first, last, interval }));
+      const rows = routes.map(({ routeId, routeName, kind, first, last, interval }) => ({ routeId, routeName, kind, first, last, interval }));
       return { rows, ...(error || refused ? { error: error ?? refused } : {}) };
     };
-    return answer(await stored(env, `busstop:${arsId}`, DAY, load, upstream));
+    return answer(await stored(env, `busstop2:${arsId}`, DAY, load, upstream));
   }
   const station = q.get('station') ?? '';
   if (station) {

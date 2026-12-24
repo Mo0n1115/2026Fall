@@ -223,7 +223,8 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .guide-title { margin: 0; font-size: 23px; line-height: 1.25; letter-spacing: -0.5px; }
 .guide-details { color: var(--muted); }
 .guide-facts { display: grid; gap: 8px; padding: 12px; background: var(--surface); border-radius: var(--radius); }
-.big-arrival { display: flex; align-items: baseline; gap: 10px; }
+.big-arrival { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.big-arrival .arrival { white-space: nowrap; }
 .big-arrival > .arrival { font-size: 34px; }
 .big-arrival .demo-mark { font-size: 13px; }
 .hint {
@@ -375,3 +376,5 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) { .kakao-login:active { transform: none; opacity: 0.7; } }
 .bus-badge { display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 15px; font-weight: 700; color: #fff; }
 .low-floor { font-size: 13px; font-weight: 700; color: var(--accent); }
+.times th .bus-badge { font-size: 13px; white-space: nowrap; }
+.times tbody th:has(.bus-badge) { width: auto; }

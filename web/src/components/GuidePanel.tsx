@@ -104,6 +104,9 @@ export function GuidePanel(p: Props) {
   const lost = !!stops && !at && seen.current.index >= 0;
   const title = left === null ? (lost ? `${leg.to.name} 하차` : s.title) : left === 1 ? '다음 역에서 내리세요' : left > 0 ? `${left}정거장 후 ${leg.to.name} 하차` : `${leg.to.name} 도착 · 내리세요`;
 
+  // Alighting time from the stops still to go, assuming they are evenly spaced in time.
+  const alightIn = stops && left !== null && left > 0 && stops.length > 1 ? (leg.duration * left) / (stops.length - 1) : null;
+
   // Getting off next or now: the banner stands out even with the panel folded.
   const urgent = left === 0 || (s.kind === 'ride' && p.train.tracking.state === 'ok' && p.train.tracking.progress.kind.startsWith('alight'));
 
@@ -130,6 +133,11 @@ export function GuidePanel(p: Props) {
             {title}
           </h2>
           {details.length > 0 && <p className="guide-details">{details.join(' · ')}</p>}
+          {alightIn !== null && (
+            <p className="guide-details">
+              <b>{clock(p.now + alightIn * 1000)} 하차 예상</b> · 약 {Math.max(1, Math.round(alightIn / 60))}분 뒤 (남은 정거장 기준 추정)
+            </p>
+          )}
           {/* Only with a known position: a guessed one would look real. */}
           {stops && left !== null && stops.length > 1 && (
             <div className="track" role="img" aria-label={`${leg.from.name}에서 ${leg.to.name}까지 ${left}정거장 남음`}>
@@ -197,7 +205,7 @@ export function GuidePanel(p: Props) {
                     <button key={v.vehId} className="ghost" onClick={() => p.onPickBus(v.vehId!)}>
                       <span>{v.route ? <><BusName route={v.route} kind={v.kind} lowFloor={v.lowFloor} /> 탔어요</> : '이 버스 탔어요'}</span>
                       <span className="muted">
-                        <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} />
+                        <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} bare />
                       </span>
                     </button>
                   ),
@@ -215,7 +223,7 @@ export function GuidePanel(p: Props) {
                         {endsShort(leg, v.terminal ?? '') && <em> · {leg.to.name} 전에 끝나요</em>}
                       </span>
                       <span className="muted">
-                        <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} />
+                        <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} bare />
                       </span>
                     </button>
                   ),

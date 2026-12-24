@@ -1,4 +1,5 @@
 import { arrivalState } from '../domain/arrivals';
+import { BusName } from './BusName';
 import { congestionLabel } from '../domain/recommend';
 import type { ArrivalSnapshot, Congestion } from '../domain/types';
 
@@ -16,13 +17,20 @@ export function CongestionBadge({ level, source, partial, title }: { level: numb
   );
 }
 
-export function ArrivalText({ snapshot, index, now }: { snapshot: ArrivalSnapshot | null | undefined; index: number; now: number }) {
+export function ArrivalText({ snapshot, index, now, bare }: { snapshot: ArrivalSnapshot | null | undefined; index: number; now: number; bare?: boolean }) {
   const s = arrivalState(snapshot, index, now);
   const v = snapshot?.vehicles[index];
   const extras = v ? [v.full ? '만차' : v.seats !== undefined ? `잔여 ${v.seats}석` : '', v.last ? '막차' : ''].filter(Boolean) : [];
   return (
     <span className={`arrival ${s.kind}`} aria-live="off">
-      {v?.label && <b className="arrival-label">{v.label} </b>}
+      {/* Buses carry their number; `bare` is for places that already show it. */}
+      {!bare && v?.route ? (
+        <>
+          <BusName route={v.route} kind={v.kind} lowFloor={v.lowFloor} />{' '}
+        </>
+      ) : (
+        !bare && v?.label && <b className="arrival-label">{v.label} </b>
+      )}
       {s.text}
       {extras.length > 0 && s.kind !== 'unknown' && <small> · {extras.join(' · ')}</small>}
       {snapshot?.source === 'demo' && s.kind !== 'unknown' && <small className="demo-mark"> 예시</small>}
