@@ -1,38 +1,102 @@
 import { describe, expect, it, vi } from 'vitest';
 import { handleAuth, handleSaved, openSession, sealSession } from './auth';
+import { checkPassword, hashPassword } from './password';
 
 const env = { KAKAO_REST_API_KEY: 'k', SUPABASE_URL: 'https://abc.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'secret' };
 const req = (path: string, init: RequestInit & { headers?: Record<string, string> } = {}) =>
   new Request(`https://teum.test${path}`, { ...init, headers: { 'sec-fetch-site': 'same-origin', ...init.headers } });
-const signedIn = async () => `teum_session=${await sealSession({ u: 7, n: 'me', exp: 4e9 }, 'secret')}`;
+const account = '11111111-1111-1111-1111-111111111111';
+const other = '22222222-2222-2222-2222-222222222222';
+const signedIn = async () => `teum_session=${await sealSession({ a: account, n: 'me', exp: 4e9 }, 'secret')}`;
+const res = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) => req(path, { method: 'POST', body: JSON.stringify(body), headers });
+
+/** A stand-in for Kakao, Google and the database. */
+const fake = (claim: unknown = []) =>
+  vi.fn(async (u: string, init?: RequestInit) => {
+    if (u.includes('/token')) return res({ access_token: 't' });
+    if (u.includes('kapi.kakao.com')) return res({ id: 7 });
+    if (u.includes('userinfo')) return res({ sub: '123', name: 'G' });
+    if (u.includes('rpc/ensure_identity')) return res(other);
+    if (u.includes('rpc/claim_attempt')) return res(claim);
+    if (u.includes('rpc/merge_accounts')) return new Response(null, { status: 204 });
+    if (u.includes('identities?account_id')) return res([{ provider: 'kakao', provider_id: '7' }]);
+    if (u.includes('identities?provider')) return res([]);
+    if (u.includes('/accounts') && init?.method === 'POST') return res([{ id: account }], 201);
+    if (u.includes('saved_routes') && (!init?.method || init.method === 'GET')) return res([]);
+    return new Response(null, { status: 201 });
+  });
+const calls = (f: ReturnType<typeof fake>, part: string) => f.mock.calls.filter(([u]) => u.includes(part));
 
 describe('session', () => {
   it('rejects a changed or expired token', async () => {
-    const t = await sealSession({ u: 1, n: 'a', exp: 100 }, 's');
-    expect(await openSession(t, 's', 0)).toMatchObject({ u: 1 });
+    const t = await sealSession({ a: account, n: 'a', exp: 100 }, 's');
+    expect(await openSession(t, 's', 0)).toMatchObject({ a: account });
     expect(await openSession(t, 'other', 0)).toBeNull();
     expect(await openSession(`x${t}`, 's', 0)).toBeNull();
     expect(await openSession(t, 's', 200_000)).toBeNull();
   });
 });
 
-describe('login', () => {
-  it('sends to Kakao with a state kept in a cookie', async () => {
-    const res = await handleAuth(req('/api/auth/login'), env);
-    const state = new URL(res.headers.get('location')!).searchParams.get('state')!;
-    expect(res.headers.get('set-cookie')).toContain(`teum_state=${state}`);
+describe('password', () => {
+  it('matches only itself', async () => {
+    const stored = await hashPassword('correct horse', 1000);
+    expect(stored).not.toContain('correct');
+    expect(await checkPassword('correct horse', stored)).toBe(true);
+    expect(await checkPassword('wrong horse!', stored)).toBe(false);
+  });
+  it('signs up and keeps only a hash', async () => {
+    const f = fake();
+    const out = await handleAuth(post('/api/auth/signup', { username: 'Heemun', password: 'long-enough' }), env, f as never);
+    expect(out.headers.get('set-cookie')).toContain('teum_session=');
+    const body = JSON.parse(calls(f, '/identities').at(-1)![1]!.body as string);
+    expect(body).toMatchObject({ provider: 'local', provider_id: 'heemun', account_id: account });
+    expect(body.secret).toMatch(/^pbkdf2\$600000\$/);
+  });
+  it('refuses a wrong password and short input', async () => {
+    const f = fake([{ account_id: other, secret: await hashPassword('right-password', 1000) }]);
+    expect((await handleAuth(post('/api/auth/password', { username: 'name', password: 'wrong-password' }), env, f as never)).status).toBe(401);
+    expect((await handleAuth(post('/api/auth/password', { username: 'name', password: 'short' }), env, f as never)).status).toBe(400);
+    expect(calls(f, 'merge_accounts')).toHaveLength(0);
+  });
+  it('merges the other account only when signed in', async () => {
+    const f = fake([{ account_id: other, secret: await hashPassword('right-password', 1000) }]);
+    const body = { username: 'name', password: 'right-password', link: true };
+    expect((await handleAuth(post('/api/auth/password', body), env, f as never)).status).toBe(401);
+    expect((await handleAuth(post('/api/auth/password', body, { cookie: await signedIn() }), env, f as never)).status).toBe(200);
+    expect(JSON.parse(calls(f, 'merge_accounts')[0]![1]!.body as string)).toEqual({ keep: account, gone: other });
+  });
+});
+
+describe('oauth', () => {
+  const all = { ...env, GOOGLE_CLIENT_ID: 'g', GOOGLE_CLIENT_SECRET: 's' };
+  const back = async (action: string, state: string, cookies: string, f = fake()) =>
+    ({ f, out: await handleAuth(req(`/api/auth/${action}?code=c&state=${state}`, { headers: { cookie: cookies } }), all, f as never) });
+
+  it('sends to the provider with a state kept in a cookie', async () => {
+    const out = await handleAuth(req('/api/auth/google'), all);
+    const to = new URL(out.headers.get('location')!);
+    expect(to.host).toBe('accounts.google.com');
+    expect(out.headers.get('set-cookie')).toContain(`teum_state=${to.searchParams.get('state')}`);
+  });
+  it('does not turn a failed link into a sign-in', async () => {
+    const out = await handleAuth(req('/api/auth/google?link=1'), all);
+    expect(out.headers.get('location')).toBe('/?login=relogin');
   });
   it('refuses a callback whose state does not match', async () => {
-    const f = vi.fn();
-    const res = await handleAuth(req('/api/auth/callback?code=c&state=a', { headers: { cookie: 'teum_state=b' } }), env, f as never);
-    expect(res.headers.get('location')).toBe('/?login=failed');
+    const { f, out } = await back('callback', 'a', 'teum_state=b');
+    expect(out.headers.get('location')).toBe('/?login=failed');
     expect(f).not.toHaveBeenCalled();
   });
-  it('signs in', async () => {
-    const f = vi.fn(async (u: string) => new Response(JSON.stringify(u.includes('oauth') ? { access_token: 't' } : { id: 7 })));
-    const res = await handleAuth(req('/api/auth/callback?code=c&state=a', { headers: { cookie: 'teum_state=a' } }), env, f as never);
-    expect(res.headers.get('location')).toBe('/?login=done');
-    expect(res.headers.get('set-cookie')).toContain('teum_session=');
+  it('signs in without linking', async () => {
+    const { f, out } = await back('google-callback', 'a', `teum_state=a; ${await signedIn()}`);
+    expect(out.headers.get('location')).toBe('/?login=done');
+    expect(calls(f, 'merge_accounts')).toHaveLength(0);
+  });
+  it('links when that was asked', async () => {
+    const { f, out } = await back('callback', 'a.link', `teum_state=a.link; ${await signedIn()}`);
+    expect(out.headers.get('location')).toBe('/?login=linked');
+    expect(calls(f, 'merge_accounts')).toHaveLength(1);
   });
 });
 
@@ -41,16 +105,16 @@ describe('saved routes', () => {
     expect((await handleSaved(req('/api/saved'), env)).status).toBe(401);
     expect((await handleSaved(new Request('https://teum.test/api/saved'), env)).status).toBe(403);
   });
-  it('stores only the typed words and place ids, for the signed-in user', async () => {
-    const f = vi.fn(async (_u: string, init?: RequestInit) => new Response(init?.method === 'POST' ? null : '[]', { status: init?.method === 'POST' ? 201 : 200 }));
-    const body = JSON.stringify({ name: '등교', places: [{ q: '서울역', id: 'kakao:1', name: 'x', position: [1, 2] }, { current: true }] });
-    const res = await handleSaved(req('/api/saved', { method: 'POST', body, headers: { cookie: await signedIn() } }), env, f as never);
-    expect(res.status).toBe(200);
-    expect(JSON.parse(f.mock.calls[1]![1]!.body as string)).toEqual({ user_id: 7, name: '등교', places: [{ q: '서울역', id: 'kakao:1' }, { current: true }], preference: 'comfort' });
+  it('stores only the typed words, place ids and stay, for the signed-in account', async () => {
+    const f = fake();
+    const places = [{ q: '서울역', id: 'kakao:1', name: 'x', position: [1, 2] }, { current: true, stay: 600 }];
+    const out = await handleSaved(post('/api/saved', { name: '등교', places }, { cookie: await signedIn() }), env, f as never);
+    expect(out.status).toBe(200);
+    expect(JSON.parse(f.mock.calls.at(-1)![1]!.body as string)).toEqual({ account_id: account, name: '등교', places: [{ q: '서울역', id: 'kakao:1' }, { current: true, stay: 600 }], preference: 'comfort' });
   });
-  it('deletes only the user’s own row', async () => {
-    const f = vi.fn(async (_u: string) => new Response(null, { status: 204 }));
+  it('deletes only the account’s own row', async () => {
+    const f = fake();
     await handleSaved(req(`/api/saved?id=${'a'.repeat(36)}`, { method: 'DELETE', headers: { cookie: await signedIn() } }), env, f as never);
-    expect(f.mock.calls[0]![0]).toContain('user_id=eq.7&id=eq.');
+    expect(f.mock.calls.at(-1)![0]).toContain(`account_id=eq.${account}&id=eq.`);
   });
 });
