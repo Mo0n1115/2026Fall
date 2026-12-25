@@ -6,8 +6,8 @@ export interface Stops extends Record<Detent, number> {
   auto: number;
 }
 
-/** Faster than this (px/s) is a flick to the next stop; slower means "leave it here". */
-const FLICK = 600;
+/** Faster than this (px/s) is a flick to the next stop; slower, even without a pause, means "leave it here". */
+export const FLICK = 1000;
 /** Less content than this shows nothing useful, so the panel folds instead. */
 const SLIVER = 72;
 
@@ -42,22 +42,24 @@ export function rubberband(height: number, min: number, max: number): number {
   return height > max ? max + soft(height - max) : height < min ? min - soft(min - height) : height;
 }
 
-const KEY = 'teum:panel';
+/** Guidance needs the map more than a list of routes does, so each keeps its own height. */
+export type PanelUse = 'browse' | 'guide';
+const KEYS: Record<PanelUse, string> = { browse: 'teum:panel', guide: 'teum:panel-guide' };
 
 /** The user's own height as a share of the screen, kept on this device. */
-export function loadPanel(): number | null {
+export function loadPanel(use: PanelUse): number | null {
   try {
-    const share = Number(localStorage.getItem(KEY));
+    const share = Number(localStorage.getItem(KEYS[use]));
     return share > 0.1 && share < 1 ? share : null;
   } catch {
     return null;
   }
 }
 
-export function storePanel(share: number | null) {
+export function storePanel(use: PanelUse, share: number | null) {
   try {
-    if (share === null) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, String(share));
+    if (share === null) localStorage.removeItem(KEYS[use]);
+    else localStorage.setItem(KEYS[use], String(share));
   } catch {
     // Private mode: it lasts until the page is closed.
   }

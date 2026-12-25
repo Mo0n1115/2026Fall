@@ -85,9 +85,6 @@ export function App() {
   const [follow, setFollow] = useState(false);
   const [detent, setDetent] = useState<Detent>('mid');
   const collapsed = detent === 'folded';
-  /** The open height the user set, as a share of the screen; null follows the content. */
-  const [ownHeight, setOwnHeight] = useState(loadPanel);
-  useEffect(() => storePanel(ownHeight), [ownHeight]);
   const [tab, setTab] = useState<Tab>('route');
   const [wantOrigin, setWantOrigin] = useState(false);
   const [origin, setOrigin] = useState<Place | null>(null);
@@ -117,6 +114,10 @@ export function App() {
   // Arrivals/seating come from the provider that produced the routes (real routes → real subway arrivals).
   const dataProvider = load.state === 'done' && load.real && routeProvider ? routeProvider : provider;
   const guiding = guideStep !== null && !!selected;
+  /** The open heights the user set, as shares of the screen; null follows the content. */
+  const [ownHeights, setOwnHeights] = useState(() => ({ browse: loadPanel('browse'), guide: loadPanel('guide') }));
+  const use = guiding ? 'guide' : 'browse';
+  const ownHeight = ownHeights[use];
 
   // The train the user says they boarded.
   const [trainLock, setTrainLock] = useState<{ legIndex: number; trainNo: string } | null>(null);
@@ -368,7 +369,10 @@ export function App() {
     };
   }, [guiding, topSlot]);
 
-  const { handlers: dragHandlers, go: goDetent } = useSheetDrag(sheet, setDetent, setOwnHeight);
+  const { handlers: dragHandlers, go: goDetent } = useSheetDrag(sheet, setDetent, (share) => {
+    setOwnHeights((h) => ({ ...h, [use]: share }));
+    storePanel(use, share);
+  });
 
   const startGuide = (at = 0) => {
     tracker.current = initialTracker;

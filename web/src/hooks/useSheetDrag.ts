@@ -2,7 +2,7 @@ import { animate, type AnimationPlaybackControls } from 'motion';
 import { useRef, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { reducedMotion } from '../components/mapTypes';
-import { restAt, rubberband, type Detent, type Rest, type Stops } from '../components/sheetSnap';
+import { FLICK, restAt, rubberband, type Detent, type Rest, type Stops } from '../components/sheetSnap';
 
 /** Movement before a press counts as a drag rather than a tap. */
 const SLOP = 6;
@@ -86,7 +86,7 @@ export function useSheetDrag(sheet: RefObject<HTMLElement>, setDetent: (d: Deten
     // The spring starts at the finger's speed; it bounces a little only when thrown.
     spring.current = animate(el.offsetHeight, to.height, {
       type: 'spring',
-      bounce: Math.abs(velocity) > 600 ? 0.15 : 0,
+      bounce: Math.abs(velocity) >= FLICK ? 0.15 : 0,
       duration: 0.35,
       velocity,
       onUpdate: (h) => (el.style.height = `${h}px`),

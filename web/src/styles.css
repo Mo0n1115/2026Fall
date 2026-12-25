@@ -107,7 +107,7 @@ button { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
 .sheet[data-dragging] { max-height: none; overflow: hidden; }
 /* Left at a height of the user's choosing. */
 @media (max-width: 899px) {
-  .sheet[data-own][data-detent='mid']:not([data-dragging]) { height: clamp(150px, calc(var(--own-h) * 100dvh), calc(100dvh - var(--top-h, 12px) - 8px)); max-height: none; }
+  .sheet[data-own][data-detent='mid']:not([data-dragging]) { height: clamp(132px, calc(var(--own-h) * 100dvh), calc(100dvh - var(--top-h, 12px) - 8px)); max-height: none; }
 }
 .sheet-top { flex: none; position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 16px 2px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
 .topbar { display: flex; align-items: center; gap: 8px; }
