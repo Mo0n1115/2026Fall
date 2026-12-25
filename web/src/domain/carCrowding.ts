@@ -83,9 +83,15 @@ export interface CarClaim {
 }
 
 /** What to ask the server to share out; null when there is nothing to choose from, or the platform is not known. */
-export function claimFor(leg: TransitLeg, cars: CarChoice[], now: number): CarClaim | null {
+export function claimFor(leg: TransitLeg, cars: CarChoice[]): CarClaim | null {
   const station = nameKey(leg.from.name);
   const boardAt = leg.carLoads?.boardAt ?? 0;
-  if (cars.length < 2 || !leg.wayCode || !LINE4_MEASURED.includes(station) || boardAt < now - SLOT_MS / 2 || boardAt > now + 23 * 3600_000) return null;
+  if (cars.length < 2 || !leg.wayCode || !LINE4_MEASURED.includes(station) || !boardAt) return null;
   return { station, way: leg.wayCode, slot: Math.floor(boardAt / SLOT_MS), cars: cars.map((c) => c.car), loads: cars.map((c) => c.load) };
 }
+
+/** Only rides of the coming day are shared out. A car already given stays, however late the rider is. */
+export const canClaim = (claim: CarClaim, now: number) => {
+  const ahead = claim.slot - Math.floor(now / SLOT_MS);
+  return ahead >= 0 && ahead <= (23 * 3600_000) / SLOT_MS;
+};

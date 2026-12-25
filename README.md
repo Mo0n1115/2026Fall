@@ -235,7 +235,7 @@ repo for ENGL437-00
 | `email_tokens` | 확인·재설정 링크 (30분 유효) |
 | `mail_log`, `signup_log` | 메일 발송과 가입 횟수 제한 |
 | `subway_times` | 서울교통공사 1~9호선 시간표 |
-| `tago_cache` | 조회한 TAGO 시간표 (한 달 보관) |
+| `tago_cache` | 조회한 TAGO 시간표(한 달)와 빠른하차정보(일주일) |
 | `car_claims` | 4호선 칸별 안내 횟수 (역·방향·10분 단위, 탑승 한 시간 뒤부터 삭제) |
 
 모든 테이블은 서버 함수만 접근할 수 있습니다. 전체 구조는 [`web/supabase/schema.sql`](web/supabase/schema.sql)에 있습니다.

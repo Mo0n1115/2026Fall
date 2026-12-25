@@ -60,7 +60,7 @@ create index mail_log_time on public.mail_log (sent_at);
 create table public.signup_log (asked_at timestamptz not null default now());
 create index signup_log_time on public.signup_log (asked_at);
 
--- Openly licensed timetable answers (TAGO), kept for a month.
+-- Openly licensed answers: timetables (TAGO) for a month, doors at the exits (Seoul Metro) for a week.
 create table public.tago_cache (
   cache_key text primary key check (length(cache_key) <= 80),
   rows jsonb not null,

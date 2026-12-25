@@ -21,18 +21,22 @@ function rows(url: string): Promise<ExitRow[]> {
 
 /** Which doors open at the stairs, escalators and lifts of the station where this ride ends. Shows nothing when unknown. */
 export function ExitDoors({ apiBase, leg }: { apiBase: string; leg: TransitLeg }) {
-  const [list, setList] = useState<FacilityDoors[]>([]);
+  const [found, setFound] = useState<{ id: string; list: FacilityDoors[] } | null>(null);
   const line = metroLine(leg);
+  const id = `${line}|${leg.to.name}|${leg.wayCode}`;
   useEffect(() => {
     if (!line) return;
     let live = true;
     rows(`${apiBase}/exits?line=${line}&station=${encodeURIComponent(leg.to.name)}`)
-      .then((all) => live && setList(exitDoors(all, leg)))
+      .then((all) => live && setFound({ id, list: exitDoors(all, leg) }))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [apiBase, line, leg]);
+    // The id stands for the parts of the ride that matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiBase, id]);
+  const list = found?.id === id ? found.list : []; // never another station's doors
   if (!list.length) return null;
   return (
     <div className="exit-doors">

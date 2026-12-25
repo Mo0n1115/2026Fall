@@ -522,7 +522,7 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 
 /* Notice: a small window over the map, closed for good once dismissed. */
 .notice {
-  position: absolute; z-index: 750; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top));
+  position: absolute; z-index: 650; /* under the sheet, so it never covers the search form */ left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top));
   display: flex; align-items: flex-start; gap: 10px; padding: 12px 6px 12px 14px;
   background: var(--surface); border-radius: 16px; box-shadow: var(--shadow);
 }

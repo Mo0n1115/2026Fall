@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { claimFor, eligibleCars, type CarChoice, type CarClaim } from '../domain/carCrowding';
+import { canClaim, claimFor, eligibleCars, type CarChoice, type CarClaim } from '../domain/carCrowding';
 import type { TransitLeg } from '../domain/types';
 
 const WAIT_MS = 1500;
@@ -17,6 +17,7 @@ function claim(apiBase: string, key: string, body: CarClaim): Promise<number | n
       } catch {
         /* asked below */
       }
+      if (!canClaim(body, Date.now())) return null;
       try {
         const res = await fetch(`${apiBase}/car`, {
           method: 'POST',
@@ -44,7 +45,7 @@ function claim(apiBase: string, key: string, body: CarClaim): Promise<number | n
 /** The car to recommend: the emptiest, or another good one when many people were pointed to that. */
 export function useCarChoice(apiBase: string | null, leg: TransitLeg): { choice: CarChoice | null; shared: boolean; waiting: boolean } {
   const cars = leg.carLoads ? eligibleCars(leg.carLoads, leg.fastDoor) : [];
-  const body = apiBase ? claimFor(leg, cars, Date.now()) : null;
+  const body = apiBase ? claimFor(leg, cars) : null;
   const key = body && `${body.station}|${body.way}|${body.slot}`;
   const [answer, setAnswer] = useState<{ key: string; car: number | null } | null>(null);
   useEffect(() => {
