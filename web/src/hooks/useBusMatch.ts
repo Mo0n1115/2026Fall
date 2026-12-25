@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { APART_M, busAlongside, extendTrack, lookAtBuses, type BusLook, type TrackPoint } from '../domain/busMatch';
 import { distanceM } from '../domain/geo';
-import { busesOnLeg, ownBus } from '../domain/departed';
+import { busesOnLeg, OWN_BUS_FROM, ownBus } from '../domain/departed';
 import type { StopPosition } from '../domain/stopProgress';
 import type { LatLng, TransitLeg } from '../domain/types';
 import type { BusPayload } from '../data/realtime/bus';
@@ -62,7 +62,7 @@ export function useBusMatch(apiBase: string, guiding: boolean, ride: string | nu
     const last = w.looks.at(-1);
     if (w.busy || w.tried >= MAX_LOOKS || document.visibilityState === 'hidden') return;
     if (Date.now() - w.at < EVERY_MS || !t.length) return;
-    const moving = place && (place.reached > 0 || !place.stopped);
+    const moving = place && place.reached >= OWN_BUS_FROM;
     if (!moving && t.at(-1)!.timestamp - t[0]!.timestamp < TRACK_MS) return;
     // Waiting in traffic tells nothing new.
     if (last && distanceM(last.user, t.at(-1)!.position) < APART_M) return;

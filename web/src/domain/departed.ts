@@ -1,16 +1,19 @@
 import { gpsStop, type Stop } from './stopProgress';
 import type { LatLng } from './types';
 
+/** Stops to have come before the own bus can be told by its place. */
+export const OWN_BUS_FROM = 2;
+
 /**
  * The user's own bus, by its place on the route: the only one about as many stops along as the user is.
- * A bus position is up to a minute old, so it may still be a little behind. Null when another is close by.
+ * A bus position is up to a minute old, so it may be a little behind but never ahead. Null when another is close by.
  */
 export function ownBus(buses: BusOnLeg[], user: { reached: number; stopped: boolean }): BusOnLeg | null {
-  // Still at the first stop: any bus there may be the one before.
-  if (user.reached === 0 && user.stopped) return null;
+  // Just after boarding the own bus may still be reported at the stop, and the only one listed is the one before.
+  if (user.reached < OWN_BUS_FROM) return null;
   const from = (b: BusOnLeg) => b.at - user.reached;
   const near = buses.filter((b) => from(b) >= -4 && from(b) <= 3);
-  return near.length === 1 && from(near[0]!) >= -2 && from(near[0]!) <= 1 ? near[0]! : null;
+  return near.length === 1 && from(near[0]!) >= -2 && from(near[0]!) <= 0 ? near[0]! : null;
 }
 
 export interface BusOnLeg { vehId: string; plate: string; at: number; stopped: boolean; lowFloor?: boolean }

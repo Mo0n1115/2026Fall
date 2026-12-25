@@ -216,7 +216,8 @@ export function App() {
   if (rideLeg && isTransit(rideLeg) && (clockRide.current.key !== busKey || (reached !== null && clockRide.current.reached !== reached)))
     clockRide.current = { key: busKey, reached, off: now + secondsLeft(rideLeg, reached) * 1000 };
   const offIn = Math.round((clockRide.current.off - now) / 1000);
-  const stopsLeft = rideLeg && isTransit(rideLeg) && busAt && rideLeg.stopList ? rideLeg.stopList.length - 1 - busAt.reached : null;
+  // By the last stop seen, so that a position lost there does not call for a second alert.
+  const stopsLeft = rideLeg?.mode === 'BUS' && rideLeg.stopList && clockRide.current.reached !== null ? rideLeg.stopList.length - 1 - clockRide.current.reached : null;
   // On foot to the destination: by the clock on the server, by position here while the page is open.
   const lastWalk = currentStep?.kind === 'walk' && currentStep.legIndex === selected!.legs.length - 1;
   const [arrivedAt, setArrivedAt] = useState<string | null>(null);

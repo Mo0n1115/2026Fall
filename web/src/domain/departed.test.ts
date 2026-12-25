@@ -26,5 +26,7 @@ it('ownBus is the only one about as far along as the user', () => {
   expect(ownBus([b(4), b(5)], user)).toBeNull(); // two close together
   expect(ownBus([b(0), b(9)], user)).toBeNull();
   expect(ownBus([b(2), b(6)], user)).toBeNull(); // the one behind could be it, reported late
-  expect(ownBus([b(0)], { reached: 0, stopped: true })).toBeNull(); // still at the stop
+  // The one before, while the own bus is still reported at the stop.
+  expect([0, 1].map((reached) => ownBus([b(reached + 1)], { reached, stopped: false }))).toEqual([null, null]);
+  expect(ownBus([b(6)], user)).toBeNull();
 });

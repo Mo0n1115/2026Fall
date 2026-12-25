@@ -196,8 +196,9 @@ export function useRideAlert({ apiBase, ready, ride, seconds, away = seconds, be
   useEffect(() => {
     if (!timed || !id || !apiBase) return;
     const leave = () => {
-      if (document.visibilityState !== 'hidden' || hidden.current <= 0) return;
-      const at = hidden.current;
+      // Not once it was due: it has been said by then.
+      if (document.visibilityState !== 'hidden' || sent.current.due <= Date.now()) return;
+      const at = Math.max(0, Math.round(hidden.current));
       sent.current = { due: Date.now() + at * 1000, at: Date.now() };
       void next(async () => {
         const sub = address.current ?? (await subscription());
@@ -227,7 +228,7 @@ export function useRideAlert({ apiBase, ready, ride, seconds, away = seconds, be
       if (!sub) throw new Error('no-subscription');
       address.current = sub;
       sent.current = { due: Date.now() + left.current * 1000, at: Date.now() };
-      await send('POST', sub, { ride: { ...JSON.parse(id), seconds: Math.max(0, left.current) } });
+      await send('POST', sub, { ride: { ...JSON.parse(id), seconds: Math.max(0, Math.round(left.current)) } });
       if (!live) return;
       setFollowing(id);
       setProblem(null);

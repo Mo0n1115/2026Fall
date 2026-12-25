@@ -1,5 +1,15 @@
 import type { RideAlert } from '../hooks/useRideAlert';
+import { useState } from 'react';
 import { Icon } from './Icon';
+
+const FOLDED = 'teum:alert-folded';
+const wasFolded = () => {
+  try {
+    return localStorage.getItem(FOLDED) === '1';
+  } catch {
+    return false;
+  }
+};
 
 const HINTS = {
   /** Before guidance. */
@@ -39,6 +49,7 @@ const openOutside = () => {
 const canOpen = () => /KAKAOTALK|Android/i.test(navigator.userAgent);
 
 export function RideAlertRow({ alert, hint = 'start', what }: Props) {
+  const [folded, setFolded] = useState(wasFolded);
   if (!alert) return null;
   const { support, on } = alert;
   if (support === 'none') return null;
@@ -75,12 +86,29 @@ export function RideAlertRow({ alert, hint = 'start', what }: Props) {
                   ? '알림을 예약하는 중…'
                   : HINTS[hint]));
 
+  // What went wrong is never folded away.
+  const canFold = on && support === 'ready' && !alert.problem;
+  const fold = () => {
+    setFolded(!folded);
+    try {
+      localStorage.setItem(FOLDED, folded ? '0' : '1');
+    } catch {
+      /* kept for this page only */
+    }
+  };
+
   return (
     <div className={`ride-alert ${on && alert.following ? 'following' : ''}`}>
       <Icon name="bell" filled={on} />
       <p role="status">
-        <b>{on ? '길 안내 알림 켜짐' : '길 안내 알림'}</b>
-        <small>{words}</small>
+        {canFold ? (
+          <button type="button" className="fold" aria-expanded={!folded} aria-label={folded ? '알림 설명 펼치기' : '알림 설명 접기'} onClick={fold}>
+            <b>길 안내 알림 켜짐</b> <Icon name="chevron" size={14} />
+          </button>
+        ) : (
+          <b>{on ? '길 안내 알림 켜짐' : '길 안내 알림'}</b>
+        )}
+        {!(canFold && folded) && <small>{words}</small>}
       </p>
       {support === 'ready' && (
         <button type="button" className={`${on ? 'ghost' : 'primary'} small`} disabled={alert.busy} onClick={on ? alert.turnOff : alert.turnOn}>
