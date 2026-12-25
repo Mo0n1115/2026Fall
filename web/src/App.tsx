@@ -356,7 +356,9 @@ export function App() {
       // The stylesheet places the floating buttons and the desktop column from these.
       el.parentElement!.style.setProperty('--top-h', `${top}px`);
       el.parentElement!.style.setProperty('--sheet-h', `${desktop ? 0 : Math.round(window.innerHeight - r.top)}px`);
-      if (!covered) setInsets(desktop ? { top: 0, right: 0, bottom: 0, left: Math.round(r.right) } : { top, right: 0, bottom: Math.round(window.innerHeight - r.top), left: 0 });
+      // Routes are framed below the notice button, where there is one.
+      const clear = !guiding && el.parentElement!.querySelector('.notice-button') ? 48 : 0;
+      if (!covered) setInsets(desktop ? { top: clear, right: 0, bottom: 0, left: Math.round(r.right) } : { top: top + clear, right: 0, bottom: Math.round(window.innerHeight - r.top), left: 0 });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -511,7 +513,12 @@ export function App() {
       />
 
       <div ref={setTopSlot} className="top-slot" />
-      {TRANSIT_API && <Notice apiBase={TRANSIT_API} hidden={guiding || tab !== 'route'} />}
+      {/* Kept while guiding, only out of sight, so that what was closed stays closed. */}
+      {TRANSIT_API && (
+        <div hidden={guiding}>
+          <Notice apiBase={TRANSIT_API} auto={!guiding && tab === 'route'} />
+        </div>
+      )}
 
       <button
         className={`locate ${follow ? 'on' : ''}`}

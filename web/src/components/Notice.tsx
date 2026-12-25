@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from './Icon';
 
 interface NoticeRow {
@@ -24,59 +25,103 @@ const hiddenToday = (): number[] => {
 };
 
 /**
- * A small window over the map with the notices kept in Supabase (table `notices`). Closed, they
- * are back on the next visit, or tomorrow with 오늘 더 보지 않기. Shows nothing when they cannot be loaded.
+ * The notices kept in Supabase (table `notices`), in a small window over the map. It opens by itself
+ * on the first tab; closed, a button in the same corner opens it again. By itself it is back on the
+ * next visit, or tomorrow with 오늘 더 보지 않기. Shows nothing when there are none or they cannot be loaded.
  */
-export function Notice({ apiBase, hidden }: { apiBase: string; hidden: boolean }) {
+export function Notice({ apiBase, auto }: { apiBase: string; /** May open by itself here. */ auto: boolean }) {
   const [rows, setRows] = useState<NoticeRow[]>([]);
+  /** `asked`: opened with the button, so it shows every notice, on any tab. */
+  const [open, setOpen] = useState<'auto' | 'asked' | null>(null);
   const [notToday, setNotToday] = useState(false);
+  const [put, setPut] = useState<number[]>([]);
+  const still = useReducedMotion();
+  const box = useRef<HTMLElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     let live = true;
     fetch(`${apiBase}/notices`)
       .then(async (res) => {
         const body = (await res.json()) as { notices?: NoticeRow[] };
-        const closed = hiddenToday();
-        if (live && res.ok && Array.isArray(body.notices)) setRows(body.notices.filter((n) => !closed.includes(n.id)));
+        if (!live || !res.ok || !Array.isArray(body.notices)) return;
+        const away = hiddenToday();
+        setRows(body.notices);
+        setPut(away);
+        if (body.notices.some((n) => !away.includes(n.id))) setOpen('auto');
       })
       .catch(() => {});
     return () => {
       live = false;
     };
   }, [apiBase]);
-  if (hidden || !rows.length) return null;
+  useEffect(() => {
+    if (open === 'asked') box.current?.focus();
+  }, [open]);
+  if (!rows.length) return null;
+  const shown = open === 'asked' ? rows : rows.filter((n) => !put.includes(n.id));
+  const visible = open === 'asked' || (open === 'auto' && auto);
+  const ask = () => {
+    setNotToday(rows.every((n) => put.includes(n.id)));
+    setOpen('asked');
+  };
   const close = () => {
-    if (notToday) {
-      try {
-        localStorage.setItem(KEY, JSON.stringify({ day: today(), ids: [...hiddenToday(), ...rows.map((n) => n.id)] }));
-      } catch {
-        /* shown again on the next visit */
-      }
+    const ids = shown.map((n) => n.id);
+    const away = notToday ? [...new Set([...put, ...ids])] : put.filter((id) => !ids.includes(id));
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ day: today(), ids: away }));
+    } catch {
+      /* shown again on the next visit */
     }
-    setRows([]);
+    setPut(away);
+    setOpen(null);
+    // Back to where it opens from, for the keyboard and screen readers.
+    window.setTimeout(() => button.current?.focus({ preventScroll: true }), 0);
   };
   return (
-    <aside className="notice" aria-labelledby="notice-title">
-      <h2 id="notice-title">공지사항</h2>
-      <ul>
-        {rows.map((n) => (
-          <li key={n.id}>
-            <Icon name={ICONS[n.icon] ?? 'alert'} />
-            <p>
-              <strong>{n.title}</strong>
-              {n.body.split(/\r?\n/).map((line, i) => line.trim() && <small key={i}>{line}</small>)}
-            </p>
-          </li>
-        ))}
-      </ul>
-      <footer>
-        <label>
-          <input type="checkbox" checked={notToday} onChange={(e) => setNotToday(e.target.checked)} />
-          오늘 더 보지 않기
-        </label>
-        <button type="button" onClick={close}>
-          닫기
-        </button>
-      </footer>
-    </aside>
+    <>
+      <button ref={button} type="button" className="notice-button" aria-expanded={visible} hidden={visible} onClick={ask}>
+        <Icon name="notice" /> 공지사항
+      </button>
+      <AnimatePresence initial={false}>
+        {visible && (
+          <motion.aside
+            ref={box}
+            key="notice"
+            tabIndex={-1}
+            className={`notice ${open === 'asked' ? 'asked' : ''}`}
+            aria-labelledby="notice-title"
+            onKeyDown={(e) => e.key === 'Escape' && close()}
+            // Out of its button and back into it.
+            style={{ transformOrigin: '0 0' }}
+            initial={still ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={still ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
+            transition={{ type: 'spring', bounce: 0, duration: 0.25 }}
+          >
+            <h2 id="notice-title">공지사항</h2>
+            <ul>
+              {shown.map((n) => (
+                <li key={n.id}>
+                  <Icon name={ICONS[n.icon] ?? 'alert'} />
+                  <p>
+                    <strong>{n.title}</strong>
+                    {n.body.split(/\r?\n/).map((line, i) => line.trim() && <small key={i}>{line}</small>)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <footer>
+              <label>
+                <input type="checkbox" checked={notToday} onChange={(e) => setNotToday(e.target.checked)} />
+                오늘 더 보지 않기
+              </label>
+              <button type="button" onClick={close}>
+                닫기
+              </button>
+            </footer>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

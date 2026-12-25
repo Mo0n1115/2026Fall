@@ -19,6 +19,7 @@ const PATHS = {
   chevron: 'M9.500 6l6 6-6 6',
   seat: 'M7 4v9.500h8.500a1.500 1.500 0 0 1 1.500 1.500v5M7 13.500V20M7 17h10',
   door: 'M5 4h14v16H5zM12 4v16M9.500 12h.01M14.500 12h.01',
+  notice: 'M4 10h4l8-4.500v13L8 14H4zM8 14l1.200 5h2.500l-1.200-3.800M19 9.500a4 4 0 0 1 0 5',
   refresh: 'M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.500 4v4h-4',
 } as const;
 export type IconName = keyof typeof PATHS;
