@@ -30,7 +30,9 @@ const HINTS = {
   noGps: '예상 시간으로 하차를 알려 드립니다. 위치를 켜면 더 정확합니다.',
   /** The bus was found by position: the phone can be put away now. */
   found: '탄 버스를 확인했습니다. 화면을 꺼도 한두 정거장 전에 알려 드립니다.',
-  alight: '내리기 한두 정거장 전과 내려서 걸을 때 알림',
+  alight: '내리기 한 정거장 전과 내려서 걸을 때 알림',
+  /** The server tells a bus's stops less finely than a train's stations. */
+  alightBus: '내리기 한두 정거장 전과 내려서 걸을 때 알림',
   none: '예상 시간으로 하차를 알려 드립니다. 안내 방송도 확인해 주세요.',
 };
 
@@ -82,7 +84,7 @@ export function RideAlertRow({ alert, hint = 'start', what }: Props) {
               ? '승차, 하차, 걷기, 도착을 알려 드립니다. 화면을 켜 두면 더 정확합니다.'
               : hint === 'board' && alert.following
                 ? `${what} · ${HINTS.board}`
-                : (hint === 'board' || hint === 'alight' || hint === 'found' || hint === 'arrive') && !alert.following
+                : (hint === 'board' || hint === 'alight' || hint === 'alightBus' || hint === 'found' || hint === 'arrive') && !alert.following
                   ? '알림을 예약하는 중…'
                   : HINTS[hint]));
 

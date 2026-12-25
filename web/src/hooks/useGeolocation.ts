@@ -14,7 +14,12 @@ export const CHECKING_MS = 20_000;
 /** Nothing heard for this long while watching: the browser has dropped the watch. Shorter than a location stays usable. */
 const SILENT_MS = 25_000;
 
-const once = (options: PositionOptions) => new Promise<GeolocationPosition>((done, fail) => navigator.geolocation.getCurrentPosition(done, fail, options));
+/** Fails on its own a little after the time limit, as a request cut off by leaving the app may never be answered. */
+const once = (options: PositionOptions & { timeout: number }) =>
+  new Promise<GeolocationPosition>((done, fail) => {
+    setTimeout(() => fail(new Error('no answer')), options.timeout + 2_000);
+    navigator.geolocation.getCurrentPosition(done, fail, options);
+  });
 const shown = () =>
   new Promise<void>((done) => {
     const look = () => {

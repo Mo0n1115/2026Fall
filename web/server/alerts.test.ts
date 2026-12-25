@@ -324,10 +324,15 @@ describe('handleTick', () => {
       expect(await said('13')).toEqual([1, 1, true]);
       expect(await said('14')).toEqual([1, 1, true]);
       expect(await said('11')).toEqual([1, 0, false]); // further than the stop says
-      expect(await said('13', '20261225115000')).toEqual([1, 1, true]); // an old report: said all the same
+      expect(await said('11', '20261225115800')).toEqual([1, 1, true]); // two minutes old: the stop is believed
       const listed = [{ routeId: '100100021', stopOrder: 15, vehicles: [{ vehId: '7', message: '3분후[1번째 전]', seconds: 180 }] }] as unknown as BusRouteArrival[];
       const see = (onRoute: Seen | null) => seeBus({ goal: 'ALIGHT', vehicle: '7', told: false }, listed, NOW, NOW, onRoute);
       expect([see({ at: 'ready', left: 2 }), see(null), see({ at: 'gone' })]).toEqual([{ at: 'ready', left: 2 }, { at: 'ready' }, { at: 'ready' }]);
+      // "곧 도착" is said at once, whatever the position says; one that differs gives no number.
+      const at = (onRoute: Seen | null, r: object = {}) => seeBus({ goal: 'ALIGHT', vehicle: '7', told: false, ...r }, [{ ...listed[0]!, vehicles: [{ vehId: '7', message: '곧 도착', seconds: null }] }] as unknown as BusRouteArrival[], NOW, NOW, onRoute);
+      expect([at({ at: 'near' }), at({ at: 'ready', left: 2 }), at({ at: 'ready', left: 1 }), at({ at: 'now' })]).toEqual([{ at: 'ready' }, { at: 'ready' }, { at: 'ready', left: 1 }, { at: 'now' }]);
+      // Only for the rider it was asked for.
+      expect([at({ at: 'ready', left: 1 }, { told: true }), at({ at: 'ready', left: 1 }, { goal: 'BOARD' })]).toEqual([{ at: 'now' }, { at: 'now' }]);
     });
     it('is not guessed at from an old report or without its route', async () => {
       for (const calls of [await run('90'), await run('16', {}, '20261225115000'), await run('16', { before: [] })]) {

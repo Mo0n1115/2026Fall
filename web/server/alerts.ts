@@ -121,10 +121,13 @@ export function seeBus(ride: Pick<Row, 'goal' | 'vehicle' | 'told'>, routes: Bus
   if (!bus && ride.told) return { at: 'gone' };
   if (!bus && onRoute) return onRoute;
   // The arrivals say "[1번째 전]" from two stops ahead on: where the bus is tells one from two.
-  if (bus && onRoute && ['near', 'ready', 'now'].includes(onRoute.at)) return onRoute;
+  // "곧 도착" is never put off by it, nor contradicted.
+  const sure = ride.goal === 'ALIGHT' && !ride.told ? onRoute : null;
+  const soon = !!bus && /곧 도착/.test(bus.message);
+  if (bus && sure && (sure.at === 'now' || (sure.at === 'ready' && !(soon && sure.left === 2)) || (sure.at === 'near' && !soon))) return sure;
   if (!bus) return { at: ride.goal === 'ALIGHT' && now < dueAt + 5 * MINUTE ? 'far' : 'miss' };
   // Told by the stops on its way, not by the time: "곧 도착" may come a stop too early for "get off now".
-  if (/곧 도착/.test(bus.message)) return { at: ride.goal === 'BOARD' || ride.told ? 'now' : 'ready' };
+  if (soon) return { at: ride.goal === 'BOARD' || ride.told ? 'now' : 'ready' };
   const stops = Number(bus.message.match(/\[(\d+)번째 전\]/)?.[1] ?? NaN);
   const left = bus.seconds === null ? NaN : bus.seconds * SECOND;
   if (Number.isNaN(stops) ? left <= ONE_STOP : stops <= 1) return { at: 'ready' };
@@ -363,7 +366,7 @@ async function look(list: Row[], env: AlertEnv, s: Settings, f: typeof fetch, cl
     await Promise.allSettled(
       [...unsure].map(async ([vehicle, route]) => {
         const order = route?.stopOrder;
-        const last = order && (await allowed()) ? await lastStop(vehicle, key, clock(), slow) : null;
+        const last = order && (await allowed()) ? await lastStop(vehicle, key, clock(), slow, listed.has(vehicle) ? MINUTE : undefined) : null;
         const seen = order && last ? seeOnRoute(last, order, clock()) : null;
         if (seen) places.set(vehicle, seen);
       }),

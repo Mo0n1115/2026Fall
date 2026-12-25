@@ -55,14 +55,14 @@ export function readBusPos(body: unknown): Fetched {
   return { rows, ...(code !== '0' && code !== '4' ? { error: `${code} ${String(b?.msgHeader?.headerMsg ?? '')}`.trim() } : {}) };
 }
 
-/** The last stop one Seoul bus came to, in its route's order; null when unknown or not from the last minutes. */
-export async function lastStop(vehId: string, key: string, now: number, f: typeof fetch): Promise<LastStop | null> {
+/** The last stop one Seoul bus came to, in its route's order; null when unknown or older than `maxAge`. */
+export async function lastStop(vehId: string, key: string, now: number, f: typeof fetch, maxAge = 3 * 60_000): Promise<LastStop | null> {
   const { body } = await seoul('bus', vehId, key, f);
   const r = readBusPos(body).rows[0];
   const t = String(r?.dataTm ?? '').match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/);
   const at = t ? Date.parse(`${t[1]}-${t[2]}-${t[3]}T${t[4]}:${t[5]}:${t[6]}+09:00`) : NaN;
   const order = Number(r?.stOrd);
-  return order > 0 && now - at < 3 * 60_000 ? { order, stopped: String(r!.stopFlag) === '1' } : null;
+  return order > 0 && now - at < maxAge ? { order, stopped: String(r!.stopFlag) === '1' } : null;
 }
 
 function guard(request: Request, env: BusEnv): Response | string {
