@@ -55,6 +55,17 @@ export function alightRide(leg: TransitLeg, vehicle: string, next: Pick<AlertRid
   return names.length < 2 ? null : { ...ride, kind: 'SUBWAY', place: leg.line, before: names.slice(-3, -1).reverse() };
 }
 
+/**
+ * What to say on a bus, by the stops left: the phone knows where it is while the page is open, so this
+ * also works for a bus that was not chosen, or that no source can follow.
+ */
+export const busMessage = (stop: string, left: number, after: string) =>
+  left === 1
+    ? { title: '곧 내릴 곳입니다', body: `한 정거장 뒤 ${stop}에서 내리세요` }
+    : left === 0
+      ? { title: '지금 내리세요', body: after ? `${stop}에 도착합니다. ${after}` : `${stop}에 도착합니다` }
+      : null;
+
 /** What comes after getting off, in words that name no searched place: those may not be stored. */
 export function afterRide(route: Route, legIndex: number): Pick<AlertRide, 'after' | 'walk'> {
   const leg = route.legs[legIndex]!, next = route.legs[legIndex + 1], then = route.legs[legIndex + 2];

@@ -13,8 +13,10 @@ const HINTS = {
   board: '한 정거장 전에 알림',
   /** On a vehicle that is not known. */
   pick: '탄 차량을 골라야 하차 알림을 보낼 수 있습니다',
-  /** A bus that left is no longer in the list of arrivals. */
-  pickBus: '버스는 타기 전에 탑승을 눌러야 하차 알림을 보낼 수 있습니다',
+  /** On a Seoul bus that is not known, and on one that cannot be followed: by the phone's own position. */
+  pickBus: '이 화면을 켜 두면 GPS로 알립니다. 화면을 꺼도 받으려면 탄 버스를 골라 주세요.',
+  gps: '이 화면을 켜 두면 GPS로 하차를 알려 드립니다',
+  noGps: '위치를 켜면 GPS로 하차를 알려 드립니다',
   alight: '내리기 한 정거장 전과 내려서 걸을 때 알림',
   none: '이 구간은 하차 알림을 보낼 수 없습니다. 안내 방송을 확인해 주세요.',
 };

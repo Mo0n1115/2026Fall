@@ -33,6 +33,14 @@ const support = (): AlertSupport =>
 const bytes = (base64url: string) => Uint8Array.from(atob(base64url.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const sameKey = (a: ArrayBuffer | null | undefined, b: Uint8Array) => !!a && a.byteLength === b.length && new Uint8Array(a).every((x, i) => x === b[i]);
 
+/** Shown by the page itself, without the server: for what the phone sees while the page is open. */
+function show(title: string, body: string) {
+  void navigator.serviceWorker
+    .getRegistration('/sw.js')
+    .then((r) => r?.showNotification(title, { body, icon: '/icon-192.png', tag: 'teum-ride', renotify: true, lang: 'ko' } as NotificationOptions))
+    .catch(() => {});
+}
+
 export interface RideAlert {
   support: AlertSupport;
   on: boolean;
@@ -42,6 +50,8 @@ export interface RideAlert {
   problem: string | null;
   turnOn(): void;
   turnOff(): void;
+  /** Says something now, unless the server says it already. */
+  say(message: { title: string; body: string }): void;
 }
 
 /** Whether the user turned the alerts on, without waiting for the hook. */
@@ -200,12 +210,13 @@ export function useRideAlert({ apiBase, ready, ride, seconds, better, arrived, h
   // Seen by the phone itself, so said at once and without the server.
   useEffect(() => {
     if (!on || !arrived) return;
-    void navigator.serviceWorker
-      .getRegistration('/sw.js')
-      .then((r) => r?.showNotification('목적지에 도착했습니다', { body: '틈에서 안내를 마쳐 주세요', icon: '/icon-192.png', tag: 'teum-ride', lang: 'ko' }))
-      .catch(() => {});
+    show('목적지에 도착했습니다', '틈에서 안내를 마쳐 주세요');
   }, [on, arrived]);
 
   // Without a key the server has no alerts, and nothing is offered.
-  return key ? { support: state, on, following: !!id && following === id, busy, problem, turnOn: () => void turnOn(), turnOff } : null;
+  const isFollowing = !!id && following === id;
+  const say: RideAlert['say'] = (m) => {
+    if (on && !isFollowing) show(m.title, m.body);
+  };
+  return key ? { support: state, on, following: isFollowing, busy, problem, turnOn: () => void turnOn(), turnOff, say } : null;
 }

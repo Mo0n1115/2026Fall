@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterRide, alertSupport, alightRide, boardRide, nearStop, secondsLeft } from './rideAlert';
+import { afterRide, busMessage, alertSupport, alightRide, boardRide, nearStop, secondsLeft } from './rideAlert';
 import type { ArrivalSnapshot, Route, TransitLeg, Vehicle } from './types';
 
 const browser = { userAgent: '', touchPoints: 5, standalone: false, push: true, permission: 'default' as const };
@@ -45,6 +45,15 @@ describe('alightRide', () => {
     expect(alightRide({ ...bus, alightArsId: undefined }, '111')).toBeNull();
   });
   it('counts the time left by the stations still to go', () => expect([secondsLeft(subway, null), secondsLeft(subway, 3)]).toEqual([600, 150]));
+});
+
+it('says when to get off a bus by the stops left', () => {
+  expect([3, 2, 1, 0].map((n) => busMessage('안암역', n, '목적지까지 걸으세요 · 약 3분'))).toEqual([
+    null, null,
+    { title: '곧 내릴 곳입니다', body: '한 정거장 뒤 안암역에서 내리세요' },
+    { title: '지금 내리세요', body: '안암역에 도착합니다. 목적지까지 걸으세요 · 약 3분' },
+  ]);
+  expect(busMessage('안암역', 0, '')!.body).toBe('안암역에 도착합니다');
 });
 
 describe('afterRide', () => {

@@ -5,7 +5,7 @@ import { BusInfo } from './BusInfo';
 import { remainingSeconds } from '../domain/eta';
 import { BusName } from './BusName';
 import { DepartedBus } from './DepartedBus';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { gpsStop, type StopPosition } from '../domain/stopProgress';
 import { StopList } from './StopList';
@@ -15,7 +15,7 @@ import { Timetable } from './Timetable';
 import { useBusFix } from '../hooks/useBusFix';
 import { BUS_MAX_AGE_MS } from '../data/realtime/busPosition';
 import type { GuideStep } from '../domain/guidance';
-import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
+import type { ArrivalSnapshot, Route, SeatingSnapshot, TransitLeg } from '../domain/types';
 import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
 import type { Tracking } from '../hooks/useTrainTracking';
 import { ArrivalText, LiveCongestion } from './Badges';
@@ -24,7 +24,7 @@ import { inkOn } from '../domain/lineColors';
 import { isTransit } from '../domain/types';
 import { RideAlertRow } from './RideAlertRow';
 import type { RideAlert } from '../hooks/useRideAlert';
-import { alightRide } from '../domain/rideAlert';
+import { afterRide, alightRide, busMessage } from '../domain/rideAlert';
 import { ExitDoors } from './ExitDoors';
 import { BoardingPosition } from './Seating';
 
@@ -87,6 +87,14 @@ function GpsLine({ geo, now }: { geo: Props['geo']; now: number }) {
   );
 }
 
+function rideHint(leg: TransitLeg, p: Props) {
+  const followed = !!alightRide(leg, '0');
+  if (followed && (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId)) return 'alight';
+  if (leg.mode === 'SUBWAY') return followed ? 'pick' : 'none';
+  if (!leg.stopList) return 'none';
+  return !p.geo.active ? 'noGps' : followed ? 'pickBus' : 'gps';
+}
+
 export function GuidePanel(p: Props) {
   const s = p.steps[p.step]!;
   const leg = p.route.legs[s.legIndex]!;
@@ -119,7 +127,16 @@ export function GuidePanel(p: Props) {
   }
   const left = stops && at ? stops.length - 1 - at.reached : null;
   const lost = !!stops && !at && seen.current.index >= 0;
-  const title = left === null ? (lost ? `${leg.to.name} 하차` : s.title) : left === 1 ? '다음 역에서 내리세요' : left > 0 ? `${left}정거장 후 ${leg.to.name} 하차` : `${leg.to.name} 도착 · 내리세요`;
+  // On a bus the phone itself sees when to get off; said once for each.
+  const busLeft = leg.mode === 'BUS' && left !== null && left <= 1 ? left : null;
+  const told = useRef('');
+  useEffect(() => {
+    if (busLeft === null || !isTransit(leg) || told.current === `${rideKey}:${busLeft}`) return;
+    told.current = `${rideKey}:${busLeft}`;
+    navigator.vibrate?.(busLeft === 0 ? [200, 100, 200] : 200);
+    p.alert?.say(busMessage(leg.to.name, busLeft, afterRide(p.route, s.legIndex).after)!);
+  }, [busLeft, rideKey]); // eslint-disable-line
+  const title = left === null ? (lost ? `${leg.to.name} 하차` : s.title) : left === 1 ? (leg.mode === 'BUS' ? '다음 정류장에서 내리세요' : '다음 역에서 내리세요') : left > 0 ? `${left}정거장 후 ${leg.to.name} 하차` : `${leg.to.name} 도착 · 내리세요`;
 
   // Alighting time from the stops still to go, assuming they are evenly spaced in time.
   const alightIn = stops && left !== null && left > 0 && stops.length > 1 ? (leg.duration * left) / (stops.length - 1) : null;
@@ -192,7 +209,7 @@ export function GuidePanel(p: Props) {
           p.headSlot,
         )}
 
-      {isTransit(leg) && s.kind === 'ride' && <RideAlertRow alert={p.alert} hint={!alightRide(leg, '0') ? 'none' : (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId) ? 'alight' : leg.mode === 'BUS' ? 'pickBus' : 'pick'} />}
+      {isTransit(leg) && s.kind === 'ride' && <RideAlertRow alert={p.alert} hint={rideHint(leg, p)} />}
       {p.nearBoarding ? (
         <RideAlertRow alert={p.alert} hint={p.waitingFor ? 'board' : 'wait'} what={p.waitingFor} />
       ) : (
