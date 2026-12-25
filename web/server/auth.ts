@@ -1,7 +1,8 @@
 /**
- * Sign-in (Kakao, Google, or a user name with a password) and saved routes. An account can have
- * several ways in; another one is added only by signing in with it while already signed in, never by
- * matching an e-mail or a name. No profile is stored, and an e-mail only if a password user adds one to recover the password; the display name stays in the signed
+ * Sign-in and saved routes. Every account has a user name with a password; Kakao and Google can be
+ * connected to it and then sign in too. A Kakao or Google user without a user name is not signed in
+ * but kept in a short-lived cookie until one is made, or an existing one is signed in to, on the
+ * screen that follows. Nothing is ever connected by matching an e-mail or a name. No profile is stored, and an e-mail only if a password user adds one to recover the password; the display name stays in the signed
  * session cookie and provider tokens are dropped right after sign-in. A saved place is the text the
  * user typed and Kakao's place id: Kakao does not allow keeping its search results, and ODsay does
  * not allow keeping routes, so both are looked up again when opened.
@@ -20,6 +21,8 @@ export interface AuthEnv extends ProxyEnv, StoreEnv, MailEnv {
 
 const SESSION = 'teum_session';
 const STATE = 'teum_state';
+const JOIN = 'teum_join';
+const JOIN_S = 30 * 60;
 const MONTH_S = 30 * 24 * 3600;
 export const MAX_SAVED = 20;
 
@@ -81,26 +84,37 @@ const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const encoder = new TextEncoder();
 // The signing key is derived from the database secret, so there is no extra setting to manage.
-const hmacKey = (secret: string) => crypto.subtle.importKey('raw', encoder.encode(`teum-session:${secret}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+// Each kind of cookie has its own key, so one never passes for the other.
+const hmacKey = (secret: string, kind = 'session') => crypto.subtle.importKey('raw', encoder.encode(`teum-${kind}:${secret}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 
 interface Session { a: string; n: string; exp: number; v?: number }
 
-export async function sealSession(session: Session, secret: string): Promise<string> {
-  const body = b64(encoder.encode(JSON.stringify(session)));
-  return `${body}.${b64(new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(body))))}`;
-}
+/** A Kakao or Google user (`p`, `i`) called `n` who has signed in there but has no user name here yet. */
+export interface Joining { p: Provider; i: string; n: string; exp: number }
 
-export async function openSession(token: string, secret: string, now = Date.now()): Promise<Session | null> {
+async function seal(value: object, secret: string, kind?: string): Promise<string> {
+  const body = b64(encoder.encode(JSON.stringify(value)));
+  return `${body}.${b64(new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(secret, kind), encoder.encode(body))))}`;
+}
+async function unseal<T extends { exp: number }>(token: string, secret: string, now: number, kind?: string): Promise<T | null> {
   const [body, mac] = token.split('.');
   if (!body || !mac) return null;
   try {
-    if (!(await crypto.subtle.verify('HMAC', await hmacKey(secret), unb64(mac), encoder.encode(body)))) return null;
-    const s = JSON.parse(new TextDecoder().decode(unb64(body))) as Session;
-    return typeof s.a === 'string' && /^[0-9a-f-]{36}$/.test(s.a) && s.exp * 1000 > now ? s : null;
+    if (!(await crypto.subtle.verify('HMAC', await hmacKey(secret, kind), unb64(mac), encoder.encode(body)))) return null;
+    const value = JSON.parse(new TextDecoder().decode(unb64(body))) as T;
+    return value.exp * 1000 > now ? value : null;
   } catch {
     return null;
   }
 }
+
+export const sealSession = (session: Session, secret: string) => seal(session, secret);
+export async function openSession(token: string, secret: string, now = Date.now()): Promise<Session | null> {
+  const s = await unseal<Session>(token, secret, now);
+  return s && typeof s.a === 'string' && /^[0-9a-f-]{36}$/.test(s.a) ? s : null;
+}
+export const sealJoining = (joining: Joining, secret: string) => seal(joining, secret, 'join');
+const openJoining = (token: string, secret: string) => unseal<Joining>(token, secret, Date.now(), 'join');
 
 const cookie = (request: Request, name: string) =>
   (request.headers.get('cookie') ?? '').split(';').map((c) => c.trim()).find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1) ?? '';
@@ -115,6 +129,10 @@ const signedIn = async (call: Db, account: string, name: string, secret: string)
   const [row] = await rows<{ session_version: number }>(call, `accounts?id=eq.${account}&select=session_version`);
   return setCookie(SESSION, await sealSession({ a: account, n: name.slice(0, 30), exp: Math.floor(Date.now() / 1000) + MONTH_S, v: row?.session_version ?? 0 }, secret), MONTH_S);
 };
+
+const accountOf = async (call: Db, provider: Provider, id: string) =>
+  (await rows<{ account_id: string }>(call, `identities?provider=eq.${provider}&provider_id=eq.${id}&select=account_id`))[0]?.account_id ?? null;
+const hasUsername = async (call: Db, account: string) => (await rows(call, `identities?account_id=eq.${account}&provider=eq.local&select=provider_id&limit=1`)).length > 0;
 
 /** Asks the provider who signed in: a stable id and a display name. */
 async function whoIs(provider: Provider, s: Settings, code: string, redirectUri: string, f: typeof fetch): Promise<{ id: string; name: string } | null> {
@@ -152,10 +170,12 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
   const action = url.pathname.split('/').pop() ?? '';
   const s = settings(env);
   const session = s && (await openSession(cookie(request, SESSION), s.secret));
+  const joining = s && (await openJoining(cookie(request, JOIN), s.secret));
 
   if (action === 'me' && request.method === 'GET') {
     if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
     const methods = { kakao: !!s?.kakao, google: !!s?.google, password: !!s, email: !!s && !!env.RESEND_API_KEY?.trim() };
+    const waiting = joining ? { joining: { provider: joining.p, name: joining.n } } : {};
     try {
       const list = session ? await liveIdentities(db(s!, f), session) : [];
       // An address still waiting for its link to be pressed is shown too, so it does not look lost.
@@ -163,14 +183,14 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
         list
           .filter((i) => i.provider === 'local')
           .map(async (i) => {
-            const [waiting] = await rows<{ email: string }>(db(s!, f), `email_tokens?purpose=eq.verify&username=eq.${i.provider_id}&expires_at=gt.now&select=email&order=expires_at.desc&limit=1`);
-            return { username: i.provider_id, email: i.email, pending: waiting?.email ?? null };
+            const [unconfirmed] = await rows<{ email: string }>(db(s!, f), `email_tokens?purpose=eq.verify&username=eq.${i.provider_id}&expires_at=gt.now&select=email&order=expires_at.desc&limit=1`);
+            return { username: i.provider_id, email: i.email, pending: unconfirmed?.email ?? null };
           }),
       );
       const user = list.length ? { name: session!.n, providers: [...new Set(list.map((i) => i.provider))], local } : null;
-      return json({ configured: !!s, methods, user });
+      return json({ configured: !!s, methods, user, ...waiting });
     } catch {
-      return json({ configured: !!s, methods, user: null });
+      return json({ configured: !!s, methods, user: null, ...waiting });
     }
   }
   if (action === 'logout' || POSTS.includes(action)) {
@@ -179,11 +199,12 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
     if (action === 'logout') {
       const res = json({ ok: true });
       res.headers.append('Set-Cookie', setCookie(SESSION, '', 0));
+      res.headers.append('Set-Cookie', setCookie(JOIN, '', 0));
       return res;
     }
     if (!s) return json({ error: 'server-missing-key' }, 500);
     const call = db(s, f);
-    if (action === 'signup' || action === 'password') return passwordAction(action, request, env, s, session, call, f);
+    if (action === 'signup' || action === 'password') return passwordAction(action, request, env, s, session, joining, call, f);
     if (!env.RESEND_API_KEY?.trim()) return json({ error: 'mail-off' }, 503);
     return mailAction(action, request, env, session, call, f, later);
   }
@@ -216,13 +237,17 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
     const who = await whoIs(oauth.provider, s, code, redirectUri, f);
     if (!who) return done('failed');
     const call = db(s, f);
-    const account = (await rpc(call, 'ensure_identity', { p_provider: oauth.provider, p_id: who.id })) as string;
     if (state.endsWith('.link')) {
       if (!session || !(await liveIdentities(call, session)).length) return done('relogin');
+      const account = (await rpc(call, 'ensure_identity', { p_provider: oauth.provider, p_id: who.id })) as string;
       await rpc(call, 'merge_accounts', { keep: session.a, gone: account });
       return done('linked');
     }
-    return done('done', await signedIn(call, account, who.name, s.secret));
+    const account = await accountOf(call, oauth.provider, who.id);
+    if (account && (await hasUsername(call, account))) return done('done', await signedIn(call, account, who.name, s.secret), setCookie(JOIN, '', 0));
+    // No user name yet: nothing is stored and nobody is signed in until there is one.
+    const token = await sealJoining({ p: oauth.provider, i: who.id, n: who.name.slice(0, 30), exp: Math.floor(Date.now() / 1000) + JOIN_S }, s.secret);
+    return done('join', setCookie(JOIN, token, JOIN_S), setCookie(SESSION, '', 0));
   } catch {
     return done('failed');
   }
@@ -231,19 +256,28 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
 /**
  * `signup` makes a user name and password: a new account, or one more way into the signed-in one.
  * `password` signs in with them, or with `link` moves that account into the signed-in one.
+ * With `join` either one also connects the Kakao or Google user waiting in the cookie. It has to be
+ * asked for: a cookie someone left on a shared device must not attach them to the next person's account.
  */
-async function passwordAction(action: string, request: Request, env: AuthEnv, s: Settings, session: Session | null, call: Db, f: typeof fetch): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { username?: unknown; password?: unknown; link?: unknown; email?: unknown } | null;
+async function passwordAction(action: string, request: Request, env: AuthEnv, s: Settings, session: Session | null, joining: Joining | null, call: Db, f: typeof fetch): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { username?: unknown; password?: unknown; link?: unknown; join?: unknown; email?: unknown } | null;
   const username = typeof body?.username === 'string' ? body.username.trim().toLowerCase() : '';
   const password = typeof body?.password === 'string' ? body.password : '';
-  const link = body?.link === true;
+  const join = body?.join === true;
+  const link = !join && body?.link === true;
   if (!/^[a-z0-9_]{4,20}$/.test(username)) return json({ error: 'bad-username' }, 400);
   if (password.length < 8 || password.length > 128) return json({ error: 'bad-password' }, 400);
   const email = action === 'signup' && body?.email ? cleanEmail(body.email) : null;
   if (action === 'signup' && body?.email && !email) return json({ error: 'bad-email' }, 400);
   if (link && !session) return json({ error: 'login-required' }, 401);
+  if (join && !joining) return json({ error: 'join-expired' }, 401);
   try {
     if (link && !(await liveIdentities(call, session!)).length) return json({ error: 'login-required' }, 401);
+    /** The account of the user waiting in the cookie, made if there is none; null when it has a user name by now. */
+    const joined = async () => {
+      const id = (await rpc(call, 'ensure_identity', { p_provider: joining!.p, p_id: joining!.i })) as string;
+      return (await hasUsername(call, id)) ? null : id;
+    };
     let account: string;
     if (action === 'signup') {
       if ((await rows(call, `identities?provider=eq.local&provider_id=eq.${username}&select=account_id`)).length) return json({ error: 'taken' }, 409);
@@ -251,12 +285,17 @@ async function passwordAction(action: string, request: Request, env: AuthEnv, s:
       if ((await rpc(call, 'claim_signup', {})) !== true) return json({ error: 'signup-limit' }, 429);
       if (link) {
         account = session!.a;
+      } else if (join) {
+        // Its own account, so what a Kakao or Google user saved before user names came stays theirs.
+        const own = await joined();
+        if (!own) return json({ error: 'join-expired' }, 409);
+        account = own;
       } else {
         account = (await rows<{ id: string }>(call, 'accounts', { method: 'POST', body: '{}', headers: { Prefer: 'return=representation' } }))[0]!.id;
       }
       const res = await call('identities', { method: 'POST', body: JSON.stringify({ provider: 'local', provider_id: username, account_id: account, secret: await hashPassword(password) }) });
       if (!res.ok) {
-        if (!link) await call(`accounts?id=eq.${account}`, { method: 'DELETE' });
+        if (!link && !join) await call(`accounts?id=eq.${account}`, { method: 'DELETE' });
         return res.status === 409 ? json({ error: 'taken' }, 409) : json({ error: 'database' }, 502);
       }
     } else {
@@ -266,11 +305,17 @@ async function passwordAction(action: string, request: Request, env: AuthEnv, s:
       account = found[0].account_id;
       await call(`identities?provider=eq.local&provider_id=eq.${username}`, { method: 'PATCH', body: JSON.stringify({ attempts: 0, locked_until: null }) });
       if (link) await rpc(call, 'merge_accounts', { keep: session!.a, gone: account });
+      if (join) {
+        const own = await joined();
+        if (!own) return json({ error: 'join-expired' }, 409);
+        await rpc(call, 'merge_accounts', { keep: account, gone: own });
+      }
     }
     // The account stands even when the mail cannot be sent; the address can be added again later.
     const sent = email && env.RESEND_API_KEY?.trim() ? await mailLink(env, call, f, 'verify', username, email) : null;
     const out = json({ ok: true, ...(email ? { mail: sent ? 'sent' : 'failed' } : {}) });
     if (!link) out.headers.append('Set-Cookie', await signedIn(call, account, username, s.secret));
+    out.headers.append('Set-Cookie', setCookie(JOIN, '', 0));
     return out;
   } catch {
     return json({ error: 'database' }, 502);

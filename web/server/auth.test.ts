@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { handleAuth, handleSaved, openSession, sealSession } from './auth';
+import { handleAuth, handleSaved, openSession, sealJoining, sealSession, type Joining } from './auth';
 import { checkPassword, hashPassword } from './password';
 
 const env = { KAKAO_REST_API_KEY: 'k', SUPABASE_URL: 'https://abc.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'secret' };
@@ -12,7 +12,7 @@ const res = (body: unknown, status = 200) => new Response(JSON.stringify(body), 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) => req(path, { method: 'POST', body: JSON.stringify(body), headers });
 
 /** A stand-in for Kakao, Google and the database. */
-const fake = (claim: unknown = [], room = true) =>
+const fake = (claim: unknown = [], room = true, social: { known: boolean; named: boolean } = { known: true, named: true }) =>
   vi.fn(async (u: string, init?: RequestInit) => {
     if (u.includes('/token')) return res({ access_token: 't' });
     if (u.includes('kapi.kakao.com')) return res({ id: 7 });
@@ -20,6 +20,8 @@ const fake = (claim: unknown = [], room = true) =>
     if (u.includes('rpc/ensure_identity')) return res(other);
     if (u.includes('rpc/claim_attempt')) return res(claim);
     if (u.includes('rpc/merge_accounts')) return new Response(null, { status: 204 });
+    if (u.includes('&provider=eq.local&select=provider_id')) return res(social.named ? [{ provider_id: 'name' }] : []);
+    if (/provider=eq\.(kakao|google)&provider_id/.test(u)) return res(social.known ? [{ account_id: other }] : []);
     if (u.includes('identities?account_id')) return res([{ provider: 'kakao', provider_id: '7', email: null, accounts: { session_version: 0 } }, { provider: 'local', provider_id: 'name', email: null, accounts: { session_version: 0 } }]);
     if (u.includes('accounts?id')) return res([{ session_version: 0 }]);
     if (u.includes('identities?provider=eq.local&email=')) return res(u.includes('known') ? [{ provider_id: 'name' }] : []);
@@ -110,6 +112,65 @@ describe('oauth', () => {
     const { f, out } = await back('callback', 'a.link', `teum_state=a.link; ${await signedIn()}`);
     expect(out.headers.get('location')).toBe('/?login=linked');
     expect(calls(f, 'merge_accounts')).toHaveLength(1);
+  });
+});
+
+describe('a Kakao or Google user without a user name', () => {
+  const all = { ...env, GOOGLE_CLIENT_ID: 'g', GOOGLE_CLIENT_SECRET: 's' };
+  const waiting = async (over: Partial<Joining> = {}) => `teum_join=${await sealJoining({ p: 'kakao', i: '7', n: '희문', exp: 4e9, ...over }, 'secret')}`;
+  const writes = (f: ReturnType<typeof fake>) => f.mock.calls.filter(([u, i]) => u.includes('supabase') && i?.method && i.method !== 'GET').map(([u]) => u);
+  const me = async (cookies: string) => (await (await handleAuth(req('/api/auth/me', { headers: { cookie: cookies } }), env, fake() as never)).json()) as { user: unknown; joining?: unknown };
+  const join = async (action: string, social: { known: boolean; named: boolean }, cookies: string, body: object = { join: true }) => {
+    const f = fake([{ account_id: account, secret: await hashPassword('long-enough', 1000) }], true, social);
+    return { f, out: await handleAuth(post(`/api/auth/${action}`, { username: 'heemun', password: 'long-enough', ...body }, { cookie: cookies }), env, f as never) };
+  };
+  const added = (f: ReturnType<typeof fake>) => calls(f, '/identities').filter(([, i]) => i?.method === 'POST').map(([, i]) => JSON.parse(i!.body as string).account_id);
+
+  it.each([[false], [true]])('is sent to make one, with nothing stored and nobody signed in (known before: %s)', async (known) => {
+    const f = fake([], true, { known, named: false });
+    const out = await handleAuth(req('/api/auth/callback?code=c&state=a', { headers: { cookie: 'teum_state=a' } }), all, f as never);
+    expect(out.headers.get('location')).toBe('/?login=join');
+    expect(out.headers.getSetCookie().find((c) => c.startsWith('teum_session='))).toMatch(/^teum_session=;/);
+    expect(writes(f)).toEqual([]);
+    const kept = out.headers.getSetCookie().find((c) => c.startsWith('teum_join='))!;
+    expect(kept).toContain('HttpOnly');
+    expect(await me(kept.split(';')[0]!)).toMatchObject({ user: null, joining: { provider: 'kakao' } });
+  });
+  it('gets the new user name on its own account, and is signed in', async () => {
+    const { f, out } = await join('signup', { known: true, named: false }, await waiting());
+    expect(out.status).toBe(200);
+    expect(JSON.parse(calls(f, 'ensure_identity')[0]![1]!.body as string)).toEqual({ p_provider: 'kakao', p_id: '7' });
+    expect(added(f)).toEqual([other]);
+    const [session, cleared] = out.headers.getSetCookie();
+    expect(await openSession(session!.slice('teum_session='.length).split(';')[0]!, 'secret')).toMatchObject({ a: other, n: 'heemun' });
+    expect(cleared).toMatch(/^teum_join=;/);
+  });
+  it('can be connected to a user name there already is', async () => {
+    const { f, out } = await join('password', { known: true, named: false }, await waiting());
+    expect(out.status).toBe(200);
+    expect(JSON.parse(calls(f, 'merge_accounts')[0]![1]!.body as string)).toEqual({ keep: account, gone: other });
+  });
+  it('is not connected unless that was asked', async () => {
+    const { f, out } = await join('signup', { known: true, named: false }, await waiting(), {});
+    expect([out.status, calls(f, 'ensure_identity').length, added(f)]).toEqual([200, 0, [account]]);
+  });
+  it('is not connected twice', async () => {
+    for (const action of ['signup', 'password']) {
+      const { f, out } = await join(action, { known: true, named: true }, await waiting());
+      expect([out.status, added(f), calls(f, 'merge_accounts').length]).toEqual([409, [], 0]);
+    }
+  });
+  it('needs its own cookie, still valid', async () => {
+    const session = (await signedIn()).replace('teum_session', 'teum_join');
+    for (const c of ['', session, await waiting({ exp: 100 })]) {
+      const { f, out } = await join('signup', { known: false, named: false }, c);
+      expect([out.status, writes(f)]).toEqual([401, []]);
+    }
+    expect(await openSession((await waiting()).slice('teum_join='.length), 'secret')).toBeNull();
+  });
+  it('is forgotten when cancelled', async () => {
+    const out = await handleAuth(post('/api/auth/logout', {}, { cookie: await waiting() }), env, fake() as never);
+    expect(out.headers.getSetCookie().some((c) => c.startsWith('teum_join=;'))).toBe(true);
   });
 });
 

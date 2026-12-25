@@ -86,7 +86,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
     void refresh().then(() => {
       if (login === 'linked') setNotice('로그인 방법을 연결했어요');
       else if (login === 'relogin') setMessage('다시 로그인한 뒤 연결해 주세요');
-      else if (login && login !== 'done') setMessage('로그인하지 못했어요 · 다시 시도해 주세요');
+      else if (login && login !== 'done' && login !== 'join') setMessage('로그인하지 못했어요 · 다시 시도해 주세요');
     });
   }, [refresh, onTab]);
 
@@ -162,7 +162,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
           </>
         ) : (
           <>
-            <SignIn apiBase={apiBase} me={me} onDone={(n) => void refresh().then(() => setNotice(n ?? null))} />
+            <SignIn apiBase={apiBase} me={me} onDone={(n) => void refresh().then(() => setNotice(n ?? null))} onCancel={() => void send('/auth/logout', { method: 'POST' }).then((ok) => (ok ? refresh() : undefined))} />
             {message && <p className="error" role="alert">{message}</p>}
           </>
         )}

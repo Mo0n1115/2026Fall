@@ -558,3 +558,6 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 
 /* The results tab before anything was searched */
 .no-result { display: grid; gap: 14px; justify-items: center; padding: 28px 16px; text-align: center; color: var(--muted); font-weight: 600; }
+
+/* Under the form that gives a Kakao or Google user a user name */
+.join-links { display: flex; justify-content: center; gap: 8px; }

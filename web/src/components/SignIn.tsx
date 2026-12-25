@@ -6,6 +6,8 @@ export interface Me {
   configured: boolean;
   methods: { kakao: boolean; google: boolean; password: boolean; email?: boolean };
   user: { name: string; providers: Provider[]; local?: { username: string; email: string | null; pending?: string | null }[] } | null;
+  /** Signed in at Kakao or Google, but without a user name here yet. */
+  joining?: { provider: 'kakao' | 'google'; name: string };
 }
 
 const ERRORS: Record<string, string> = {
@@ -16,14 +18,20 @@ const ERRORS: Record<string, string> = {
   'bad-email': '이메일 주소를 확인해 주세요',
   'wrong-login': '아이디 또는 비밀번호가 맞지 않아요 · 5번 틀리면 15분 뒤에 다시 시도할 수 있어요',
   'login-required': '다시 로그인해 주세요',
+  'join-expired': '연결하지 못했어요 · 취소하고 카카오나 Google 로그인을 다시 눌러 주세요',
 };
 export const NAMES: Record<Provider, string> = { kakao: '카카오', google: 'Google', local: '아이디' };
 const MERGE = '연결할 계정에 저장한 경로는 지금 계정으로 옮겨지고, 되돌릴 수 없어요.';
 
-/** User name and password: sign in or sign up, and with `link` add it to the signed-in account. */
-function PasswordForm({ apiBase, link, mail, onDone }: { apiBase: string; link: boolean; mail: boolean; onDone(notice?: string): void }) {
+/**
+ * User name and password: sign in or sign up. `link` adds it to the signed-in account; `join` connects
+ * the Kakao or Google user who is waiting for one.
+ */
+function PasswordForm({ apiBase, mode, mail, onDone }: { apiBase: string; mode: 'plain' | 'link' | 'join'; mail: boolean; onDone(notice?: string): void }) {
+  const link = mode === 'link';
+  const join = mode === 'join';
   const [email, setEmail] = useState('');
-  const [signup, setSignup] = useState(false);
+  const [signup, setSignup] = useState(join);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
@@ -38,7 +46,7 @@ function PasswordForm({ apiBase, link, mail, onDone }: { apiBase: string; link: 
     const res = await fetch(`${apiBase}/auth/${signup ? 'signup' : 'password'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password, link, ...(signup && mail && email ? { email } : {}) }),
+      body: JSON.stringify({ username, password, link, join, ...(signup && mail && email ? { email } : {}) }),
     }).catch(() => null);
     setBusy(false);
     if (res?.ok) {
@@ -49,12 +57,13 @@ function PasswordForm({ apiBase, link, mail, onDone }: { apiBase: string; link: 
     setError(ERRORS[code ?? ''] ?? '처리하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
   };
 
-  const make = link ? '새 아이디 만들기' : '회원가입';
-  const use = link ? '기존 아이디 연결' : '로그인';
+  const make = link ? '새 아이디 만들기' : join ? '아이디 만들기' : '회원가입';
+  const use = link ? '기존 아이디 연결' : join ? '기존 아이디' : '로그인';
+  const go = signup ? make : join ? '로그인하고 연결' : use;
   return (
     <form className="password-form" onSubmit={submit}>
       <div className="segmented" role="group" aria-label="아이디 방식">
-        {[false, true].map((v) => (
+        {(join ? [true, false] : [false, true]).map((v) => (
           <button type="button" key={String(v)} aria-pressed={signup === v} className={signup === v ? "on" : ""} onClick={() => (setSignup(v), setError(null))}>
             {v ? make : use}
           </button>
@@ -66,9 +75,10 @@ function PasswordForm({ apiBase, link, mail, onDone }: { apiBase: string; link: 
       {signup && mail && <input aria-label="이메일 (선택)" placeholder="이메일 (선택 · 비밀번호 찾기용)" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
       {signup && <p className="fine">{mail ? '이메일을 확인해 두면 비밀번호를 잊어도 재설정할 수 있어요. 넣지 않아도 가입할 수 있어요.' : '비밀번호를 찾아드릴 수 없어요. 로그인한 뒤 카카오나 Google을 연결해 두면 그쪽으로 들어올 수 있어요.'}</p>}
       {link && !signup && <p className="fine">{MERGE}</p>}
+      {join && !signup && <p className="fine">그 아이디로 로그인하면서 바로 연결해요. 되돌릴 수 없어요.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <button type="submit" className="primary wide" disabled={busy || !username || !password}>
-        {busy ? '확인 중…' : signup ? make : use}
+        {busy ? '확인 중…' : go}
       </button>
     </form>
   );
@@ -100,12 +110,33 @@ function OAuthButtons({ apiBase, me }: { apiBase: string; me: Me }) {
   );
 }
 
-/** Signed out: the three ways in. */
-export function SignIn({ apiBase, me, onDone }: { apiBase: string; me: Me; onDone(notice?: string): void }) {
+/** Signed out: the user name first, then what may be connected to one. */
+export function SignIn({ apiBase, me, onDone, onCancel }: { apiBase: string; me: Me; onDone(notice?: string): void; onCancel(): void }) {
   const [forgot, setForgot] = useState(false);
+  if (me.joining && !forgot) {
+    const who = NAMES[me.joining.provider];
+    const done = (n?: string) => onDone([`${who} 계정을 연결했어요 · 다음부터 ${who}로도 로그인할 수 있어요`, n].filter(Boolean).join(' · '));
+    return (
+      <>
+        <h2>아이디 만들기</h2>
+        <p className="muted">{who} 계정에 아직 아이디가 없어요. 아이디를 만들면 {who} 계정이 자동으로 연결돼요.</p>
+        <PasswordForm key="join" apiBase={apiBase} mode="join" mail={!!me.methods.email} onDone={done} />
+        <div className="join-links">
+          {me.methods.email && (
+            <button type="button" className="link-small" onClick={() => setForgot(true)}>
+              비밀번호 찾기
+            </button>
+          )}
+          <button type="button" className="link-small" onClick={onCancel}>
+            취소
+          </button>
+        </div>
+      </>
+    );
+  }
   return (
     <>
-      {forgot ? <ForgotForm apiBase={apiBase} /> : <PasswordForm apiBase={apiBase} link={false} mail={!!me.methods.email} onDone={onDone} />}
+      {forgot ? <ForgotForm apiBase={apiBase} /> : <PasswordForm key="plain" apiBase={apiBase} mode="plain" mail={!!me.methods.email} onDone={onDone} />}
       {me.methods.email && (
         <button type="button" className="link-small" onClick={() => setForgot(!forgot)}>
           {forgot ? '로그인으로 돌아가기' : '비밀번호 찾기'}
@@ -113,8 +144,9 @@ export function SignIn({ apiBase, me, onDone }: { apiBase: string; me: Me; onDon
       )}
       {(me.methods.kakao || me.methods.google) && <p className="or">또는</p>}
       <OAuthButtons apiBase={apiBase} me={me} />
+      {(me.methods.kakao || me.methods.google) && <p className="fine">처음이면 아이디를 먼저 만들고, 그 아이디에 자동으로 연결돼요.</p>}
       <p className="fine">
-        자주 가는 경로를 저장할 수 있어요. 카카오 회원번호·Google 계정 번호 또는 아이디와 비밀번호(복원할 수 없게 변환한 값), {me.methods.email && ' 이메일(선택, 메일 발송 서비스 Resend에 전달),'} 장소 검색어·ID만 저장하고, 위치 좌표와 경로 결과는 저장하지 않아요.
+        자주 가는 경로를 저장할 수 있어요. 아이디와 비밀번호(복원할 수 없게 변환한 값), 연결한 카카오 회원번호·Google 계정 번호,{me.methods.email && ' 이메일(선택, 메일 발송 서비스 Resend에 전달),'} 장소 검색어·ID만 저장하고, 위치 좌표와 경로 결과는 저장하지 않아요.
       </p>
     </>
   );
@@ -125,7 +157,7 @@ export function Methods({ apiBase, me, onDone }: { apiBase: string; me: Me; onDo
   const [adding, setAdding] = useState(false);
   const has = me.user!.providers;
   const offered = { kakao: me.methods.kakao, google: me.methods.google, local: me.methods.password };
-  const rows = (['kakao', 'google', 'local'] as const).filter((p) => has.includes(p) || offered[p]);
+  const rows = (['local', 'kakao', 'google'] as const).filter((p) => has.includes(p) || offered[p]);
   const LINK = { kakao: 'login', google: 'google' } as const;
   return (
     <div className="methods">
@@ -149,7 +181,7 @@ export function Methods({ apiBase, me, onDone }: { apiBase: string; me: Me; onDo
         ))}
       </ul>
       {has.length < rows.length && <p className="fine">연결하면 어느 쪽으로 로그인해도 같은 계정이에요. {MERGE}</p>}
-      {adding && !has.includes('local') && <PasswordForm apiBase={apiBase} link mail={!!me.methods.email} onDone={onDone} />}
+      {adding && !has.includes('local') && <PasswordForm apiBase={apiBase} mode="link" mail={!!me.methods.email} onDone={onDone} />}
       {me.methods.email && !!me.user!.local?.length && (
         <>
           <h3>비밀번호 찾기용 이메일</h3>
