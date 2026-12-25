@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { lineColor } from './LegBar';
 import { buildSteps } from '../domain/guidance';
 import { isTransit, type ArrivalSnapshot, type Route, type SeatingSnapshot } from '../domain/types';
-import { ArrivalText, LiveCongestion } from './Badges';
+import { ArrivalText, crowdPerBus, LiveCongestion } from './Badges';
 import { BoardingPosition } from './Seating';
 
 interface Props {
@@ -39,13 +39,13 @@ export function RouteDetail({ route, arrivals, seating, now, realRouteLink, late
                 {s.kind === 'board' && leg.mode !== 'WALK' && (
                   <div className="step-extra">
                     <p className="facts">
-                      {!later && <ArrivalText snapshot={arrivals.get(s.legIndex)} index={0} now={now} />}
+                      {!later && <ArrivalText snapshot={arrivals.get(s.legIndex)} index={0} now={now} crowd />}
                       {arrivals.get(s.legIndex)?.vehicles[1] && (
                         <span className="muted">
-                          다음 <ArrivalText snapshot={arrivals.get(s.legIndex)} index={1} now={now} />
+                          다음 <ArrivalText snapshot={arrivals.get(s.legIndex)} index={1} now={now} crowd />
                         </span>
                       )}
-                      {(leg.congestion || later || arrivals.get(s.legIndex)?.vehicles.length !== 0) && <LiveCongestion snapshot={arrivals.get(s.legIndex)} fallback={leg.congestion} />}
+                      {(later || !crowdPerBus(arrivals.get(s.legIndex))) && (leg.congestion || later || arrivals.get(s.legIndex)?.vehicles.length !== 0) && <LiveCongestion snapshot={arrivals.get(s.legIndex)} fallback={leg.congestion} />}
                     </p>
                     {s.legIndex !== firstRide && arrivals.get(s.legIndex)?.source === 'realtime' && !!arrivals.get(s.legIndex)?.vehicles.length && (
                       <p className="fine">지금 기준의 도착 정보입니다. 환승할 때 다시 확인해 주세요.</p>

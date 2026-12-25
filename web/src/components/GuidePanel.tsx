@@ -18,7 +18,7 @@ import type { GuideStep } from '../domain/guidance';
 import type { ArrivalSnapshot, Route, SeatingSnapshot, TransitLeg } from '../domain/types';
 import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
 import type { Tracking } from '../hooks/useTrainTracking';
-import { ArrivalText, LiveCongestion } from './Badges';
+import { ArrivalText, BusCrowd, crowdPerBus, LiveCongestion } from './Badges';
 import { lineColor } from './LegBar';
 import { inkOn } from '../domain/lineColors';
 import { isTransit } from '../domain/types';
@@ -255,16 +255,16 @@ export function GuidePanel(p: Props) {
         <div className="guide-facts">
           {s.kind === 'board' && (
             <p className="big-arrival">
-              <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={0} now={p.now} />
+              <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={0} now={p.now} crowd />
               {p.arrivals.get(s.legIndex)?.vehicles[1] && (
                 <span className="muted">
-                  다음 <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={1} now={p.now} />
+                  다음 <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={1} now={p.now} crowd />
                 </span>
               )}
             </p>
           )}
           {/* "정보 없음" once is enough: no crowding badge beside it. */}
-          {(leg.congestion || s.kind !== 'board' || p.arrivals.get(s.legIndex)?.vehicles.length !== 0) && (
+          {!(s.kind === 'board' && crowdPerBus(p.arrivals.get(s.legIndex))) && (leg.congestion || s.kind !== 'board' || p.arrivals.get(s.legIndex)?.vehicles.length !== 0) && (
             <p className="facts">
               {/* Arrivals stop refreshing after boarding, so an old reading must not look live. */}
               <LiveCongestion snapshot={s.kind === 'board' ? p.arrivals.get(s.legIndex) : null} fallback={leg.congestion} />
@@ -278,7 +278,7 @@ export function GuidePanel(p: Props) {
                 (v, i) =>
                   v.vehId && (
                     <button key={v.vehId} className="ghost" onClick={() => p.onPickBus(v.vehId!)}>
-                      <span>{v.route ? <><BusName route={v.route} kind={v.kind} lowFloor={v.lowFloor} /> 탑승</> : '이 버스 탑승'}</span>
+                      <span>{v.route ? <><BusName route={v.route} kind={v.kind} lowFloor={v.lowFloor} /> 탑승 <BusCrowd vehicle={v} /></> : '이 버스 탑승'}</span>
                       <span className="muted">
                         <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} bare />
                       </span>

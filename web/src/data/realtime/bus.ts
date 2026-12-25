@@ -23,7 +23,7 @@ const key = (s: string) => s.replace(/\s+/g, '').toUpperCase();
 
 /**
  * Arrivals at the boarding stop for the routes this leg can use (ODsay lane list),
- * matched by regional route ID or route number. Earliest two vehicles across those routes.
+ * matched by regional route ID or route number. Earliest four vehicles across those routes.
  */
 export function busSnapshot(leg: TransitLeg, payload: BusPayload, validForMs = 60_000): ArrivalSnapshot | null {
   const stop = leg.busStop;
@@ -58,7 +58,7 @@ export function busSnapshot(leg: TransitLeg, payload: BusPayload, validForMs = 6
       })),
     )
     .sort((a, b) => rank(a) - rank(b))
-    .slice(0, 2);
+    .slice(0, 4);
   const service = routes.flatMap((r) => {
     const parts = [r.first && `첫차 ${r.first}`, r.last && `막차 ${r.last}`, r.interval && `배차 ${r.interval}분`].filter(Boolean);
     return parts.length ? [`${r.routeName} · ${parts.join(' · ')}`] : [];

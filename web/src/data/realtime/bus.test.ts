@@ -20,7 +20,11 @@ describe('busSnapshot', () => {
     expect(s.vehicles.map((v) => [v.label, v.message])).toEqual([
       ['341', '곧 도착'],
       ['2412', '2분31초후[2번째 전]'],
+      ['2412', '12분후[9번째 전]'],
+      ['341', '운행종료'],
     ]);
+    // Each bus keeps its own crowding.
+    expect(s.vehicles.map((v) => v.crowd)).toEqual([2, 1, 3, undefined]);
   });
   it('reports seats when the operator provides them, and null for unknown routes', () => {
     expect(busSnapshot(leg([], ['M4101']), payload)!.vehicles[0]!.seats).toBe(12);

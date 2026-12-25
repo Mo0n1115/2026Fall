@@ -1,7 +1,7 @@
 import { arrivalState } from '../domain/arrivals';
 import { BusName } from './BusName';
 import { congestionLabel } from '../domain/recommend';
-import type { ArrivalSnapshot, Congestion } from '../domain/types';
+import type { ArrivalSnapshot, Congestion, Vehicle } from '../domain/types';
 
 const SOURCE_MARK: Partial<Record<Congestion['source'], string>> = { demo: '예시', statistic: '통계' };
 
@@ -17,7 +17,17 @@ export function CongestionBadge({ level, source, partial, title }: { level: numb
   );
 }
 
-export function ArrivalText({ snapshot, index, now, bare }: { snapshot: ArrivalSnapshot | null | undefined; index: number; now: number; bare?: boolean }) {
+/** How full one arriving bus is. Seat buses report the seats left instead, which stand by the time. */
+export function BusCrowd({ vehicle: v }: { vehicle: Vehicle }) {
+  // Without a time there may be no bus at all (운행종료).
+  if (!v.crowd && (v.full || v.seats !== undefined || !Number.isFinite(v.arrivalAt))) return null;
+  return <CongestionBadge level={v.crowd ?? null} source="realtime" title="이 버스의 혼잡도" />;
+}
+/** Arriving buses each show their own crowding, so one badge for the ride would only repeat the first. */
+export const crowdPerBus = (snapshot: ArrivalSnapshot | null | undefined) => snapshot?.source === 'realtime' && !!snapshot.vehicles[0]?.route;
+
+/** `crowd` adds how full the bus is; nothing for trains. */
+export function ArrivalText({ snapshot, index, now, bare, crowd }: { snapshot: ArrivalSnapshot | null | undefined; index: number; now: number; bare?: boolean; crowd?: boolean }) {
   const s = arrivalState(snapshot, index, now);
   const v = snapshot?.vehicles[index];
   const extras = v ? [v.full ? '만차' : v.seats !== undefined ? `잔여 ${v.seats}석` : '', v.last ? '막차' : ''].filter(Boolean) : [];
@@ -34,6 +44,12 @@ export function ArrivalText({ snapshot, index, now, bare }: { snapshot: ArrivalS
       <span className="time">{s.text}</span>
       {extras.length > 0 && s.kind !== 'unknown' && <small> · {extras.join(' · ')}</small>}
       {snapshot?.source === 'demo' && s.kind !== 'unknown' && <small className="demo-mark"> 예시</small>}
+      {crowd && v && crowdPerBus(snapshot) && s.kind !== 'unknown' && s.kind !== 'stale' && (
+        <>
+          {' '}
+          <BusCrowd vehicle={v} />
+        </>
+      )}
     </span>
   );
 }

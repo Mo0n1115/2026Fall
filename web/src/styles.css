@@ -184,7 +184,7 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .more summary, .about summary, .seats summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
 .more .route-list { margin-top: 8px; }
 
-.badge { font-size: var(--t-label); font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); }
+.badge { font-size: var(--t-label); font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); display: inline-block; white-space: nowrap; }
 .badge small { font-size: var(--t-label); font-weight: 500; }
 .crowd.calm { color: var(--calm); }
 .crowd.normal { color: var(--normal); }
@@ -371,6 +371,11 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .picker { display: grid; gap: 6px; font-size: var(--t-body); }
 .picker button .muted, .picker > .muted { font-size: var(--t-detail); }
 .picker > button.ghost:not(.small) { display: flex; justify-content: space-between; gap: 8px; min-height: 44px; align-items: center; text-align: left; }
+/* How full each bus is: on the row's own grey the badge needs a ground of its own. */
+.picker .badge { background: var(--surface); font-size: var(--t-caption); }
+.picker button .arrival { white-space: nowrap; }
+.picker button .arrival small { display: block; text-align: right; }
+.big-arrival .badge { vertical-align: middle; font-size: var(--t-detail); letter-spacing: 0; }
 .picker em { font-style: normal; color: var(--busy); font-size: var(--t-caption); }
 
 .timetable { margin-top: 8px; }
