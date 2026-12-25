@@ -8,7 +8,7 @@ import { DepartedBus } from './DepartedBus';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { gpsStop, type StopPosition } from '../domain/stopProgress';
-import { StopList, whereText } from './StopList';
+import { StopList } from './StopList';
 import { clock } from './format';
 import { TopSlot } from './TopSlot';
 import { Timetable } from './Timetable';
@@ -192,12 +192,11 @@ export function GuidePanel(p: Props) {
               <b>{clock(p.now + alightIn * 1000)} 하차 예상</b> · 약 {Math.max(1, Math.round(alightIn / 60))}분 뒤 (남은 정거장 기준 추정)
             </p>
           )}
-          {stops && at && <p className="guide-details">현재 <b>{whereText(stops, at)}</b></p>}
           {/* Only with a known position: a guessed one would look real. */}
           {stops && left !== null && stops.length > 1 && (
             <div className="track" role="img" aria-label={`${leg.from.name}에서 ${leg.to.name}까지 ${left}정거장 남음`}>
               <span className="rail">
-                <i style={{ width: `${(1 - left / (stops.length - 1)) * 100}%` }} />
+                <i style={{ width: `${((stops.length - 1 - left + (at!.stopped ? 0 : 0.5)) / (stops.length - 1)) * 100}%` }} />
               </span>
               <span>{leg.from.name}</span>
               <span>{leg.to.name}</span>
@@ -317,7 +316,7 @@ export function GuidePanel(p: Props) {
                 <Icon name="history" /> 이미 지나간 열차 고르기 <Icon name="chevron" size={16} />
               </button>
             ))}
-          {leg.mode === 'BUS' && p.apiBase && (s.kind === 'board' || !p.busId) && <DepartedBus key={rideKey} apiBase={p.apiBase} leg={leg} onPick={p.onPickBus} />}
+          {leg.mode === 'BUS' && p.apiBase && (s.kind === 'board' || !p.busId) && <DepartedBus road={p.road} key={rideKey} apiBase={p.apiBase} leg={leg} onPick={p.onPickBus} />}
           {leg.mode === 'BUS' && p.apiBase && <BusInfo key={`info:${rideKey}`} apiBase={p.apiBase} leg={leg} />}
           {leg.mode === 'SUBWAY' && p.apiBase && <Timetable key={`${p.route.id}:${s.legIndex}`} apiBase={p.apiBase} leg={leg} now={p.now} />}
           {leg.mode === 'SUBWAY' && p.apiBase && <ExitDoors apiBase={p.apiBase} leg={leg} />}

@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { BusName } from './BusName';
 import type { BusPayload } from '../data/realtime/bus';
 import { busesOnLeg, type BusOnLeg } from '../domain/departed';
-import type { TransitLeg } from '../domain/types';
+import type { LatLng, TransitLeg } from '../domain/types';
 
 /** A bus that already left can still be chosen. Asked only on a tap: one arrivals and one position call per route. */
-export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: TransitLeg; onPick(vehId: string): void }) {
+export function DepartedBus({ apiBase, leg, road, onPick }: { apiBase: string; leg: TransitLeg; road?: LatLng[][]; onPick(vehId: string): void }) {
   const [list, setList] = useState<(BusOnLeg & { route: string; kind?: string | null })[] | 'loading' | 'failed' | null>(null);
   const stops = leg.stopList;
   const stop = leg.busStop;
@@ -27,7 +27,7 @@ export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: Tr
       if (!routes.length) throw new Error('route');
       const answers = await Promise.allSettled(
         routes.slice(0, 3).map(async (r) =>
-          busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now(), leg.shape).map((b) => ({ ...b, route: r.routeName, kind: r.kind })),
+          busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now(), road).map((b) => ({ ...b, route: r.routeName, kind: r.kind })),
         ),
       );
       const found = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []));
