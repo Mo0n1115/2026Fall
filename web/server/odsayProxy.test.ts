@@ -23,6 +23,15 @@ describe('handleRoute', () => {
     expect(sameSite.status).toBe(403);
   });
 
+  it('knows an old Safari, which says only where it comes from', async () => {
+    const from = async (referer: string) => (await handleRoute(req('/api/route?sx=127&sy=37.5&ex=127.1&ey=37.51', { referer }), env, ok({ result: { path: [] } }))).status;
+    const self = new URL(req('/').url).origin;
+    expect(await from(`${self}/`)).toBe(200);
+    expect(await from('https://evil.example/')).toBe(403);
+    expect(await from(`${self}.evil.example/`)).toBe(403);
+    expect(await from('x')).toBe(403);
+  });
+
   it('allows the local dev server origin', async () => {
     const r = await handleRoute(req('/api/route?sx=127&sy=37.5&ex=127.1&ey=37.51', { origin: 'http://localhost:5173' }), env, ok({ result: { path: [] } }));
     expect(r.status).toBe(200);

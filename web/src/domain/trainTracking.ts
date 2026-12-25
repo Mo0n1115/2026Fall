@@ -46,3 +46,18 @@ export function trainProgress(leg: TransitLeg, fix: TrainFix): TrainProgress {
   const remaining = last - where.reached;
   return { kind: 'riding', remaining, text: `${fix.station}${state} · 하차까지 ${remaining}정거장`, ...where };
 }
+
+/**
+ * What a train that is at a station off this ride's list is doing, from where it was `last` seen on it.
+ * An express passes such stations between two of its stops; after the last stop it has left the ride.
+ */
+export function offList(last: TrainProgress | null, now: TrainProgress, alight: string, express: boolean): TrainProgress {
+  if (!last || (last.kind === 'elsewhere' && !last.passed)) return now;
+  const name = alight.replace(/역$/, '');
+  if (last.kind === 'elsewhere' || last.kind === 'alight-now') return { kind: 'elsewhere', text: `하차역(${name})을 지났습니다`, passed: true };
+  if (last.kind === 'alight-next' && !express) return { kind: 'elsewhere', text: `하차역(${name})에 도착했거나 지났을 수 있습니다. 안내 방송을 확인해 주세요.` };
+  return last;
+}
+
+/** Whether a station is on the list of this ride. */
+export const onList = (leg: TransitLeg, station: string) => (leg.stopNames?.length ? leg.stopNames : [leg.from.name, leg.to.name]).some((n) => stationKey(n) === stationKey(station));

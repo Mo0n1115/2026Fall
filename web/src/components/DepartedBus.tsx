@@ -25,12 +25,14 @@ export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: Tr
       const names = new Set(stop.routeNames);
       const routes = here.routes.filter((r) => (stop.routeIds.includes(r.routeId) || names.has(r.routeName)) && r.stopOrder);
       if (!routes.length) throw new Error('route');
-      const found = await Promise.all(
+      const answers = await Promise.allSettled(
         routes.slice(0, 3).map(async (r) =>
           busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now()).map((b) => ({ ...b, route: r.routeName, kind: r.kind })),
         ),
       );
-      setList(found.flat().sort((a, b) => a.at - b.at));
+      const found = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []));
+      if (answers.every((a) => a.status === 'rejected')) throw new Error('bus');
+      setList(found.sort((a, b) => a.at - b.at));
     } catch {
       setList('failed');
     }

@@ -103,3 +103,12 @@ describe('odsayRoutes', () => {
     expect(() => odsayRoutes({ error: { code: '6', msg: '서비스 지역이 아닙니다.' } }, origin, destination)).toThrow(/지원하지 않는 지역/);
   });
 });
+
+describe('a ride without its place', () => {
+  it('drops the whole route rather than leave a hole in the directions', () => {
+    const broken = structuredClone(sample);
+    const before = odsayRoutes(sample, origin, destination).length;
+    delete (broken.result!.path![0]!.subPath[1] as { startX?: unknown }).startX;
+    expect(odsayRoutes(broken, origin, destination)).toHaveLength(before - 1);
+  });
+});

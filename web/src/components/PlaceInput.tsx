@@ -23,6 +23,7 @@ export function PlaceInput({ label, name, placeholder = label, dot, value, onCha
   const [busy, setBusy] = useState(false);
   /** The words `items` answers; null until the first answer. */
   const [answered, setAnswered] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
 
@@ -41,8 +42,8 @@ export function PlaceInput({ label, name, placeholder = label, dot, value, onCha
     const t = setTimeout(() => {
       setBusy(true);
       search(q)
-        .then((r) => n === seq.current && (setItems(r.slice(0, 10)), setActive(-1), setAnswered(q)))
-        .catch(() => n === seq.current && setItems([]))
+        .then((r) => n === seq.current && (setItems(r.slice(0, 10)), setActive(-1), setFailed(false), setAnswered(q)))
+        .catch(() => n === seq.current && (setItems([]), setFailed(true), setAnswered(q)))
         .finally(() => n === seq.current && setBusy(false));
     }, 250);
     return () => clearTimeout(t);
@@ -104,7 +105,7 @@ export function PlaceInput({ label, name, placeholder = label, dot, value, onCha
       {trailing}
       {open && (items.length > 0 || busy || (!!answered && answered === text.trim())) && (
         <ul id={`${id}-list`} role="listbox" className="suggestions" aria-label={`${label} 검색 결과`}>
-          {!items.length && <li className="muted">{busy ? '검색 중…' : '검색 결과가 없습니다'}</li>}
+          {!items.length && <li className="muted">{busy ? '검색 중…' : failed ? '장소를 검색하지 못했습니다. 잠시 뒤 다시 입력해 주세요.' : '검색 결과가 없습니다'}</li>}
           {items.map((p, i) => (
             <li
               key={p.id}

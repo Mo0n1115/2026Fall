@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Leg, Route } from './types';
-import { crossingPoints, signalPoints, pathPieces, walkRequests, withWalkPaths } from './walk';
+import { crossingPoints, inGroups, signalPoints, pathPieces, walkRequests, withWalkPaths } from './walk';
 
 const P = (n: string, lat: number) => ({ id: n, name: n, position: [lat, 127] as const });
 const walk = (a: number, b: number): Leg => ({ mode: 'WALK', from: P('a', a), to: P('b', b), duration: 60, distance: 80, path: [[a, 127], [b, 127]] });
@@ -15,6 +15,10 @@ describe('walking geometry', () => {
       { legIndex: 0, from: [37.5, 127], to: [37.511, 127] },
       { legIndex: 4, from: [37.529, 127], to: [37.53, 127] },
     ]);
+  });
+  it('asks for more walks than one call takes in parts', () => {
+    expect(inGroups([1, 2, 3, 4, 5, 6, 7]).map((g) => g.length)).toEqual([5, 2]);
+    expect(inGroups([1, 2, 3, 4, 5])).toHaveLength(1);
   });
   it('replaces only the paths it received', () => {
     const r = route([walk(37.5, 37.51), ride('BUS'), walk(37.52, 37.53)]);

@@ -10,6 +10,7 @@
  * therefore computed from recptnDt + barvlDt, not from the time of our request.
  * Stations outside Seoul (e.g. 광명, 서동탄, 춘천) are not provided.
  */
+import { isExpress } from '../src/domain/line.js';
 import { isAllowedCaller, json, type ProxyEnv } from './odsayProxy.js';
 
 export interface SubwayEnv extends ProxyEnv {
@@ -25,6 +26,8 @@ export interface SubwayTrain {
   /** e.g. "성수행 - 신당방면" */
   heading: string;
   terminal: string;
+  /** It does not stop everywhere. */
+  express: boolean;
   /** Seconds from receivedAt, when the provider gives one (> 0). */
   seconds: number | null;
   /** Provider message, e.g. "전역 도착", "3분 후 (강남)". */
@@ -69,6 +72,7 @@ export function normalizeSubway(body: unknown): { trains: SubwayTrain[]; error?:
         updown: str(r.updnLine),
         heading: str(r.trainLineNm),
         terminal: str(r.bstatnNm),
+        express: isExpress(`${str(r.btrainSttus)} ${str(r.trainLineNm)}`),
         seconds: Number.isFinite(secs) && secs > 0 ? secs : null,
         message: str(r.arvlMsg2),
         code: str(r.arvlCd),

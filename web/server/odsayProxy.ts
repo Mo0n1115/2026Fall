@@ -45,7 +45,10 @@ export function isAllowedCaller(request: Request, env: ProxyEnv, typed = true): 
   const origin = request.headers.get('origin');
   const self = new URL(request.url).origin;
   const list = [self, ...(env.ALLOWED_ORIGINS || DEFAULT_ORIGINS).split(',').map((s) => s.trim())];
-  return !!origin && list.includes(origin);
+  if (origin) return list.includes(origin);
+  // Safari before 16.4 sends neither on a same-origin GET, only where it comes from.
+  const from = request.headers.get('referer') ?? '';
+  return site === null && URL.canParse(from) && new URL(from).origin === self;
 }
 
 export async function handleRoute(request: Request, env: ProxyEnv, upstreamFetch: typeof fetch = fetch): Promise<Response> {

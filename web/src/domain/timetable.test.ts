@@ -39,6 +39,7 @@ describe('timetable', () => {
   it('knows the service day in Korea', () => {
     expect(serviceNow(Date.parse('2026-12-25T00:30:00+09:00')).day).toBe('weekday'); // still Thursday's trains
     expect(serviceNow(Date.parse('2026-12-25T12:00:00+09:00')).day).toBe('holiday');
+    expect(serviceNow(Date.parse('2027-05-01T12:00:00+09:00')).day).toBe('holiday');
   });
 });
 

@@ -15,10 +15,13 @@ function usualWait(leg: TransitLeg): Wait {
 }
 
 /** The first vehicle still there once the rider has walked to the stop. */
+const firstThere = (snapshot: ArrivalSnapshot, readyAt: number) =>
+  snapshot.vehicles.filter((v) => v.arrivalAt >= readyAt).sort((a, b) => a.arrivalAt - b.arrivalAt)[0];
+
 function liveWait(snapshot: ArrivalSnapshot, readyAt: number): Wait | null {
   if (snapshot.vehicles.length && snapshot.vehicles.every((v) => /운행\s*종료/.test(v.message ?? ''))) return { seconds: 0, source: 'live', ended: true };
-  const next = snapshot.vehicles.map((v) => v.arrivalAt).filter((t) => Number.isFinite(t) && t >= readyAt);
-  return next.length ? { seconds: Math.round((Math.min(...next) - readyAt) / 1000), source: 'live' } : null;
+  const next = firstThere(snapshot, readyAt);
+  return next ? { seconds: Math.round((next.arrivalAt - readyAt) / 1000), source: 'live' } : null;
 }
 
 /**
@@ -55,7 +58,7 @@ export async function addCrowding(
         first = false;
         elapsed += wait.seconds;
         waited += wait.seconds;
-        const crowd = leg.mode === 'BUS' && soon ? live?.vehicles[0]?.crowd : undefined;
+        const crowd = leg.mode === 'BUS' && soon ? live && firstThere(live, readyAt)?.crowd : undefined;
         const congestion =
           leg.mode === 'SUBWAY'
             ? table && legStatistic(leg, readyAt + wait.seconds * 1000, table)

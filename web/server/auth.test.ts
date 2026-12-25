@@ -232,6 +232,11 @@ describe('email', () => {
 });
 
 describe('me', () => {
+  it('does not call a database failure signed out', async () => {
+    const down = (async () => res({}, 500)) as never;
+    expect((await handleAuth(req('/api/auth/me', { headers: { cookie: await signedIn() } }), env, down)).status).toBe(502);
+    expect((await handleAuth(req('/api/auth/me'), env, down)).status).toBe(200);
+  });
   it('shows an address still waiting to be confirmed', async () => {
     const out = await handleAuth(req('/api/auth/me', { headers: { cookie: await signedIn() } }), env, fake() as never);
     expect((await out.json() as { user: { local: unknown[] } }).user.local).toEqual([{ username: 'name', email: null, pending: 'wait@x.com' }]);

@@ -1,5 +1,6 @@
 import { Icon } from './Icon';
 import { useEffect, useState } from 'react';
+import { lineName } from '../domain/line';
 import { trainChoices } from '../domain/trainChoice';
 import type { TrainFix } from '../domain/trainTracking';
 import type { ArrivalSnapshot, TransitLeg } from '../domain/types';
@@ -11,7 +12,7 @@ export function TrainPicker({ apiBase, leg, arrivals, onPick }: { apiBase: strin
   useEffect(() => {
     if (!apiBase) return;
     let live = true;
-    fetch(`${apiBase}/position/subway?line=${encodeURIComponent(leg.line)}`)
+    fetch(`${apiBase}/position/subway?line=${encodeURIComponent(lineName(leg.line))}`)
       .then((r) => r.json() as Promise<{ trains?: TrainFix[] }>)
       .then((b) => live && setPositions(b.trains ?? []))
       .catch(() => {});
@@ -34,8 +35,8 @@ export function TrainPicker({ apiBase, leg, arrivals, onPick }: { apiBase: strin
       {choices.map((c) => (
         <button key={c.trainNo} className="ghost" onClick={() => onPick(c.trainNo)}>
           <span>
-            {c.terminal ? `${c.terminal.replace(/행$/, '')}행` : '열차'} <small className="muted">{c.trainNo}</small>
-            {c.short && <em> · {leg.to.name} 전에 운행이 끝납니다</em>}
+            {c.terminal ? `${c.terminal.replace(/행$/, '')}행` : '열차'}{c.express && ' 급행'} <small className="muted">{c.trainNo}</small>
+            {c.short ? <em> · {leg.to.name} 전에 운행이 끝납니다</em> : c.turnsOff && <em> · {leg.to.name}에 가지 않습니다</em>}
           </span>
           <span className="muted">{c.where}</span>
         </button>

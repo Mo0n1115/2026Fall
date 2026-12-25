@@ -1,7 +1,9 @@
+import { lineName } from './line';
+
 export type DayKind = 'weekday' | 'saturday' | 'holiday';
 
-/** Fixed-date public holidays. Lunar and substitute holidays are not known: the user can switch tabs. */
-const HOLIDAYS = ['01-01', '03-01', '05-05', '06-06', '08-15', '10-03', '10-09', '12-25'];
+/** Fixed-date public holidays (5·1 and 7·17 since 2026). Lunar and substitute holidays are not known: the user can switch tabs. */
+const HOLIDAYS = ['01-01', '03-01', '05-01', '05-05', '06-06', '07-17', '08-15', '10-03', '10-09', '12-25'];
 /** Trains after midnight belong to the previous day's timetable until this hour. */
 const DAY_STARTS = 3;
 
@@ -23,7 +25,7 @@ export function minuteOf(time: string): number {
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-const lineKey = (s: string) => s.replace(/[\s.·]|수도권|(선|철도)$/g, '');
+const lineKey = (s: string) => lineName(s).replace(/(선|철도)$/, '');
 /** A station name without its closing 역: "서울역" → "서울". */
 const bare = (s: string) => s.trim().replace(/(.)역$/, '$1');
 /** TAGO adds a subtitle to many names, e.g. "충정로(경기대입구)"; either part may be the one in use. */

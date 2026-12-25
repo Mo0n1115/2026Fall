@@ -1,4 +1,5 @@
 import { distanceM } from './geo';
+import { lineName } from './line';
 import { endsShort } from './trainChoice';
 import { isTransit, type ArrivalSnapshot, type LatLng, type Route, type TransitLeg, type Vehicle } from './types';
 
@@ -52,7 +53,7 @@ export function alightRide(leg: TransitLeg, vehicle: string, next: Pick<AlertRid
   const ride = { goal: 'ALIGHT', vehicle, stop: leg.to.name.slice(0, 40), label: '', ...next } as const;
   if (leg.mode === 'BUS') return leg.alightArsId && leg.busStop?.arsId ? { ...ride, kind: 'BUS', place: leg.alightArsId, before: [] } : null;
   const names = leg.stopNames ?? [];
-  return names.length < 2 ? null : { ...ride, kind: 'SUBWAY', place: leg.line, before: names.slice(-3, -1).reverse() };
+  return names.length < 2 ? null : { ...ride, kind: 'SUBWAY', place: lineName(leg.line), before: names.slice(-3, -1).reverse() };
 }
 
 /**

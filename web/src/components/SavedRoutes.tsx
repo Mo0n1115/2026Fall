@@ -34,6 +34,8 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
   const [routes, setRoutes] = useState<SavedRoute[]>([]);
   const [name, setName] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  /** Whether someone is signed in could not be found out. */
+  const [unknown, setUnknown] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [removed, setRemoved] = useState<SavedRoute | null>(null);
   const [opening, setOpening] = useState('');
@@ -60,23 +62,25 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
   }, [onTab]);
 
   const load = useCallback(async () => {
-    const res = await fetch(`${apiBase}/saved`);
-    if (res.status === 401) return setMe((m) => m && { ...m, user: null });
-    if (!res.ok) return setMessage('저장한 경로를 불러오지 못했습니다');
+    const res = await fetch(`${apiBase}/saved`).catch(() => null);
+    if (res?.status === 401) return setMe((m) => m && { ...m, user: null });
+    if (!res?.ok) return setMessage('저장한 경로를 불러오지 못했습니다');
     setRoutes(((await res.json()) as { routes: SavedRoute[] }).routes);
   }, [apiBase]);
 
   const refresh = useCallback(
     () => {
       setNotice(null);
+      setUnknown(false);
       return fetch(`${apiBase}/auth/me`)
-        .then((r) => (r.ok ? (r.json() as Promise<Me>) : null))
+        .then((r) => (r.ok ? (r.json() as Promise<Me>) : Promise.reject(new Error(String(r.status)))))
         .then((m) => {
           setMe(m);
           setMessage(null);
-          if (m?.user) return load();
+          if (m.user) return load();
         })
-        .catch(() => undefined);
+        // What was known stays on screen.
+        .catch(() => setUnknown(true));
     },
     [apiBase, load],
   );
@@ -112,9 +116,10 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
     }
   };
   const remove = async (route: SavedRoute) => {
+    const before = routes;
     setRoutes((list) => list.filter((r) => r.id !== route.id));
     if (await send(`/saved?id=${route.id}`, { method: 'DELETE' })) setRemoved(route);
-    else await load();
+    else setRoutes(before);
   };
   const signOut = async (path: string, method: string) => {
     if (!(await send(path, { method }))) return;
@@ -153,6 +158,15 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
       <section className="saved" aria-label="메일 링크">
         <LinkAction apiBase={apiBase} link={mailed} onDone={() => void refresh()} onClose={() => setMailed(null)} />
       </section>
+    );
+  if (!me && unknown)
+    return (
+      <p className="note">
+        로그인 정보를 불러오지 못했습니다{' '}
+        <button type="button" className="ghost small" onClick={() => void refresh()}>
+          다시
+        </button>
+      </p>
     );
   if (!me?.configured) return <p className="note">{me ? '지금은 로그인을 쓸 수 없습니다' : '불러오는 중…'}</p>;
   if (!me.user)

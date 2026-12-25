@@ -20,6 +20,10 @@ export function walkRequests(route: Route): { legIndex: number; from: LatLng; to
   });
 }
 
+/** The walking server takes this many walks in one call; a route with waypoints can have more. */
+export const WALKS_PER_CALL = 5;
+export const inGroups = <T,>(list: T[], size = WALKS_PER_CALL): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
 /** The route with real geometry on the walking legs that have it. */
 export function withWalkPaths(route: Route, paths: Map<number, WalkPath>): Route {
   if (!paths.size) return route;

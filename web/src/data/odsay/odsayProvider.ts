@@ -1,4 +1,5 @@
 import { createDemoProvider } from '../demo/demoProvider';
+import { inOwnTime } from '../ownTime';
 import type { TransitProvider } from '../provider';
 import type { ArrivalSnapshot, Leg, Place, Route } from '../../domain/types';
 import { joinRoutes } from '../../domain/waypoints';
@@ -47,7 +48,7 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
     if (hit && Date.now() - hit.at < SHARE_MS) return hit.body as Promise<T | null>;
     const body = fetch(`${apiBase}${path}`)
       .then(async (res) => (res.ok ? ((await res.json()) as T & { upstreamError?: string }) : null))
-      .then((b) => (b && !b.upstreamError ? b : null))
+      .then((b) => (b && !b.upstreamError ? inOwnTime(b) : null))
       .catch(() => null);
     recent.set(path, { at: Date.now(), body });
     void body.then((b) => b || recent.delete(path)); // a failure is retried
@@ -79,6 +80,8 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
     }
     const body = (await res.json().catch(() => ({}))) as OdsayResponse & { error?: unknown };
     if (!res.ok && typeof body.error === 'string') throw new OdsayError(body.error, `경로 서버에 문제가 생겼습니다 (${body.error}). 잠시 뒤 다시 시도해 주세요.`);
+    // A gateway's own error page has no code: that is not "no route".
+    if (!res.ok && !body.error) throw new OdsayError('http', '경로 서버가 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요.');
     return odsayRoutes(body, origin, destination);
   };
   return {
@@ -89,7 +92,10 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
       const table = dataFile<CongestionTable>('subway-congestion'); // loads alongside the search
       // ODsay has no waypoint parameter: each part is searched on its own (one billed call each).
       const stops = [origin, ...vias, destination];
-      const parts = await Promise.all(stops.slice(1).map((to, i) => search(stops[i]!, to)));
+      const parts = await Promise.all(stops.slice(1).map((to, i) => search(stops[i]!, to).catch((e: unknown) => {
+        if (!vias.length || !(e instanceof OdsayError) || e.code !== '-98') throw e;
+        throw new OdsayError('-98', `${stops[i]!.name}에서 ${to.name}까지는 700m 이내라 대중교통 경로가 없습니다. 경유지를 빼거나 바꿔 주세요.`);
+      })));
       const routes = joinRoutes(parts, vias);
       // A slow arrival service must not hold the whole result back.
       const deadline = new Promise<null>((done) => setTimeout(done, SEARCH_WAIT_MS, null));

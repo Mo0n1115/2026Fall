@@ -109,6 +109,21 @@ describe('handleSignals', () => {
     expect(tdata()).toBe(0);
     expect((await ask('x')).status).toBe(400);
   });
+  it('uses no junction list with a page missing, and does not ask again at once', async () => {
+    const calls: string[] = [];
+    const first = { ...page(mapRows).response, body: { ...page(mapRows).response.body, totalCount: '4' } };
+    const f = (async (url: string) => {
+      calls.push(url);
+      if (!url.includes('crsrd_map_info')) return new Response(JSON.stringify([seoulRow()]));
+      return new Response(url.includes('pageNo=1&') ? JSON.stringify({ response: first }) : 'busy');
+    }) as unknown as typeof fetch;
+    for (let i = 0; i < 2; i++) {
+      const body = (await (await handleSignals(req('lat=37.5232&lng=126.9714'), seoulEnv, f)).json()) as Body;
+      expect(body.intersections).toEqual([]);
+      expect(body.upstreamError).toMatch(/not-json/);
+    }
+    expect(calls).toHaveLength(2);
+  });
   it('skips the signal call when nothing is near, and validates input', async () => {
     let n = 0;
     const upstream = (async () => (n++, new Response(JSON.stringify(page(mapRows))))) as unknown as typeof fetch;

@@ -247,9 +247,17 @@ export function App() {
 
   // Real place search when Kakao is available, demo stations otherwise.
   const kakao = engine.kind === 'kakao' ? engine.kakao : null;
+  const waiting = engine.kind === 'loading';
+  // Read when searching: a new function for each position would search again with every step the user takes.
+  const near = useRef(geo.fix?.position);
+  near.current = geo.fix?.position;
   const searchPlaces = useCallback(
-    (q: string) => (kakao ? searchKakaoPlaces(kakao, q, geo.fix?.position) : provider.searchPlaces(q)),
-    [kakao, geo.fix?.position],
+    async (q: string) => {
+      // A place chosen in the first seconds has to be a real one too.
+      const k = kakao ?? (waiting ? await loadKakao().catch(() => null) : null);
+      return k ? searchKakaoPlaces(k, q, near.current) : provider.searchPlaces(q);
+    },
+    [kakao, waiting],
   );
 
   useEffect(() => {

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { trainProgress, type TrainFix, type TrainProgress } from '../domain/trainTracking';
+import { inOwnTime } from '../data/ownTime';
+import { isExpress, lineName } from '../domain/line';
+import { offList, onList, trainProgress, type TrainFix, type TrainProgress } from '../domain/trainTracking';
 import type { TransitLeg } from '../domain/types';
 
 export type Tracking =
@@ -21,15 +23,22 @@ export function useTrainTracking(apiBase: string, leg: TransitLeg | null, trainN
       return;
     }
     let live = true;
+    let last: TrainProgress | null = null;
     setTracking({ state: 'loading' });
     const poll = async () => {
       try {
-        const res = await fetch(`${apiBase}/position/subway?line=${encodeURIComponent(leg.line)}`);
+        const res = await fetch(`${apiBase}/position/subway?line=${encodeURIComponent(lineName(leg.line))}`);
         if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as { trains?: TrainFix[] };
+        const body = inOwnTime((await res.json()) as { trains?: TrainFix[]; upstreamError?: string });
+        // INFO-200: no train of the line is known now.
+        if (body.upstreamError && !/^INFO-200/.test(body.upstreamError)) throw new Error('upstream');
         const train = body.trains?.find((t) => t.trainNo === trainNo);
         if (!live) return;
-        setTracking(train ? { state: 'ok', progress: trainProgress(leg, train), receivedAt: train.receivedAt } : { state: 'not-found' });
+        if (!train) return setTracking({ state: 'not-found' });
+        const seen = trainProgress(leg, train);
+        if (onList(leg, train.station)) last = seen;
+        const progress = onList(leg, train.station) ? seen : offList(last, seen, leg.to.name, isExpress(leg.line));
+        setTracking({ state: 'ok', progress, receivedAt: train.receivedAt });
       } catch {
         if (live) setTracking({ state: 'error' });
       }

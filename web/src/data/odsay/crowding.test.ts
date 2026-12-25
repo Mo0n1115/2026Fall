@@ -37,6 +37,14 @@ describe('addCrowding', () => {
     expect(legs[3]!.mode === 'SUBWAY' && legs[3]!.congestion).toMatchObject({ source: 'statistic' });
     expect(legs[5]!.mode === 'BUS' && legs[5]!.congestion).toBeNull(); // boarded ~30 min later: no live crowding
   });
+  it('takes the crowding of the bus the rider can catch, not of one that has left by then', async () => {
+    const live = async (): Promise<ArrivalSnapshot> => ({ ...snap([]), vehicles: [
+      { id: 'a', arrivalAt: departAt + 60_000, crowd: 3 },
+      { id: 'b', arrivalAt: departAt + 400_000, crowd: 1 },
+    ] });
+    const [r] = await addCrowding([route([walk(300), bus('02145')])], departAt, table, live);
+    expect((r!.legs[1] as TransitLeg).congestion).toMatchObject({ level: 1 });
+  });
   it('leaves crowding empty when sources are unavailable', async () => {
     const [r] = await addCrowding([route([bus('02145'), subway])], departAt, null, async () => null);
     expect(r!.legs.every((l) => l.mode === 'WALK' || !l.congestion)).toBe(true);

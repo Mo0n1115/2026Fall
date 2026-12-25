@@ -107,7 +107,7 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
       return name && position ? [{ name, position }] : [];
     });
     const stopList = listed.length >= 2 && listed.length === sp.passStopList!.stations!.length ? listed : undefined;
-    const lanes = (sp.lane ?? []).map((l) => (mode === 'SUBWAY' ? clean(l.name)?.replace(/^수도권\s*/, '') : clean(l.busNo))).filter(Boolean);
+    const lanes = (sp.lane ?? []).map((l) => (mode === 'SUBWAY' ? clean(l.name)?.replace(/^수도권\s*|\./g, '') : clean(l.busNo))).filter(Boolean);
     const name = (n?: string) => (n ? (mode === 'SUBWAY' ? station(n) : n) : mode === 'SUBWAY' ? '역' : '정류장');
     const local = clean(sp.startLocalStationID) ?? '';
     // Incheon (3…) is left out while its service answers only errors; add it back here, /api/arrivals/bus still knows it.
@@ -149,7 +149,8 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
           : undefined,
     };
   });
-  if (!transit.some(Boolean)) return null;
+  // A ride without its place would leave a hole in the directions.
+  if (!transit.some(Boolean) || p.subPath.some((sp, j) => sp.trafficType !== 3 && !transit[j])) return null;
 
   // info.mapObj lists one geometry segment per ride, in order.
   const segments = p.info.mapObj?.split('@') ?? [];

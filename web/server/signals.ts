@@ -167,14 +167,27 @@ async function fetchAll(op: string, stdgCd: string, key: string, f: Fetch): Prom
   return { rows: [head, ...rest].flatMap((r) => r.rows), ...(error ? { error } : {}) };
 }
 
+/** The list takes many calls, so after a failure it is not asked for with every poll. */
+const MAP_RETRY_MS = 60_000;
+const mapFailed = new Map<string, { at: number; error: string }>();
 const mapCache = new Map<string, { at: number; list: Intersection[] }>();
 const signalCache = new Map<string, { at: number; rows: Promise<{ byId: Map<string, Row>; error?: string }> }>();
 
 async function intersections(stdgCd: string, key: string, f: Fetch): Promise<{ list: Intersection[]; error?: string }> {
   const hit = mapCache.get(stdgCd);
   if (hit && Date.now() - hit.at < MAP_TTL_MS) return { list: hit.list };
+  // An old complete list still holds; junctions hardly change.
+  const instead = (error: string) => (hit ? { list: hit.list } : { list: [], error });
+  const bad = mapFailed.get(stdgCd);
+  if (bad && Date.now() - bad.at < MAP_RETRY_MS) return instead(bad.error);
   const { rows, error } = await fetchAll('crsrd_map_info', stdgCd, key, f);
-  if (error && !rows.length) return { list: [], error };
+  // Not even with some of the pages: a junction missing from the list would make a crosswalk between two
+  // look like it has only one, and show the wrong light.
+  if (error || !rows.length) {
+    const why = error ?? 'no-junctions';
+    mapFailed.set(stdgCd, { at: Date.now(), error: why });
+    return instead(why);
+  }
   const list = rows
     .map((r) => ({ id: str(r.crsrdId), name: str(r.crsrdNm), lat: Number(str(r.mapCtptIntLat)), lng: Number(str(r.mapCtptIntLot)) }))
     .filter((i) => i.id && Number.isFinite(i.lat) && Number.isFinite(i.lng) && i.lat !== 0);
@@ -217,6 +230,7 @@ function seoulSignal(id: string, key: string, f: Fetch): Promise<SeoulResult> {
 
 export function clearSignalCaches() {
   mapCache.clear();
+  mapFailed.clear();
   signalCache.clear();
   seoulCache.clear();
 }

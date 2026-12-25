@@ -190,7 +190,8 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
       const user = list.length ? { name: session!.n, providers: [...new Set(list.map((i) => i.provider))], local } : null;
       return json({ configured: !!s, methods, user, ...waiting });
     } catch {
-      return json({ configured: !!s, methods, user: null, ...waiting });
+      // Not "signed out": the session may well be good.
+      return json({ error: 'database' }, 502);
     }
   }
   if (action === 'logout' || POSTS.includes(action)) {

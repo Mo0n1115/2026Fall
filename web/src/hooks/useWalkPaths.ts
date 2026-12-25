@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Route } from '../domain/types';
-import { walkRequests, type WalkPath } from '../domain/walk';
+import { inGroups, walkRequests, type WalkPath } from '../domain/walk';
 
 export type WalkState = { status: 'idle' | 'loading' | 'done' | 'failed'; paths: Map<number, WalkPath>; missing: boolean };
 const NO_PATHS = new Map<number, WalkPath>();
@@ -8,8 +8,8 @@ const NO_PATHS = new Map<number, WalkPath>();
 const SETTLE_MS = 400;
 
 /**
- * Street geometry for the selected route. One call per set of walking ends, shared by the results
- * screen and guidance. A failure is not retried until the next search (`generation`).
+ * Street geometry for the selected route. One call per set of walking ends (two when waypoints make
+ * more than five of them), shared by the results screen and guidance. A failure is not retried until the next search (`generation`).
  */
 export function useWalkPaths(apiBase: string, route: Route | null, generation: number): WalkState {
   const wanted = apiBase && route ? walkRequests(route) : [];
@@ -25,14 +25,20 @@ export function useWalkPaths(apiBase: string, route: Route | null, generation: n
     if (!key || cache.current.has(key) || pending.current.has(key) || failed.current.has(failKey)) return;
     const timer = setTimeout(() => {
       pending.current.add(key);
-      fetch(`${apiBase}/walk?loc=${key}`)
-        .then(async (res) => (res.ok ? ((await res.json()) as { paths: ({ ok: boolean } & WalkPath)[] }) : null))
-        .then((body) => {
-          const paths = body?.paths.map((p) => (p.ok ? { points: p.points, crossings: p.crossings } : null));
-          if (paths?.some(Boolean)) cache.current.set(key, paths);
+      void Promise.all(
+        inGroups(key.split('@')).map((group) =>
+          fetch(`${apiBase}/walk?loc=${group.join('@')}`)
+            .then(async (res) => (res.ok ? ((await res.json()) as { paths: ({ ok: boolean } & WalkPath)[] }).paths : []))
+            .catch(() => [])
+            // A part that failed must not shift the others onto the wrong walks.
+            .then((paths) => group.map((_, i): WalkPath | null => (paths[i]?.ok ? { points: paths[i].points, crossings: paths[i].crossings } : null))),
+        ),
+      )
+        .then((parts) => {
+          const paths = parts.flat();
+          if (paths.some(Boolean)) cache.current.set(key, paths);
           else failed.current.add(failKey);
         })
-        .catch(() => failed.current.add(failKey))
         .finally(() => {
           pending.current.delete(key);
           setVersion((v) => v + 1);
