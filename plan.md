@@ -236,7 +236,7 @@ GitHub Pages에서 `web/` 정적 파일을 HTTPS로 제공하는 워크플로를
 
 무료로 상세 안내(방면·빠른 환승·출구)까지 주는 경로 API로 ODsay를 택했다. 다른 기능은 무료 공공 API로 보완한다: 실시간 지하철 도착(서울 열린데이터광장), 버스 도착·혼잡(서울·경기 버스도착정보), 지하철 혼잡도 통계(서울교통공사). 칸별 실시간 좌석 데이터는 무료로 제공되지 않으므로 예시 또는 통계 기반 추정으로 남긴다.
 
-- 배포: Netlify로 옮겨 정적 사이트와 서버 함수(`web/netlify/functions/route.mts`, 경로 `/api/route`)를 함께 배포한다. Vercel도 검토했으나 무료 요금제의 비상업 조건 때문에 Netlify를 택했다. GitHub Pages는 서버가 없어 키를 숨길 수 없으므로(Secrets도 빌드 결과에 포함되면 공개됨) 예시 경로 모드로만 남긴다. 절차는 [Netlify 배포](docs/netlify.md).
+- 배포: Netlify로 옮겨 정적 사이트와 서버 함수(`web/netlify/functions/route.mts`, 경로 `/api/route`)를 함께 배포한다. Vercel도 검토했으나 무료 요금제의 비상업 조건 때문에 Netlify를 택했다. GitHub Pages는 서버가 없어 키를 숨길 수 없으므로(Secrets도 빌드 결과에 포함되면 공개됨) 예시 경로 모드로만 남긴다.
 - 키 보호: ODsay 키는 Netlify 환경변수(secret, Functions 범위)에만 둔다. 공개 저장소의 Actions 변수는 기록에 노출되므로 쓰지 않는다.
 - 키 종류: 서버 함수에 고정 IP가 없어 URI 플랫폼 키를 쓰고, 서버가 사이트 주소를 Referer로 보낸다. ODsay가 이를 받아들이는지는 첫 실제 호출로 확인한다.
 - 약관: ODsay 이용약관이 응답 저장·가공을 제한하므로 결과 재사용은 기본으로 끈다. 혼잡도 기반 재정렬('편하게')이 허용되는 가공인지는 ODsay에 확인한다.

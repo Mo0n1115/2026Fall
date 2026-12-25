@@ -44,7 +44,7 @@ JavaScript 키는 등록한 도메인에서만 동작하는 공개용 키입니�
 
 ### 배포
 
-`main`에 올리면 Netlify가 배포합니다. 설정은 [배포 안내](../docs/netlify.md)에 있습니다. GitHub Pages에는 서버 함수가 없는 예시 버전이 따로 배포됩니다.
+`main`에 올리면 Netlify가 배포합니다. 빌드 설정은 [`netlify.toml`](../netlify.toml)에, 데이터베이스 구조는 [`schema.sql`](supabase/schema.sql)에 있습니다. 로그인 리디렉션 주소는 카카오가 `/api/auth/callback`, Google이 `/api/auth/google-callback`입니다. GitHub Pages에는 서버 함수가 없는 예시 버전이 따로 배포됩니다.
 
 | 환경변수 | 쓰는 곳 |
 |---|---|
