@@ -58,7 +58,7 @@ const routeProvider = TRANSIT_API ? createOdsayProvider() : null;
 const NO_ROUTES: Route[] = [];
 
 const TABS: [Tab, string, string][] = [
-  ['route', '길찾기', 'M12 21s-6-5.7-6-10.5a6 6 0 0 1 12 0C18 15.3 12 21 12 21zM12 12.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
+  ['route', '홈', 'M4 11 12 4l8 7M6 9.5V20h12V9.5M10 20v-5.500h4V20'],
   ['result', '경로', 'M6 20.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 7.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18.500h6.500a3.250 3.250 0 0 0 0-6.500h-5a3.250 3.250 0 0 1 0-6.500H16'],
   ['saved', '저장', 'M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z'],
   ['account', '로그인', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0'],
@@ -719,7 +719,7 @@ export function App() {
                 <section className="no-result">
                   <p>아직 찾은 경로가 없습니다</p>
                   <button type="button" className="primary" onClick={() => setTab('route')}>
-                    길찾기로 가기
+                    홈으로 가기
                   </button>
                 </section>
               )}

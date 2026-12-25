@@ -224,7 +224,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
             </button>
           </form>
         ))}
-      {routes.length === 0 && !places && <p className="muted">길찾기에서 경로를 검색한 뒤 저장해 보세요</p>}
+      {routes.length === 0 && !places && <p className="muted">홈에서 경로를 검색한 뒤 저장해 보세요</p>}
       <ul>
         <AnimatePresence initial={false}>
           {routes.map((r) => (
