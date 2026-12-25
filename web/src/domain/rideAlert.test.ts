@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { alertSupport, alightRide, boardRide, nearStop, secondsLeft } from './rideAlert';
-import type { ArrivalSnapshot, TransitLeg, Vehicle } from './types';
+import { afterRide, alertSupport, alightRide, boardRide, nearStop, secondsLeft } from './rideAlert';
+import type { ArrivalSnapshot, Route, TransitLeg, Vehicle } from './types';
 
 const browser = { userAgent: '', touchPoints: 5, standalone: false, push: true, permission: 'default' as const };
 const UA = {
@@ -45,6 +45,21 @@ describe('alightRide', () => {
     expect(alightRide({ ...bus, alightArsId: undefined }, '111')).toBeNull();
   });
   it('counts the time left by the stations still to go', () => expect([secondsLeft(subway, null), secondsLeft(subway, 3)]).toEqual([600, 150]));
+});
+
+describe('afterRide', () => {
+  const walk = (to: object, duration = 180) => ({ mode: 'WALK', duration, to });
+  const home = { name: '우리 집' };
+  const after = (legs: object[], vias?: object[]) => afterRide({ legs, vias } as unknown as Route, 0);
+  it('says where to walk without naming a searched place', () => {
+    expect(after([{ ...subway, exit: '8' }, walk(home)])).toEqual({ after: '8번 출구로 나가 목적지까지 걸으세요 · 약 3분', walk: 180 });
+    expect(after([subway, walk(home), subway], [home])).toEqual({ after: '경유지까지 걸으세요 · 약 3분', walk: null });
+  });
+  it('leads to the next line or stop when changing', () => {
+    expect(after([bus, walk({}, 60), subway])).toEqual({ after: '4호선 타는 곳까지 걸으세요 · 약 1분', walk: null });
+    expect(after([subway, walk({}), bus]).after).toBe('남대문 정류장까지 걸으세요 · 약 3분');
+    expect(after([subway]).after).toBe('');
+  });
 });
 
 describe('boardRide', () => {

@@ -219,24 +219,28 @@ begin
   return true;
 end $$;
 
--- Push messages before getting on and off: one per device, from the moment the train or bus is known
--- until the message is sent. No account, route or position is kept with it.
+-- Push messages along a trip: what a device waits for now (its next train or bus, getting off, or the
+-- time to arrive on foot), until that is over. No account, route or position is kept with it.
 create table public.ride_alerts (
   id text primary key check (length(id) = 64), -- SHA-256 of the push address
   endpoint text not null check (length(endpoint) <= 1000),
   p256dh text not null check (length(p256dh) <= 100),
   auth text not null check (length(auth) <= 40),
-  goal text not null check (goal in ('BOARD', 'ALIGHT')),
-  kind text not null check (kind in ('SUBWAY', 'BUS')),
+  goal text not null check (goal in ('BOARD', 'ALIGHT', 'ARRIVE')),
+  kind text not null check (kind in ('SUBWAY', 'BUS', 'WALK')),
   place text not null check (length(place) <= 30), -- what is asked about: a line, a station or a stop number
   vehicle text not null check (length(vehicle) <= 12),
   stop text not null check (length(stop) <= 40), -- where to get on or off
   label text not null default '' check (length(label) <= 40), -- the vehicle in words, to get on
+  after text not null default '' check (length(after) <= 80), -- where to walk after getting off
+  walk integer check (walk between 0 and 14400), -- seconds from there to the destination, after the last ride
   before text[] not null default '{}' check (cardinality(before) <= 2), -- the stations before the stop, nearest first
   due_at timestamptz not null, -- when the vehicle should be there
   check_at timestamptz not null, -- when to look at the vehicle next
   misses smallint not null default 0,
   lost boolean not null default false, -- told that the vehicle cannot be found
+  told boolean not null default false, -- told to get ready to get off
+  near smallint not null default 0, -- looks since it was first seen close to the stop
   expires_at timestamptz not null
 );
 create index ride_alerts_check on public.ride_alerts (check_at);
@@ -249,19 +253,23 @@ create table public.alert_calls (
   primary key (day, source)
 );
 
--- Remembers that the vehicle was lost when the same ride is sent again with a better estimate.
+-- The same ride sent again keeps what is known of it, and is never looked at later than before.
 create function public.save_ride_alert(p jsonb) returns boolean
 language plpgsql set search_path to '' as $$
+declare v_same boolean;
 begin
   perform pg_advisory_xact_lock(771004);
+  select (goal, kind, place, vehicle, stop) = (p->>'goal', p->>'kind', p->>'place', p->>'vehicle', p->>'stop') into v_same from public.ride_alerts where id = p->>'id' and kind <> 'WALK';
+  v_same := coalesce(v_same, false);
   if (select count(*) from public.ride_alerts where id <> p->>'id') >= 300 then return false; end if;
-  insert into public.ride_alerts as r (id, endpoint, p256dh, auth, goal, kind, place, vehicle, stop, label, before, due_at, check_at, expires_at)
-    values (p->>'id', p->>'endpoint', p->>'p256dh', p->>'auth', p->>'goal', p->>'kind', p->>'place', p->>'vehicle', p->>'stop', p->>'label',
+  insert into public.ride_alerts as r (id, endpoint, p256dh, auth, goal, kind, place, vehicle, stop, label, after, walk, before, due_at, check_at, expires_at)
+    values (p->>'id', p->>'endpoint', p->>'p256dh', p->>'auth', p->>'goal', p->>'kind', p->>'place', p->>'vehicle', p->>'stop', p->>'label', p->>'after', (p->>'walk')::integer,
       array(select jsonb_array_elements_text(p->'before')), (p->>'due_at')::timestamptz, (p->>'check_at')::timestamptz, (p->>'expires_at')::timestamptz)
     on conflict (id) do update set endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth,
-      lost = r.lost and (r.goal, r.kind, r.place, r.vehicle, r.stop) = (excluded.goal, excluded.kind, excluded.place, excluded.vehicle, excluded.stop),
-      misses = 0, goal = excluded.goal, kind = excluded.kind, place = excluded.place, vehicle = excluded.vehicle, stop = excluded.stop, label = excluded.label, before = excluded.before,
-      due_at = excluded.due_at, check_at = excluded.check_at, expires_at = excluded.expires_at;
+      lost = r.lost and v_same, told = r.told and v_same, near = case when v_same then r.near else 0 end,
+      misses = 0, goal = excluded.goal, kind = excluded.kind, place = excluded.place, vehicle = excluded.vehicle, stop = excluded.stop, label = excluded.label, after = excluded.after, walk = excluded.walk, before = excluded.before,
+      due_at = case when v_same then least(r.due_at, excluded.due_at) else excluded.due_at end,
+      check_at = case when v_same then least(r.check_at, excluded.check_at) else excluded.check_at end, expires_at = excluded.expires_at;
   return true;
 end $$;
 
