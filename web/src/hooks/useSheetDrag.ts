@@ -39,7 +39,7 @@ export function useSheetDrag(sheet: RefObject<HTMLElement>, setDetent: (d: Deten
     body.hidden = was.hidden;
     if (was.dragging) el.dataset.dragging = was.dragging;
     const top = parseFloat(el.parentElement!.style.getPropertyValue('--top-h')) || 0;
-    return { folded: head.offsetHeight, mid, full: Math.max(mid, window.innerHeight - top - 8) };
+    return { folded: head.offsetHeight + (el.querySelector<HTMLElement>('.sheet-tabs')?.offsetHeight ?? 0), mid, full: Math.max(mid, window.innerHeight - top - 8) };
   };
 
   const finish = (el: HTMLElement, to: Detent) => {

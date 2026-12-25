@@ -5,8 +5,13 @@ import type { Place } from '../domain/types';
 import type { Preference } from './SearchForm';
 import { Methods, SignIn, type Me } from './SignIn';
 
+export type Tab = 'route' | 'saved' | 'account';
+
 interface Props {
   apiBase: string;
+  /** Which tab is showing; it stays mounted on the others so sign-in and the list are kept. */
+  tab: Tab;
+  onTab(tab: Tab): void;
   /** Places of the search on screen (origin, waypoints, destination), if any. */
   places: Place[] | null;
   preference: Preference;
@@ -15,7 +20,7 @@ interface Props {
 }
 
 /** Sign-in and the list of saved routes. Shows nothing when the server has no login set up. */
-export function SavedRoutes({ apiBase, places, preference, onOpen }: Props) {
+export function SavedRoutes({ apiBase, tab, onTab, places, preference, onOpen }: Props) {
   const [me, setMe] = useState<Me | null>(null);
   const [routes, setRoutes] = useState<SavedRoute[]>([]);
   const [name, setName] = useState<string | null>(null);
@@ -24,7 +29,6 @@ export function SavedRoutes({ apiBase, places, preference, onOpen }: Props) {
   const [removed, setRemoved] = useState<SavedRoute | null>(null);
   const [opening, setOpening] = useState('');
   const [leaving, setLeaving] = useState(false);
-  const [open, setOpen] = useState(false);
   const still = useReducedMotion();
 
   const load = useCallback(async () => {
@@ -35,15 +39,17 @@ export function SavedRoutes({ apiBase, places, preference, onOpen }: Props) {
   }, [apiBase]);
 
   const refresh = useCallback(
-    () =>
-      fetch(`${apiBase}/auth/me`)
+    () => {
+      setNotice(null);
+      return fetch(`${apiBase}/auth/me`)
         .then((r) => (r.ok ? (r.json() as Promise<Me>) : null))
         .then((m) => {
           setMe(m);
           setMessage(null);
           if (m?.user) return load();
         })
-        .catch(() => undefined),
+        .catch(() => undefined);
+    },
     [apiBase, load],
   );
 
@@ -51,6 +57,7 @@ export function SavedRoutes({ apiBase, places, preference, onOpen }: Props) {
     const url = new URL(window.location.href);
     const login = url.searchParams.get('login');
     if (login) {
+      onTab('account');
       url.searchParams.delete('login');
       window.history.replaceState(null, '', url);
     }
@@ -59,16 +66,7 @@ export function SavedRoutes({ apiBase, places, preference, onOpen }: Props) {
       else if (login === 'relogin') setMessage('다시 로그인한 뒤 연결해 주세요');
       else if (login && login !== 'done') setMessage('로그인하지 못했어요 · 다시 시도해 주세요');
     });
-  }, [refresh]);
-
-  if (!me?.configured) return null;
-  if (!me.user)
-    return (
-      <section className="saved login" aria-label="로그인">
-        <SignIn apiBase={apiBase} me={me} onDone={refresh} />
-        {message && <p className="error" role="alert">{message}</p>}
-      </section>
-    );
+  }, [refresh, onTab]);
 
   const send = async (path: string, init: RequestInit) => {
     const res = await fetch(`${apiBase}${path}`, init).catch(() => null);
@@ -96,20 +94,64 @@ export function SavedRoutes({ apiBase, places, preference, onOpen }: Props) {
     setRoutes([]);
     setLeaving(false);
     setRemoved(null);
+    setNotice(null);
   };
 
-  // With results on screen the list stays folded, so it does not push them down.
-  const listed = !places || open;
+  if (tab === 'route') return null;
+  if (!me?.configured) return <p className="note">{me ? '지금은 로그인을 쓸 수 없어요' : '불러오는 중…'}</p>;
+  if (!me.user)
+    return (
+      <section className="saved" aria-label={tab === 'saved' ? '저장한 경로' : '로그인'}>
+        {tab === 'saved' ? (
+          <>
+            <h2>저장한 경로</h2>
+            <p className="muted">로그인하면 자주 가는 경로를 저장할 수 있어요</p>
+            <button type="button" className="primary wide" onClick={() => onTab('account')}>
+              로그인하러 가기
+            </button>
+          </>
+        ) : (
+          <>
+            <SignIn apiBase={apiBase} me={me} onDone={refresh} />
+            {message && <p className="error" role="alert">{message}</p>}
+          </>
+        )}
+      </section>
+    );
+
+  if (tab === 'account')
+    return (
+      <section className="saved" aria-label="계정">
+        <header>
+          <h2>{me.user.name}</h2>
+          <button className="ghost small" onClick={() => signOut('/auth/logout', 'POST')}>
+            로그아웃
+          </button>
+        </header>
+        {notice && <p className="fine" role="status">{notice}</p>}
+        <Methods apiBase={apiBase} me={me} onDone={() => void refresh().then(() => setNotice('로그인 방법을 연결했어요'))} />
+        {message && <p className="error" role="alert">{message}</p>}
+        {leaving ? (
+          <p className="undo">
+            계정과 연결한 로그인 방법, 저장한 경로를 모두 지울까요?
+            <button className="ghost small danger" onClick={() => signOut('/saved?all=1', 'DELETE')}>
+              계정 삭제
+            </button>
+            <button className="ghost small" onClick={() => setLeaving(false)}>
+              취소
+            </button>
+          </p>
+        ) : (
+          <button className="link-small" onClick={() => setLeaving(true)}>
+            계정 삭제
+          </button>
+        )}
+      </section>
+    );
+
   return (
     <section className="saved" aria-label="저장한 경로">
-      <header>
-        <h2>저장한 경로</h2>
-        <button className="ghost small" onClick={() => signOut('/auth/logout', 'POST')}>
-          로그아웃
-        </button>
-      </header>
-      {notice && <p className="fine" role="status">{notice}</p>}
-      <Methods apiBase={apiBase} me={me} onDone={() => void refresh().then(() => setNotice('로그인 방법을 연결했어요'))} />
+      <h2>저장한 경로</h2>
       {places &&
         (name === null ? (
           <button className="ghost wide" onClick={() => setName(defaultName(places))}>
@@ -126,15 +168,10 @@ export function SavedRoutes({ apiBase, places, preference, onOpen }: Props) {
             </button>
           </form>
         ))}
-      {places && routes.length > 0 && (
-        <button type="button" className="add-via" aria-expanded={open} onClick={() => setOpen(!open)}>
-          저장한 경로 {routes.length}개 {open ? '접기' : '보기'}
-        </button>
-      )}
-      {routes.length === 0 && !places && <p className="muted">경로를 검색한 뒤 저장해 보세요</p>}
+      {routes.length === 0 && !places && <p className="muted">길찾기에서 경로를 검색한 뒤 저장해 보세요</p>}
       <ul>
         <AnimatePresence initial={false}>
-          {(listed ? routes : []).map((r) => (
+          {routes.map((r) => (
             <motion.li
               key={r.id}
               layout={!still}
@@ -148,9 +185,10 @@ export function SavedRoutes({ apiBase, places, preference, onOpen }: Props) {
                 disabled={opening === r.id}
                 onClick={async () => {
                   setOpening(r.id);
-                  setOpen(false);
-                  setMessage(await onOpen(r).catch(() => '장소를 다시 찾지 못했어요'));
+                  const failed = await onOpen(r).catch(() => '장소를 다시 찾지 못했어요');
+                  setMessage(failed);
                   setOpening('');
+                  if (!failed) onTab('route');
                 }}
               >
                 <strong>{r.name}</strong>
@@ -180,21 +218,6 @@ export function SavedRoutes({ apiBase, places, preference, onOpen }: Props) {
         </p>
       )}
       {message && <p className="error" role="alert">{message}</p>}
-      {leaving ? (
-        <p className="undo">
-          계정과 연결한 로그인 방법, 저장한 경로를 모두 지울까요?
-          <button className="ghost small danger" onClick={() => signOut('/saved?all=1', 'DELETE')}>
-            계정 삭제
-          </button>
-          <button className="ghost small" onClick={() => setLeaving(false)}>
-            취소
-          </button>
-        </p>
-      ) : (
-        listed && <button className="link-small" onClick={() => setLeaving(true)}>
-          계정 삭제
-        </button>
-      )}
     </section>
   );
 }

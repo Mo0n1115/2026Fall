@@ -9,7 +9,7 @@ import type { Insets } from './components/mapTypes';
 import { RouteDetail } from './components/RouteDetail';
 import { RouteList } from './components/RouteList';
 import { SearchForm, type Preference } from './components/SearchForm';
-import { SavedRoutes } from './components/SavedRoutes';
+import { SavedRoutes, type Tab } from './components/SavedRoutes';
 import { findSaved, type SavedRoute } from './domain/savedRoute';
 import { mins } from './components/format';
 import { createDemoProvider } from './data/demo/demoProvider';
@@ -46,6 +46,12 @@ const routeProvider = TRANSIT_API ? createOdsayProvider() : null;
 
 const NO_ROUTES: Route[] = [];
 
+const TABS: [Tab, string, string][] = [
+  ['route', '길찾기', 'M12 21s-6-5.7-6-10.5a6 6 0 0 1 12 0C18 15.3 12 21 12 21zM12 12.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
+  ['saved', '저장', 'M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z'],
+  ['account', '로그인', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0'],
+];
+
 export function App() {
   const now = useNow();
   const geo = useGeolocation();
@@ -63,6 +69,7 @@ export function App() {
   const [follow, setFollow] = useState(false);
   const [detent, setDetent] = useState<Detent>('mid');
   const collapsed = detent === 'folded';
+  const [tab, setTab] = useState<Tab>('route');
   const [wantOrigin, setWantOrigin] = useState(false);
   const [origin, setOrigin] = useState<Place | null>(null);
   const sheet = useRef<HTMLElement>(null);
@@ -414,6 +421,9 @@ export function App() {
             />
           ) : (
             <>
+              {TRANSIT_API && <SavedRoutes apiBase={TRANSIT_API} tab={tab} onTab={setTab} places={searchedPlaces} preference={preference} onOpen={openSaved} />}
+              {/* Hidden, not removed: what was typed stays while another tab is open. */}
+              <div className="tab-pane" hidden={tab !== 'route'}>
               <SearchForm
                 search={searchPlaces}
                 origin={origin}
@@ -435,7 +445,6 @@ export function App() {
                 onPreference={setPreference}
                 onExtraMinutes={setExtraMinutes}
               />
-              {TRANSIT_API && <SavedRoutes apiBase={TRANSIT_API} places={searchedPlaces} preference={preference} onOpen={openSaved} />}
               {(geo.status === 'denied' || geo.status === 'unsupported') && (
                 <p className="note">위치를 쓸 수 없어요 · 출발지를 직접 골라 주세요</p>
               )}
@@ -509,9 +518,30 @@ export function App() {
                   <li>위치는 저장하지 않습니다. 로그인하면 카카오 회원번호·Google 계정 번호 또는 아이디와 비밀번호(복원할 수 없게 변환한 값)를, 경로를 저장하면 경로 이름, 장소 검색어와 장소 ID를 저장하며 ‘계정 삭제’로 모두 지울 수 있습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 앞쪽 횡단보도 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
                 </ul>
               </details>
+              </div>
             </>
           )}
         </div>
+        {TRANSIT_API && !guiding && (
+          <nav className="sheet-tabs" aria-label="메뉴">
+            {TABS.map(([id, label, icon]) => (
+              <button
+                key={id}
+                type="button"
+                aria-current={tab === id ? 'page' : undefined}
+                onClick={() => {
+                  setTab(id);
+                  if (collapsed) setDetent('mid');
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" d={icon} />
+                </svg>
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
       </main>
     </div>
     </TopSlotContext.Provider>

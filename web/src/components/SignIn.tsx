@@ -110,21 +110,14 @@ export function SignIn({ apiBase, me, onDone }: { apiBase: string; me: Me; onDon
 
 /** Signed in: what is connected, and buttons for what is not. */
 export function Methods({ apiBase, me, onDone }: { apiBase: string; me: Me; onDone(): void }) {
-  const [open, setOpen] = useState(false);
   const has = me.user!.providers;
   return (
     <div className="methods">
-      <button type="button" className="add-via" aria-expanded={open} onClick={() => setOpen(!open)}>
-        로그인 방법 · {has.map((p) => NAMES[p]).join(', ')} {open ? '접기' : ''}
-      </button>
-      {open && (
-        <>
-          <p className="fine">다른 방법을 연결하면 어느 쪽으로 로그인해도 같은 계정이에요. {MERGE}</p>
+      <p className="muted">로그인 방법 · {has.map((p) => NAMES[p]).join(', ')}</p>
+      <p className="fine">다른 방법을 연결하면 어느 쪽으로 로그인해도 같은 계정이에요. {MERGE}</p>
           <OAuthButtons apiBase={apiBase} me={me} link />
           {!has.includes('local') && <PasswordForm apiBase={apiBase} link onDone={onDone} />}
-          {has.length === 3 && <p className="muted">세 가지 방법이 모두 연결돼 있어요</p>}
-        </>
-      )}
+      {has.length === 3 && <p className="muted">세 가지 방법이 모두 연결돼 있어요</p>}
     </div>
   );
 }
