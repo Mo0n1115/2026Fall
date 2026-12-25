@@ -8,14 +8,14 @@ import { DepartedBus } from './DepartedBus';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { gpsStop, type StopPosition } from '../domain/stopProgress';
-import { StopList } from './StopList';
+import { StopList, whereText } from './StopList';
 import { clock } from './format';
 import { TopSlot } from './TopSlot';
 import { Timetable } from './Timetable';
 import { useBusFix } from '../hooks/useBusFix';
 import { BUS_MAX_AGE_MS } from '../data/realtime/busPosition';
-import type { GuideStep } from '../domain/guidance';
-import type { ArrivalSnapshot, Route, SeatingSnapshot, TransitLeg } from '../domain/types';
+import { MAX_ACCURACY_M, type GuideStep } from '../domain/guidance';
+import type { ArrivalSnapshot, LatLng, Route, SeatingSnapshot, TransitLeg } from '../domain/types';
 import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
 import type { Tracking } from '../hooks/useTrainTracking';
 import { ArrivalText, BusCrowd, crowdPerBus, LiveCongestion } from './Badges';
@@ -34,6 +34,8 @@ interface Props {
   /** Says that some values are examples. */
   flag: ReactNode;
   route: Route;
+  /** The real road or track of the ride being shown, when received. */
+  road?: LatLng[][];
   steps: GuideStep[];
   step: number;
   arrivals: Map<number, ArrivalSnapshot | null>;
@@ -82,6 +84,7 @@ function GpsLine({ geo, now }: { geo: Props['geo']; now: number }) {
   if (geo.status === 'unsupported') return <>이 브라우저는 위치를 지원하지 않습니다. 단계를 직접 넘겨 주세요.</>;
   if (geo.status === 'off') return <>위치가 꺼져 있습니다. 단계를 직접 넘겨 주세요.</>;
   if (geo.status === 'requesting' || !geo.fix) return <>위치 확인 중…</>;
+  if (geo.fix.accuracy > MAX_ACCURACY_M) return <>위치가 정확하지 않습니다(±{Math.round(geo.fix.accuracy)}m). 단계를 직접 넘겨 주세요.</>;
   const age = Math.max(0, Math.round((now - geo.fix.timestamp) / 1000));
   return (
     <>
@@ -112,7 +115,7 @@ export function GuidePanel(p: Props) {
   if (seen.current.leg !== rideKey) seen.current = { leg: rideKey, index: -1 };
   let at: StopPosition | null = null;
   // The phone's location first: it costs nothing. The chosen bus is asked only when that fails.
-  const phoneAt = stops && leg.mode === 'BUS' && p.geo.active && p.geo.fix ? gpsStop(stops, p.geo.fix, p.now, seen.current.index) : null;
+  const phoneAt = stops && leg.mode === 'BUS' && p.geo.active && p.geo.fix ? gpsStop(stops, p.geo.fix, p.now, seen.current.index, undefined, p.road) : null;
   const busFix = useBusFix(p.apiBase, stops && leg.mode === 'BUS' ? p.busId : null, !phoneAt);
   let byBus = false;
   if (stops) {
@@ -123,7 +126,7 @@ export function GuidePanel(p: Props) {
       if (p.train.trainNo && t.state === 'ok' && 'reached' in t.progress && leg.stopNames?.length === stops.length && !(t.receivedAt !== null && p.now - t.receivedAt > 180_000))
         at = { reached: t.progress.reached, stopped: t.progress.stopped, source: 'train' };
     } else {
-      at = phoneAt ?? (busFix && gpsStop(stops, busFix, p.now, seen.current.index, BUS_MAX_AGE_MS));
+      at = phoneAt ?? (busFix && gpsStop(stops, busFix, p.now, seen.current.index, BUS_MAX_AGE_MS, p.road));
       byBus = !phoneAt && !!at;
     }
     if (at) seen.current.index = at.reached;
@@ -189,6 +192,7 @@ export function GuidePanel(p: Props) {
               <b>{clock(p.now + alightIn * 1000)} 하차 예상</b> · 약 {Math.max(1, Math.round(alightIn / 60))}분 뒤 (남은 정거장 기준 추정)
             </p>
           )}
+          {stops && at && <p className="guide-details">현재 <b>{whereText(stops, at)}</b></p>}
           {/* Only with a known position: a guessed one would look real. */}
           {stops && left !== null && stops.length > 1 && (
             <div className="track" role="img" aria-label={`${leg.from.name}에서 ${leg.to.name}까지 ${left}정거장 남음`}>

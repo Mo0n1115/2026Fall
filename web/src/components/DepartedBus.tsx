@@ -27,7 +27,7 @@ export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: Tr
       if (!routes.length) throw new Error('route');
       const answers = await Promise.allSettled(
         routes.slice(0, 3).map(async (r) =>
-          busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now()).map((b) => ({ ...b, route: r.routeName, kind: r.kind })),
+          busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now(), leg.shape).map((b) => ({ ...b, route: r.routeName, kind: r.kind })),
         ),
       );
       const found = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []));

@@ -163,6 +163,12 @@ export function App() {
   const listed = useMemo(() => routes.map((r) => (r.id === guideRoute?.id ? guideRoute : r)), [routes, guideRoute]);
   // Real track / road shapes for the lines on screen (drawing only).
   const shaped = useLaneShapes(load.state === 'done' && load.real ? TRANSIT_API : '', guiding && guideRoute ? guideRoutes : listed, [selectedId ?? '', ...roles.keys()]);
+  /** The selected route along its real roads and paths, for finding the user on it. */
+  const onRoads = shaped.find((r) => r.id === selected?.id) ?? guideRoute;
+  const roadOf = (step: number | null) => {
+    const leg = step === null ? undefined : onRoads?.legs[steps[step]?.legIndex ?? -1];
+    return leg && isTransit(leg) ? leg.shape : undefined;
+  };
 
 
   const crossings = useMemo(() => [...walk.paths.values()].flatMap((w) => w.crossings), [walk.paths]);
@@ -197,7 +203,7 @@ export function App() {
   // Alerts that also arrive with the screen off: for the vehicle the user is on, or the next one at the stop.
   const vehicle = lockedTrain ?? (rideLeg?.mode === 'BUS' && busLock?.key === busKey ? busLock.vehId : null);
   // A bus may be chosen halfway: the server has to know how far it still is.
-  const busAt = rideLeg?.mode === 'BUS' && rideLeg.stopList && geo.active && geo.fix ? gpsStop(rideLeg.stopList, geo.fix, now) : null;
+  const busAt = rideLeg?.mode === 'BUS' && rideLeg.stopList && geo.active && geo.fix ? gpsStop(rideLeg.stopList, geo.fix, now, -1, undefined, roadOf(guideStep)) : null;
   const reached = lockedTrain && tracking.state === 'ok' && 'reached' in tracking.progress ? tracking.progress.reached : (busAt?.reached ?? null);
   const awaited = useRef<{ leg: TransitLeg; ride: AlertRide } | null>(null);
   const before = awaited.current?.leg === boardLeg ? (awaited.current?.ride ?? null) : null;
@@ -404,9 +410,10 @@ export function App() {
   // GPS-driven step suggestions during guidance.
   useEffect(() => {
     if (!guiding || !geo.fix || !selected) return;
-    const s = trackFix(guideRoute ?? selected, steps, guideStep, tracker.current, geo.fix);
+    // With the real roads: buses rarely follow the straight line between two stops.
+    const s = trackFix(onRoads ?? selected, steps, guideStep, tracker.current, geo.fix);
     tracker.current = s.tracker;
-    if (!s.offRoute && !s.arrived && guideStep >= furthest.current && movesOn(selected, steps, guideStep, s, geo.fix)) return moveOn();
+    if (!s.offRoute && !s.arrived && guideStep >= furthest.current && movesOn(selected, steps, guideStep, s, geo.fix)) return moveOn(s.advanceTo);
     setHint({ advanceTo: s.advanceTo, offRoute: s.offRoute, arrived: s.arrived });
   }, [geo.fix]); // eslint-disable-line
 
@@ -456,8 +463,8 @@ export function App() {
   // Steps change by themselves only ahead of the furthest one shown: going back by hand stays so.
   const furthest = useRef(0);
   const [movedFrom, setMovedFrom] = useState<number | null>(null);
-  const moveOn = () => {
-    goStep(guideStep! + 1);
+  const moveOn = (to = guideStep! + 1) => {
+    goStep(to);
     setMovedFrom(guideStep);
     navigator.vibrate?.(60);
   };
@@ -672,6 +679,7 @@ export function App() {
               headSlot={headSlot}
               flag={flag}
               route={selected}
+              road={roadOf(guideStep)}
               steps={steps}
               step={guideStep}
               arrivals={arrivals}
