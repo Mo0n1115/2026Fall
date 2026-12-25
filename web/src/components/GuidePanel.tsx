@@ -192,7 +192,7 @@ export function GuidePanel(p: Props) {
           p.headSlot,
         )}
 
-      {isTransit(leg) && s.kind === 'ride' && <RideAlertRow alert={p.alert} hint={!alightRide(leg, '0') ? 'none' : (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId) ? 'alight' : 'pick'} />}
+      {isTransit(leg) && s.kind === 'ride' && <RideAlertRow alert={p.alert} hint={!alightRide(leg, '0') ? 'none' : (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId) ? 'alight' : leg.mode === 'BUS' ? 'pickBus' : 'pick'} />}
       {p.nearBoarding ? (
         <RideAlertRow alert={p.alert} hint={p.waitingFor ? 'board' : 'wait'} what={p.waitingFor} />
       ) : (

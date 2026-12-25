@@ -141,7 +141,7 @@ export function trackFix(route: Route, steps: GuideStep[], current: number, trac
 }
 
 /**
- * Whether to go on as suggested without asking. Only to the very next step; onto a vehicle only when the
+ * Whether to go on as suggested without asking. Only to the very next step; to a stop only when there; onto a vehicle only when the
  * user was at its stop before, not still walking there along its road; and off it only at its stop: a walk
  * often leads back along the road the bus came by. Anything else stays a suggestion.
  */
@@ -149,8 +149,12 @@ export function movesOn(route: Route, steps: GuideStep[], current: number, { adv
   if (advanceTo !== current + 1) return false;
   const step = steps[current]!;
   if (step.kind === 'board') return !!tracker.atStop;
-  if (step.kind !== 'ride') return true;
   const leg = route.legs[step.legIndex]!;
+  if (step.kind !== 'ride') {
+    // Along the bus road the next leg matches long before its stop, and the crosswalks would be gone.
+    const next = route.legs[steps[advanceTo]!.legIndex]!;
+    return distanceM(fix.position, next.from.position) <= (next.mode === 'SUBWAY' ? 150 : Math.max(60, fix.accuracy));
+  }
   // Trains have no position underground; it is back at an exit, some way from the platform.
   return distanceM(fix.position, leg.to.position) <= (leg.mode === 'SUBWAY' ? 250 : Math.max(60, fix.accuracy));
 }

@@ -457,6 +457,7 @@ export function App() {
     storeUnfinished(null);
     setGuideStep(null);
     setTrainLock(null);
+    setBusLock(null);
     setHint({});
     setFollow(false);
     geo.stop();

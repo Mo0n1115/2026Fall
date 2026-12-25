@@ -111,7 +111,7 @@ export const nextLook = (kind: Ride['kind'], dueAt: number, now: number) =>
 /** What to say and when to look again; without `keep` it is over and forgotten. */
 export interface Outcome {
   say?: Message;
-  keep?: Partial<Pick<Row, 'goal' | 'kind' | 'place' | 'vehicle' | 'lost' | 'told' | 'near' | 'misses'>> & { check_at: number; due_at?: number };
+  keep?: Partial<Pick<Row, 'goal' | 'kind' | 'place' | 'vehicle' | 'lost' | 'told' | 'near' | 'misses'>> & { check_at: number; due_at?: number; expires_at?: number };
 }
 
 export function decide(row: Pick<Row, 'goal' | 'kind' | 'stop' | 'label' | 'after' | 'walk' | 'misses' | 'lost' | 'told' | 'near'>, seen: Seen, dueAt: number, now: number): Outcome {
@@ -121,7 +121,7 @@ export function decide(row: Pick<Row, 'goal' | 'kind' | 'stop' | 'label' | 'afte
   const where = row.kind === 'SUBWAY' ? `${row.stop.replace(/역$/, '')}역` : `${row.stop} 정류장`;
   // Off the last vehicle, only the walk to the destination is left.
   const walking = (more: number) =>
-    row.walk === null ? {} : { keep: { goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '', check_at: now + row.walk * SECOND + more } as const };
+    row.walk === null ? {} : { keep: { goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '', check_at: now + row.walk * SECOND + more, expires_at: now + row.walk * SECOND + 30 * MINUTE } as const };
   switch (seen.at) {
     case 'ready':
       if (on) return { say: { title: '곧 도착합니다', body: `${row.label} · ${where}에서 탈 준비를 해 주세요` } };
@@ -291,8 +291,8 @@ export async function handleTick(request: Request, env: AlertEnv, f: typeof fetc
           if (sent === 'gone' || (!out.keep && sent === 'sent')) return db(s, f, same, 'DELETE');
           // Not delivered: said again at the next round.
           if (sent === 'failed') return db(s, f, same, 'PATCH', { check_at: iso(now + SOON) });
-          const { check_at, due_at, ...rest } = out.keep!;
-          return db(s, f, same, 'PATCH', { ...rest, check_at: iso(check_at), ...(due_at ? { due_at: iso(due_at) } : {}) });
+          const { check_at, due_at, expires_at, ...rest } = out.keep!;
+          return db(s, f, same, 'PATCH', { ...rest, check_at: iso(check_at), ...(due_at ? { due_at: iso(due_at) } : {}), ...(expires_at ? { expires_at: iso(expires_at) } : {}) });
         }),
       );
     }),

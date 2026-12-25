@@ -72,7 +72,7 @@ describe('decide', () => {
   it('then says where to walk, and when that walk should be over', () => {
     const now = say({ at: 'now' }, { told: true });
     expect(now.say).toEqual({ title: '지금 내리세요', body: '강남역에 도착합니다. 3번 출구로 나가 목적지까지 걸으세요 · 약 4분' });
-    expect(now.keep).toEqual({ goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '', check_at: NOW + 300_000 });
+    expect(now.keep).toEqual({ goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '', check_at: NOW + 300_000, expires_at: NOW + 240_000 + 1_800_000 });
     const gone = { say: { title: '이제 걸으세요', body: row.after }, keep: { goal: 'ARRIVE', check_at: NOW + 240_000 } };
     expect(say({ at: 'gone' }, { told: true })).toMatchObject(gone);
     expect(say({ at: 'miss' }, { told: true, misses: 2 })).toMatchObject(gone);
@@ -244,7 +244,7 @@ describe('handleTick', () => {
   });
   it('turns into the walk to the destination, which asks no source', async () => {
     const off = await tick([row('a', { told: true, after: '목적지까지 걸으세요 · 약 2분', walk: 120 })], train('충무로'));
-    expect(off.at(-1)).toMatchObject({ method: 'PATCH', body: { goal: 'ARRIVE', kind: 'WALK', vehicle: '', check_at: new Date(NOW + 180_000).toISOString() } });
+    expect(off.at(-1)).toMatchObject({ method: 'PATCH', body: { goal: 'ARRIVE', kind: 'WALK', vehicle: '', check_at: new Date(NOW + 180_000).toISOString(), expires_at: new Date(NOW + 1_920_000).toISOString() } });
     const there = await tick([row('a', { goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '' })], {});
     expect(there.map((c) => c.method)).toEqual(['POST', 'POST', 'DELETE']);
     expect(there[1]!.url).toBe(endpoint);
