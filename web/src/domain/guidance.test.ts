@@ -63,16 +63,19 @@ describe('movesOn', () => {
   const at = (position: readonly [number, number]) => ({ position, accuracy: 10 }) as const;
   const alight = transferRoute.legs[1]!.to.position;
   const move = (from: number, advanceTo: number | undefined, fix = at(alight), route = transferRoute) => movesOn(route, steps, from, { advanceTo, tracker: initialTracker }, fix);
+  const buses = { ...transferRoute, legs: transferRoute.legs.map((l) => ({ ...l, mode: l.mode === 'SUBWAY' ? 'BUS' : l.mode })) } as Route;
   it('goes to the next step only', () => {
-    expect(move(0, 1)).toBe(true);
+    const from = transferRoute.legs[1]!.from.position;
+    const short = (m: number) => at([from[0] + m / 111_000, from[1]]);
+    expect([20, 100, 180].map((m) => move(0, 1, short(m)))).toEqual([true, true, false]);
+    expect([20, 150].map((m) => move(0, 1, short(m), buses))).toEqual([true, false]);
     expect(move(0, 2)).toBe(false);
     expect(move(0, undefined)).toBe(false);
   });
   it('leaves a vehicle at its stop, not on the road before it', () => {
     const away = (m: number) => at([alight[0] + m / 111_000, alight[1]]);
-    const bus = { ...transferRoute, legs: transferRoute.legs.map((l) => ({ ...l, mode: l.mode === 'SUBWAY' ? 'BUS' : l.mode })) } as Route;
     expect([20, 200, 400].map((m) => move(2, 3, away(m)))).toEqual([true, true, false]);
-    expect([20, 200].map((m) => move(2, 3, away(m), bus))).toEqual([true, false]);
+    expect([20, 200].map((m) => move(2, 3, away(m), buses))).toEqual([true, false]);
   });
   it('boards when leaving the stop along the line, not when walking up to it', () => {
     const along = transferRoute.legs[1]!.path, from = transferRoute.legs[1]!.from.position;

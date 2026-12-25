@@ -13,6 +13,8 @@ const HINTS = {
   board: '한 정거장 전에 알림',
   /** On a vehicle that is not known. */
   pick: '탄 차량을 골라야 하차 알림을 보낼 수 있습니다',
+  /** A bus that left is no longer in the list of arrivals. */
+  pickBus: '버스는 타기 전에 탑승을 눌러야 하차 알림을 보낼 수 있습니다',
   alight: '내리기 한 정거장 전과 내려서 걸을 때 알림',
   none: '이 구간은 하차 알림을 보낼 수 없습니다. 안내 방송을 확인해 주세요.',
 };
