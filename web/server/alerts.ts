@@ -63,6 +63,8 @@ const SOON = 25 * SECOND;
 const STALE = 3 * MINUTE;
 /** About one stop, where only a time is given. */
 const ONE_STOP = 120 * SECOND;
+/** Stops past the rider's own; looks are never so far apart that a bus gets further unseen. */
+const JUST_PASSED = 6;
 /** About four minutes of looks: longer than an express train needs between two of its stops. */
 const PASSED = 9;
 /** Of 1,000 a day, which the arrivals on screen need too. */
@@ -96,8 +98,10 @@ export function seeArrival(ride: Pick<Ride, 'vehicle'>, trains: SubwayTrain[], n
 }
 
 /** A bus by the stops of its route still to come, `order` being that of the rider's stop. */
-export function seeOnRoute(last: LastStop, order: number, now: number): Seen {
+export function seeOnRoute(last: LastStop, order: number, now: number): Seen | null {
   const left = order - last.order;
+  // Far behind it, the bus may be at the garage or on the round before this one: that says nothing.
+  if (left < -JUST_PASSED) return null;
   if (left < 0 || (left === 0 && !last.stopped)) return { at: 'gone' };
   if (left === 0) return { at: 'now' };
   // Two stops on, it is about to come to the one before: the same as "[1번째 전]" in the arrivals.
@@ -351,7 +355,8 @@ async function look(list: Row[], env: AlertEnv, s: Settings, f: typeof fetch, cl
       [...unlisted].map(async ([vehicle, route]) => {
         const order = routes.find((r) => r.routeId === route)?.stopOrder;
         const last = order && (await allowed()) ? await lastStop(vehicle, key, clock(), slow) : null;
-        if (order && last) places.set(vehicle, seeOnRoute(last, order, clock()));
+        const seen = order && last ? seeOnRoute(last, order, clock()) : null;
+        if (seen) places.set(vehicle, seen);
       }),
     );
     return (row, now, dueAt) => seeBus(row, routes, now, dueAt, places.get(row.vehicle));

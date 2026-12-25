@@ -64,11 +64,12 @@ describe('seeBus', () => {
 });
 
 describe('seeOnRoute', () => {
-  const see = (order: number, stopped = false) => seeOnRoute({ order, stopped }, 15, NOW).at;
+  const see = (order: number, stopped = false) => seeOnRoute({ order, stopped }, 15, NOW)?.at;
   it('counts the stops of the route still to come', () => {
     expect([see(5), see(11), see(12), see(13), see(14), see(15, true)]).toEqual(['far', 'near', 'near', 'ready', 'ready', 'now']);
   });
-  it('knows when the stop is behind', () => expect([see(15), see(16, true), see(40)]).toEqual(['gone', 'gone', 'gone']));
+  it('knows when the stop is behind', () => expect([see(15), see(16, true), see(20)]).toEqual(['gone', 'gone', 'gone']));
+  it('does not take the end of the last round for a stop that is behind', () => expect([see(22), see(90)]).toEqual([undefined, undefined]));
 });
 
 describe('decide', () => {
@@ -298,7 +299,7 @@ describe('handleTick', () => {
       expect((await run('14')).filter((c) => c.method === 'PATCH')[0]).toMatchObject({ body: { told: true } });
     });
     it('is not guessed at from an old report or without its route', async () => {
-      for (const calls of [await run('16', {}, '20261225115000'), await run('16', { before: [] })]) {
+      for (const calls of [await run('90'), await run('16', {}, '20261225115000'), await run('16', { before: [] })]) {
         expect(of(calls, endpoint)).toHaveLength(0);
         expect(calls.at(-1)!.method).toBe('PATCH');
       }
