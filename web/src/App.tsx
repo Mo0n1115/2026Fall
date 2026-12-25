@@ -3,6 +3,7 @@ import { useSheetDrag } from './hooks/useSheetDrag';
 import { TopSlotContext } from './components/TopSlot';
 import { signalReasons } from './data/realtime/signals';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from './components/Icon';
 import { GuidePanel } from './components/GuidePanel';
 import { MapView, type MapEngine } from './components/MapView';
 import type { Insets } from './components/mapTypes';
@@ -88,6 +89,7 @@ export function App() {
   /** Guidance to go back into once the search for it is done. */
   const resuming = useRef<Unfinished | null>(null);
   const [stopped, setStopped] = useState<{ id: string; step: number } | null>(null);
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   const [topSlot, setTopSlot] = useState<HTMLDivElement | null>(null);
   const [insets, setInsets] = useState<Insets>({ top: 0, right: 0, bottom: 0, left: 0 });
 
@@ -404,6 +406,12 @@ export function App() {
   const departAt = search?.departAt ?? now;
   const realRoutes = load.state === 'done' && load.real;
 
+  const flag = load.state === 'done' && (
+    <span className="demo-flag" title={realRoutes ? '경로·도착·혼잡도(통계/실시간)는 실제 데이터, 칸별 좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
+      {realRoutes ? '일부 예시' : '예시 데이터'}
+    </span>
+  );
+
   return (
     <TopSlotContext.Provider value={topSlot}>
     <div className={`app ${guiding ? 'guiding' : ''} ${collapsed ? 'collapsed' : ''} ${detent === 'full' ? 'full' : ''}`}>
@@ -438,7 +446,7 @@ export function App() {
           setFollow(true);
         }}
       >
-        ◎
+        <Icon name="locate" size={24} />
       </button>
 
       <main
@@ -450,16 +458,17 @@ export function App() {
         }}
         className="sheet" aria-label={guiding ? '길 안내' : '경로 찾기'}>
         <div className="sheet-top" {...dragHandlers}>
-        <header className="topbar">
-          <span className="brand">
-            틈<small>TEUM</small>
-          </span>
-          {load.state === 'done' && (
-            <span className="demo-flag" title={realRoutes ? '경로·도착·혼잡도(통계/실시간)는 실제 데이터, 칸별 좌석은 예시입니다' : '경로·혼잡도·도착·좌석은 모두 합성 예시입니다'}>
-              {realRoutes ? '일부 예시' : '예시 데이터'}
+        {guiding ? (
+          <header ref={setHeadSlot} className="topbar" />
+        ) : (
+          <header className="topbar">
+            <span className="brand">
+              <img src="/icon.svg" alt="" width="26" height="26" />
+              틈<small>TEUM</small>
             </span>
-          )}
-        </header>
+            {flag}
+          </header>
+        )}
         <button
           className="sheet-handle"
           aria-expanded={!collapsed}
@@ -468,7 +477,7 @@ export function App() {
         >
           <span aria-hidden="true" />
           <span className="sr-only">{collapsed ? '패널 펼치기' : '패널 접기'}</span>
-          {collapsed && selected && (
+          {collapsed && !guiding && selected && (
             <span className="collapsed-summary">
               {mins(selected.duration)}분 · {roles.get(selected.id) === 'fast' ? '가장 빠르게' : roles.get(selected.id) === 'comfort' ? '편하게' : '다른 경로'}
             </span>
@@ -483,6 +492,8 @@ export function App() {
         <div id="sheet-body" className="sheet-body" hidden={collapsed}>
           {guiding && selected ? (
             <GuidePanel
+              headSlot={headSlot}
+              flag={flag}
               route={selected}
               steps={steps}
               step={guideStep}
@@ -546,14 +557,14 @@ export function App() {
                     이어서 안내
                   </button>
                   <button
-                    className="ghost small"
+                    className="icon-button"
                     aria-label="하던 안내 지우기"
                     onClick={() => {
                       storeUnfinished(null);
                       setUnfinished(null);
                     }}
                   >
-                    ✕
+                    <Icon name="close" />
                   </button>
                 </section>
               )}
@@ -597,7 +608,8 @@ export function App() {
                     {recent.map((r) => (
                       <li key={placesKey(r.places)}>
                         <button type="button" disabled={!!opening} onClick={() => void openRecent(r)}>
-                          {opening === placesKey(r.places) ? '장소를 다시 찾는 중…' : placesLabel(r.places)}
+                          <Icon name="history" />
+                          <span>{opening === placesKey(r.places) ? '장소를 다시 찾는 중…' : placesLabel(r.places)}</span>
                         </button>
                       </li>
                     ))}
@@ -636,7 +648,7 @@ export function App() {
                 />
               )}
               {selected && load.state === 'done' && walk.missing && (
-                <p className="note">⚠️ 도보 경로를 일부 받지 못해 점선이 직선으로 표시돼요 · 길과 횡단보도를 이용하세요</p>
+                <p className="note"><Icon name="alert" size={16} /> 도보 경로를 일부 받지 못해 점선이 직선으로 표시돼요 · 길과 횡단보도를 이용하세요</p>
               )}
               {selected && load.state === 'done' && (
                 <RouteDetail

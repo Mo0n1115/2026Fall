@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { useState } from 'react';
 import type { TransitLeg } from '../domain/types';
 import { BusName } from './BusName';
@@ -27,8 +28,8 @@ export function BusInfo({ apiBase, leg }: { apiBase: string; leg: TransitLeg }) 
 
   if (lines === null || lines === 'loading')
     return (
-      <button className="ghost small" onClick={load} disabled={lines === 'loading'}>
-        {lines ? '불러오는 중…' : '🕘 버스 운행 시간'}
+      <button className="row-button" onClick={load} disabled={lines === 'loading'}>
+        <Icon name="clock" /> {lines ? '불러오는 중…' : '버스 운행 시간'} <Icon name="chevron" size={16} />
       </button>
     );
   if (lines === 'failed' || !lines.length)

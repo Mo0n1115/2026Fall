@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Place } from '../domain/types';
@@ -72,8 +73,8 @@ export function SearchForm(props: Props) {
           onChange={setFrom}
           search={props.search}
           trailing={
-            <button type="button" className="ghost small" onClick={props.onUseLocation} disabled={props.locating}>
-              {props.locating ? '확인 중…' : '◎ 현재 위치'}
+            <button type="button" className="icon-button" aria-label={props.locating ? '현재 위치 확인 중' : '현재 위치를 출발지로'} onClick={props.onUseLocation} disabled={props.locating}>
+              <Icon name="locate" />
             </button>
           }
         />
@@ -107,8 +108,8 @@ export function SearchForm(props: Props) {
                         </option>
                       ))}
                     </select>
-                    <button type="button" className="ghost small" aria-label={`경유지 ${i + 1} 삭제`} onClick={() => setVias((list) => list.filter((x) => x.key !== v.key))}>
-                      ✕
+                    <button type="button" className="icon-button" aria-label={`경유지 ${i + 1} 삭제`} onClick={() => setVias((list) => list.filter((x) => x.key !== v.key))}>
+                      <Icon name="close" />
                     </button>
                   </>
                 }
@@ -126,7 +127,7 @@ export function SearchForm(props: Props) {
           trailing={
             <button
               type="button"
-              className="ghost small"
+              className="icon-button"
               aria-label="출발지와 목적지 바꾸기"
               onClick={() => {
                 setFrom(to);
@@ -134,14 +135,14 @@ export function SearchForm(props: Props) {
                 setVias((list) => [...list].reverse());
               }}
             >
-              ⇅
+              <Icon name="swap" />
             </button>
           }
         />
       </form>
       {!props.compact && vias.length < MAX_VIAS && (
         <button type="button" className="add-via" onClick={() => setVias((list) => [...list, row(null)])}>
-          ＋ 경유지 추가
+          <Icon name="plus" size={16} /> 경유지 추가
         </button>
       )}
       <div className="search-row">

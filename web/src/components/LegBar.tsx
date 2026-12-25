@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { KIND_COLOR } from './BusName';
 import type { Route } from '../domain/types';
 import { legLabel, mins } from './format';
@@ -15,7 +16,7 @@ export function LegBar({ route }: { route: Route }) {
         <span key={i} className={`legbar-seg ${leg.mode.toLowerCase()}`} style={{ flexGrow: leg.duration, background: lineColor(leg) }}>
           {leg.duration >= 240 && (
             <>
-              {leg.mode === 'WALK' ? '🚶' : leg.mode === 'BUS' ? '🚌' : '🚇'} {mins(leg.duration)}
+              <Icon name={leg.mode === 'WALK' ? 'walk' : leg.mode === 'BUS' ? 'bus' : 'train'} size={13} /> {mins(leg.duration)}
             </>
           )}
         </span>

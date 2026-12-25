@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { useState } from 'react';
 import { byHourAndDay, departures, endName, findStationId, usualEnd, searchName, serviceNow, type DayKind, type Departure } from '../domain/timetable';
 import type { TransitLeg } from '../domain/types';
@@ -72,8 +73,8 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
 
   if (!open || state.key !== keyOf(way))
     return (
-      <button className="ghost small" onClick={() => show(way)}>
-        🕘 {leg.from.name} 시간표
+      <button className="row-button" onClick={() => show(way)}>
+        <Icon name="clock" /> {leg.from.name} 시간표 <Icon name="chevron" size={16} />
       </button>
     );
   const lists = Array.isArray(state.lists) ? state.lists : null;
@@ -84,13 +85,13 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
     <div className="timetable">
       <p className="timetable-head">
         <b>{leg.from.name} 시간표</b>
-        <button className="ghost small" onClick={() => setOpen(false)}>
-          닫기
+        <button className="icon-button" aria-label="시간표 닫기" onClick={() => setOpen(false)}>
+          <Icon name="close" />
         </button>
       </p>
-      <p className="tabs">
+      <p className="segmented">
         {WAYS.map(([k, label]) => (
-          <button key={k} className={`small ${k === way ? 'primary' : 'ghost'}`} aria-pressed={k === way} onClick={() => show(k)}>
+          <button key={k} className={k === way ? 'on' : ''} aria-pressed={k === way} onClick={() => show(k)}>
             {label}
           </button>
         ))}

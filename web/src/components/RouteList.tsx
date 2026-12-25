@@ -36,7 +36,7 @@ export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals
     const first = r.legs[firstTransit];
     return (
       <li key={r.id}>
-        <button className={`route-card ${selected ? 'selected' : ''}`} aria-pressed={selected} onClick={() => onSelect(r.id)}>
+        <button className={`route-card ${selected ? 'selected' : ''} ${routes.length === 1 ? 'only' : ''}`} aria-pressed={selected} onClick={() => onSelect(r.id)}>
           <span className="route-tags">
             {tags(r).map(([k, label]) => (
               <span key={k} className={`tag ${k}`}>

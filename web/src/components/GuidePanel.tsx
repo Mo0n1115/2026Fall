@@ -1,10 +1,12 @@
+import { Icon } from './Icon';
 import { endsShort } from '../domain/trainChoice';
 import { TrainPicker } from './TrainPicker';
 import { BusInfo } from './BusInfo';
 import { remainingSeconds } from '../domain/eta';
 import { BusName } from './BusName';
 import { DepartedBus } from './DepartedBus';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { gpsStop, type StopPosition } from '../domain/stopProgress';
 import { StopList } from './StopList';
 import { clock } from './format';
@@ -22,6 +24,10 @@ import { isTransit } from '../domain/types';
 import { BoardingPosition } from './Seating';
 
 interface Props {
+  /** The panel's header: the arrival time stays there, folded or not. */
+  headSlot: HTMLElement | null;
+  /** Says that some values are examples. */
+  flag: ReactNode;
   route: Route;
   steps: GuideStep[];
   step: number;
@@ -136,14 +142,15 @@ export function GuidePanel(p: Props) {
               </span>
             )}
             <span className={`kind ${s.kind}`}>{kindLabel[s.kind]}</span>
-            <span className="muted">
+            <b className="muted">
               {p.step + 1} / {p.steps.length}
-            </span>
-            <b>{clock(eta)} 도착</b>
+            </b>
           </div>
-          <h2 className="guide-title" aria-live="polite">
-            {title}
-          </h2>
+          <div aria-live="polite">
+            <h2 key={p.step} className="guide-title">
+              {title}
+            </h2>
+          </div>
           {details.length > 0 && <p className="guide-details">{details.join(' · ')}</p>}
           {alightIn !== null && (
             <p className="guide-details">
@@ -162,6 +169,16 @@ export function GuidePanel(p: Props) {
           )}
         </div>
       </TopSlot>
+      {p.headSlot &&
+        createPortal(
+          <p className="eta">
+            <span>
+              <b>{clock(eta)}</b> 도착
+            </span>
+            <small>{toGo.seconds > 0 ? `약 ${Math.ceil(toGo.seconds / 60)}분 남음 · ` : ''}{toGo.byPosition ? '현재 위치 기준' : '안내 단계 기준'}</small>
+          </p>,
+          p.headSlot,
+        )}
 
       {s.kind === 'ride' && leg.mode === 'SUBWAY' && p.apiBase && !p.train.trainNo && (
         <TrainPicker apiBase={p.apiBase} leg={leg} arrivals={p.arrivals.get(s.legIndex)} onPick={p.onPickTrain} />
@@ -180,12 +197,13 @@ export function GuidePanel(p: Props) {
       {stops && (
         <StopList
           stops={stops}
+          color={lineColor(leg)}
           at={at}
           hint={
             leg.mode === 'SUBWAY'
               ? p.train.trainNo
                 ? '열차 위치를 확인할 수 없어요'
-                : '탄 열차를 선택하면 현재 역을 표시해요'
+                : '' // the picker above asks
               : p.geo.active
                 ? '지금 위치를 확인할 수 없어요'
                 : '위치를 켜면 현재 정류장을 표시해요'
@@ -246,8 +264,8 @@ export function GuidePanel(p: Props) {
             (departedFor === rideKey ? (
               <TrainPicker apiBase={p.apiBase} leg={leg} arrivals={p.arrivals.get(s.legIndex)} onPick={p.onPickTrain} />
             ) : (
-              <button className="ghost small" onClick={() => setDepartedFor(rideKey)}>
-                이미 지나간 열차 고르기
+              <button className="row-button" onClick={() => setDepartedFor(rideKey)}>
+                <Icon name="history" /> 이미 지나간 열차 고르기 <Icon name="chevron" size={16} />
               </button>
             ))}
           {leg.mode === 'BUS' && p.apiBase && (s.kind === 'board' || !p.busId) && <DepartedBus key={rideKey} apiBase={p.apiBase} leg={leg} onPick={p.onPickBus} />}
@@ -259,11 +277,11 @@ export function GuidePanel(p: Props) {
 
       {s.kind === 'ride' && leg.mode === 'SUBWAY' && <TrainBox {...p} />}
       {(s.kind === 'walk' || s.kind === 'transfer') && <WalkNote {...p} />}
-      {p.signalsShown && <p className="signal-note">🚦 지도 위 신호 잔여시간은 참고용이에요 · 건널 때는 실제 신호를 보세요</p>}
-      {p.signalsLimited && <p className="signal-note">🚦 신호 조회 한도를 다 써서 지금은 남은 시간을 보여줄 수 없어요</p>}
+      {p.signalsShown && <p className="signal-note"><Icon name="light" size={16} /> 지도 위 신호 잔여시간은 참고용이에요 · 건널 때는 실제 신호를 보세요</p>}
+      {p.signalsLimited && <p className="signal-note"><Icon name="light" size={16} /> 신호 조회 한도를 다 써서 지금은 남은 시간을 보여줄 수 없어요</p>}
       {p.signalWhy?.map((why) => (
         <p key={why} className="signal-note">
-          🚦 남은 시간 '–': {why}
+          <Icon name="light" size={16} /> 남은 시간 '–': {why}
         </p>
       ))}
 
@@ -297,12 +315,6 @@ export function GuidePanel(p: Props) {
       )}
 
       <div className="guide-actions">
-        <p className="eta">
-          <span>
-            {p.route.legs.at(-1)!.to.name} 도착 예정 <b>{clock(eta)}</b>
-          </span>
-          <small>{toGo.seconds > 0 ? `약 ${Math.ceil(toGo.seconds / 60)}분 남음 · ` : ''}{toGo.byPosition ? '현재 위치 기준' : '안내 단계 기준'}</small>
-        </p>
         <button className="ghost" onClick={() => p.onStep(p.step - 1)} disabled={p.step === 0}>
           이전
         </button>
@@ -314,6 +326,7 @@ export function GuidePanel(p: Props) {
         <span className={`gps ${p.geo.status}`}>
           <GpsLine geo={p.geo} now={p.now} />
         </span>
+        {p.flag}
         <button className="ghost small" onClick={p.onToggleGps}>
           {p.geo.active ? '위치 끄기' : '위치 켜기'}
         </button>
@@ -339,7 +352,7 @@ function TrainBox(p: Props) {
   const last = p.step === p.steps.length - 1;
   return (
     <div className={`train-box ${kind}`} role="status" aria-live="polite">
-      <p className="train-status">🚇 {status}</p>
+      <p className="train-status"><Icon name="train" /> {status}</p>
       <p className="train-meta">
         <span className="muted">{trainNo}번 열차 · 실시간</span>
         <button className="ghost small" onClick={p.onForgetTrain}>
@@ -367,5 +380,5 @@ function WalkNote(p: Props) {
       </p>
     );
   if (p.walk.loading) return <p className="signal-note">보행 경로를 불러오는 중…</p>;
-  return <p className="note">⚠️ 점선은 직선 표시예요 · 길과 횡단보도를 이용하세요</p>;
+  return <p className="note"><Icon name="alert" size={16} /> 점선은 직선 표시예요 · 길과 횡단보도를 이용하세요</p>;
 }

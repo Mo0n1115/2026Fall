@@ -73,29 +73,26 @@ function PasswordForm({ apiBase, link, mail, onDone }: { apiBase: string; link: 
   );
 }
 
-function OAuthButtons({ apiBase, me, link }: { apiBase: string; me: Me; link: boolean }) {
-  const has = me.user?.providers ?? [];
-  const q = link ? '?link=1' : '';
-  const verb = link ? '연결' : '로그인';
+function OAuthButtons({ apiBase, me }: { apiBase: string; me: Me }) {
   return (
     <>
-      {me.methods.kakao && !has.includes('kakao') && (
-        <a className="kakao-login" href={`${apiBase}/auth/login${q}`}>
+      {me.methods.kakao && (
+        <a className="kakao-login" href={`${apiBase}/auth/login`}>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path fill="currentColor" d="M12 3C6.5 3 2 6.5 2 10.8c0 2.8 1.9 5.2 4.7 6.6L5.6 21l4.1-2.7c.7.1 1.5.2 2.3.2 5.5 0 10-3.5 10-7.7S17.5 3 12 3z" />
           </svg>
-          카카오 {verb}
+          카카오 로그인
         </a>
       )}
-      {me.methods.google && !has.includes('google') && (
-        <a className="google-login" href={`${apiBase}/auth/google${q}`}>
+      {me.methods.google && (
+        <a className="google-login" href={`${apiBase}/auth/google`}>
           <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
             <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z" />
             <path fill="#4285F4" d="M47 24.5c0-1.6-.15-3.100-.4-4.5H24v9h12.900c-.6 3-2.3 5.5-4.8 7.2l7.6 5.900C44.1 38 47 31.9 47 24.5z" />
             <path fill="#FBBC05" d="M10.4 28.7c-.5-1.400-.8-2.900-.8-4.700s.3-3.300.8-4.700l-7.800-6.100C1 16.4 0 20.100 0 24s1 7.600 2.600 10.800l7.800-6.100z" />
             <path fill="#34A853" d="M24 48c6.2 0 11.500-2 15.300-5.500l-7.600-5.900c-2.1 1.400-4.800 2.300-7.700 2.300-6.300 0-11.700-4.100-13.600-9.900l-7.800 6.100C6.500 42.600 14.600 48 24 48z" />
           </svg>
-          Google {verb}
+          Google 로그인
         </a>
       )}
     </>
@@ -107,13 +104,14 @@ export function SignIn({ apiBase, me, onDone }: { apiBase: string; me: Me; onDon
   const [forgot, setForgot] = useState(false);
   return (
     <>
-      <OAuthButtons apiBase={apiBase} me={me} link={false} />
       {forgot ? <ForgotForm apiBase={apiBase} /> : <PasswordForm apiBase={apiBase} link={false} mail={!!me.methods.email} onDone={onDone} />}
       {me.methods.email && (
         <button type="button" className="link-small" onClick={() => setForgot(!forgot)}>
           {forgot ? '로그인으로 돌아가기' : '비밀번호 찾기'}
         </button>
       )}
+      {(me.methods.kakao || me.methods.google) && <p className="or">또는</p>}
+      <OAuthButtons apiBase={apiBase} me={me} />
       <p className="fine">
         자주 가는 경로를 저장할 수 있어요. 카카오 회원번호·Google 계정 번호 또는 아이디와 비밀번호(복원할 수 없게 변환한 값), {me.methods.email && ' 이메일(선택, 메일 발송 서비스 Resend에 전달),'} 장소 검색어·ID만 저장하고, 위치 좌표와 경로 결과는 저장하지 않아요.
       </p>
@@ -121,17 +119,44 @@ export function SignIn({ apiBase, me, onDone }: { apiBase: string; me: Me; onDon
   );
 }
 
-/** Signed in: what is connected, and buttons for what is not. */
+/** Signed in: every way in, connected or not, one row each. */
 export function Methods({ apiBase, me, onDone }: { apiBase: string; me: Me; onDone(notice?: string): void }) {
+  const [adding, setAdding] = useState(false);
   const has = me.user!.providers;
+  const offered = { kakao: me.methods.kakao, google: me.methods.google, local: me.methods.password };
+  const rows = (['kakao', 'google', 'local'] as const).filter((p) => has.includes(p) || offered[p]);
+  const LINK = { kakao: 'login', google: 'google' } as const;
   return (
     <div className="methods">
-      <p className="muted">로그인 방법 · {has.map((p) => NAMES[p]).join(', ')}</p>
-      <p className="fine">다른 방법을 연결하면 어느 쪽으로 로그인해도 같은 계정이에요. {MERGE}</p>
-          <OAuthButtons apiBase={apiBase} me={me} link />
-          {!has.includes('local') && <PasswordForm apiBase={apiBase} link mail={!!me.methods.email} onDone={onDone} />}
-      {me.methods.email && me.user!.local?.map((l) => <EmailSetting key={l.username} apiBase={apiBase} {...l} />)}
-      {has.length === 3 && <p className="muted">세 가지 방법이 모두 연결돼 있어요</p>}
+      <h3>로그인 방법</h3>
+      <ul className="group">
+        {rows.map((p) => (
+          <li key={p}>
+            <span>{NAMES[p]}</span>
+            {has.includes(p) ? (
+              <span className="linked">연결됨</span>
+            ) : p === 'local' ? (
+              <button type="button" className="text-button" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+                {adding ? '접기' : '연결'}
+              </button>
+            ) : (
+              <a className="text-button" href={`${apiBase}/auth/${LINK[p]}?link=1`} aria-label={`${NAMES[p]} 연결`}>
+                연결
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+      {has.length < rows.length && <p className="fine">연결하면 어느 쪽으로 로그인해도 같은 계정이에요. {MERGE}</p>}
+      {adding && !has.includes('local') && <PasswordForm apiBase={apiBase} link mail={!!me.methods.email} onDone={onDone} />}
+      {me.methods.email && !!me.user!.local?.length && (
+        <>
+          <h3>비밀번호 찾기용 이메일</h3>
+          {me.user!.local.map((l) => (
+            <EmailSetting key={l.username} apiBase={apiBase} {...l} />
+          ))}
+        </>
+      )}
     </div>
   );
 }

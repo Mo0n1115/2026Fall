@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import type { CSSProperties } from 'react';
 import { lineColor } from './LegBar';
 import { buildSteps } from '../domain/guidance';
@@ -13,7 +14,7 @@ interface Props {
   realRouteLink: string | null;
 }
 
-const icon = { walk: '🚶', transfer: '↔', board: '⬆', ride: '⬇', arrive: '⚑' } as const;
+const icon = { walk: 'walk', transfer: 'transfer', ride: 'off', arrive: 'flag' } as const;
 
 export function RouteDetail({ route, arrivals, seating, now, realRouteLink }: Props) {
   const steps = buildSteps(route);
@@ -26,7 +27,7 @@ export function RouteDetail({ route, arrivals, seating, now, realRouteLink }: Pr
           return (
             <li key={i} className={`step ${s.kind} ${leg.mode.toLowerCase()}`} style={{ '--line': lineColor(leg) } as CSSProperties}>
               <span className="step-icon" aria-hidden="true">
-                {icon[s.kind]}
+                <Icon name={s.kind === 'board' ? (leg.mode === 'BUS' ? 'bus' : 'train') : icon[s.kind]} size={18} />
               </span>
               <div className="step-body">
                 <p className="step-title">{s.title}</p>
@@ -54,7 +55,7 @@ export function RouteDetail({ route, arrivals, seating, now, realRouteLink }: Pr
       </ol>
       {realRouteLink && (
         <a className="ghost link-out" href={realRouteLink} target="_blank" rel="noopener noreferrer">
-          카카오맵에서 실제 경로 보기 ↗
+          카카오맵에서 실제 경로 보기 <Icon name="external" size={16} />
         </a>
       )}
     </section>

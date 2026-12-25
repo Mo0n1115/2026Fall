@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -135,7 +136,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
           setSaving(false);
         }}
       >
-        {saved ? '★ 저장됨' : '☆ 저장'}
+        <Icon name="bookmark" size={18} filled={saved} /> {saved ? '저장됨' : '저장'}
       </button>,
       saveSlot,
     );
@@ -204,7 +205,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
       {places &&
         (name === null ? (
           <button className="ghost wide" onClick={() => setName(defaultName(places))}>
-            ☆ 지금 경로 저장
+            <Icon name="bookmark" size={18} /> 지금 경로 저장
           </button>
         ) : (
           <form className="save-form" onSubmit={save}>
@@ -229,6 +230,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
               exit={{ opacity: 0, scale: still ? 1 : 0.96 }}
               transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
             >
+              <Icon name="bookmark" filled />
               <button
                 className="saved-open"
                 disabled={opening === r.id}
@@ -243,8 +245,8 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
                 <strong>{r.name}</strong>
                 <small>{opening === r.id ? '장소를 다시 찾는 중…' : r.places.map((p) => ('current' in p ? '현재 위치' : p.q)).join(' → ')}</small>
               </button>
-              <button className="ghost small" aria-label={`${r.name} 삭제`} onClick={() => remove(r)}>
-                ✕
+              <button className="icon-button" aria-label={`${r.name} 삭제`} onClick={() => remove(r)}>
+                <Icon name="close" />
               </button>
             </motion.li>
           ))}

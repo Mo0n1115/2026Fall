@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { bestCar, rankCars } from '../domain/seating';
 import { SEATS_FULL_PERCENT } from '../domain/subwayCongestion';
 import type { SeatingSnapshot, TransitLeg } from '../domain/types';
@@ -8,7 +9,7 @@ export function SeatHint({ snapshot }: { snapshot: SeatingSnapshot | null | unde
   if (!best) return <span className="muted">빈 일반석 없음</span>;
   return (
     <span className="seat-hint">
-      💺 <strong>{best.door}</strong> 문 · {best.car}호차 · 빈자리 {best.freeSeats}
+      <Icon name="seat" size={16} /> <strong>{best.door}</strong> 문 · {best.car}호차 · 빈자리 {best.freeSeats}
       {snapshot.source === 'demo' && <small className="demo-mark"> 예시</small>}
     </span>
   );
@@ -51,12 +52,12 @@ export function BoardingPosition({ leg, snapshot }: { leg: TransitLeg; snapshot:
     <div className="boarding">
       {stat && (
         <p className="fine">
-          {stat.percent! <= SEATS_FULL_PERCENT ? '💺 앉아 갈 가능성 높음' : '🧍 서서 갈 가능성 높음'} · 평균 {stat.percent}% ({stat.basis})
+          <Icon name={stat.percent! <= SEATS_FULL_PERCENT ? 'seat' : 'walk'} size={16} /> {stat.percent! <= SEATS_FULL_PERCENT ? '앉아 갈 가능성 높음' : '서서 갈 가능성 높음'} · 평균 {stat.percent}% ({stat.basis})
         </p>
       )}
       {leg.fastDoor && (
         <p className="door-hint">
-          🚪 <strong>{leg.fastDoor}</strong> 문 · {leg.to.name}에서 환승·하차가 빨라요
+          <Icon name="door" size={16} /> <strong>{leg.fastDoor}</strong> 문 · {leg.to.name}에서 환승·하차가 빨라요
         </p>
       )}
       {snapshot && (

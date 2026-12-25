@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Place } from '../domain/types';
 
@@ -114,6 +115,7 @@ export function PlaceInput({ label, name, placeholder = label, dot, value, onCha
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(p)}
             >
+              <Icon name="pin" />
               <span className="s-name">{p.name}</span>
               {p.address && <span className="s-addr">{p.address}</span>}
             </li>

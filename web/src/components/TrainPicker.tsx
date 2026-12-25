@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { useEffect, useState } from 'react';
 import { trainChoices } from '../domain/trainChoice';
 import type { TrainFix } from '../domain/trainTracking';
@@ -21,9 +22,15 @@ export function TrainPicker({ apiBase, leg, arrivals, onPick }: { apiBase: strin
   const choices = trainChoices(leg, arrivals?.source === 'realtime' ? arrivals.vehicles : [], positions, leg.wayCode);
   return (
     <div className="picker">
-      <p>
-        <b>탄 열차를 골라 주세요</b> · 현재 역을 표시해요
-      </p>
+      <div className="picker-head">
+        <p>
+          <b>탄 열차를 골라 주세요</b>
+          <small className="muted">고르면 현재 역을 표시해요</small>
+        </p>
+        <button className="icon-button" aria-label="열차 목록 새로고침" onClick={() => setAsked((n) => n + 1)}>
+          <Icon name="refresh" />
+        </button>
+      </div>
       {choices.map((c) => (
         <button key={c.trainNo} className="ghost" onClick={() => onPick(c.trainNo)}>
           <span>
@@ -34,9 +41,6 @@ export function TrainPicker({ apiBase, leg, arrivals, onPick }: { apiBase: strin
         </button>
       ))}
       {choices.length === 0 && <p className="muted">지금 고를 수 있는 열차 정보가 없어요</p>}
-      <button className="ghost small" onClick={() => setAsked((n) => n + 1)}>
-        목록 새로고침
-      </button>
     </div>
   );
 }

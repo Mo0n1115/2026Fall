@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { useState } from 'react';
 import { BusName } from './BusName';
 import type { BusPayload } from '../data/realtime/bus';
@@ -37,8 +38,8 @@ export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: Tr
 
   return (
     <div className="picker">
-      <button className="ghost small" onClick={load} disabled={list === 'loading'}>
-        {list === null ? '이미 지나간 버스 고르기' : list === 'loading' ? '찾는 중…' : '지나간 버스 다시 찾기'}
+      <button className="row-button" onClick={load} disabled={list === 'loading'}>
+        <Icon name="history" /> {list === null ? '이미 지나간 버스 고르기' : list === 'loading' ? '찾는 중…' : '지나간 버스 다시 찾기'} <Icon name="chevron" size={16} />
       </button>
       {list === 'failed' && <p className="muted">버스 위치를 불러오지 못했어요</p>}
       {Array.isArray(list) && list.length === 0 && <p className="muted">이 구간에서 지나간 버스를 찾지 못했어요</p>}
