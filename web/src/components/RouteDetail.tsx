@@ -10,27 +10,16 @@ interface Props {
   arrivals: Map<number, ArrivalSnapshot | null>;
   seating: Map<number, SeatingSnapshot | null>;
   now: number;
-  onStart(): void;
   realRouteLink: string | null;
 }
 
 const icon = { walk: '🚶', transfer: '↔', board: '⬆', ride: '⬇', arrive: '⚑' } as const;
 
-export function RouteDetail({ route, arrivals, seating, now, onStart, realRouteLink }: Props) {
+export function RouteDetail({ route, arrivals, seating, now, realRouteLink }: Props) {
   const steps = buildSteps(route);
   const firstRide = route.legs.findIndex((l) => l.mode !== 'WALK');
   return (
     <section className="detail" aria-label="선택한 경로">
-      <div className="detail-actions">
-        <button className="primary wide" onClick={onStart}>
-          이 경로로 안내 시작
-        </button>
-        {realRouteLink && (
-          <a className="ghost link-out" href={realRouteLink} target="_blank" rel="noopener noreferrer">
-            카카오맵에서 실제 경로 보기 ↗
-          </a>
-        )}
-      </div>
       <ol className="timeline">
         {steps.map((s, i) => {
           const leg = route.legs[s.legIndex]!;
@@ -63,6 +52,11 @@ export function RouteDetail({ route, arrivals, seating, now, onStart, realRouteL
           );
         })}
       </ol>
+      {realRouteLink && (
+        <a className="ghost link-out" href={realRouteLink} target="_blank" rel="noopener noreferrer">
+          카카오맵에서 실제 경로 보기 ↗
+        </a>
+      )}
     </section>
   );
 }

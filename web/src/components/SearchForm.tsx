@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Place } from '../domain/types';
 import { MAX_VIAS } from '../domain/waypoints';
 import { PlaceInput } from './PlaceInput';
@@ -14,7 +14,13 @@ interface Props {
   extraMinutes: number;
   locating: boolean;
   search(query: string): Promise<Place[]>;
-  onSearch(origin: Place, destination: Place, vias: Place[]): void;
+  /** A search is on show: only its summary, so the results are not pushed off the screen. */
+  compact: boolean;
+  onEdit(): void;
+  /** Beside the summary. */
+  aside?: ReactNode;
+  /** No origin means the current location. */
+  onSearch(origin: Place | null, destination: Place, vias: Place[]): void;
   onUseLocation(): void;
   onPreference(p: Preference): void;
   onExtraMinutes(m: number): void;
@@ -34,20 +40,33 @@ export function SearchForm(props: Props) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!from || !to) return setError(`${!from ? '출발지' : '목적지'}를 검색 결과에서 골라 주세요`);
+    const typed = String(new FormData(e.currentTarget as HTMLFormElement).get('from') ?? '').trim();
+    if (!from && typed) return setError('출발지를 검색 결과에서 골라 주세요');
+    if (!to) return setError('목적지를 검색 결과에서 골라 주세요');
     const through = vias.flatMap((v) => (v.place ? [{ ...v.place, stay: v.stay * 60 || undefined }] : []));
     if (through.length < vias.length) return setError('경유지를 검색 결과에서 골라 주세요');
     const stops = [from, ...through, to];
-    if (stops.some((s, i) => i && s.id === stops[i - 1]!.id)) return setError('이어지는 두 장소가 같아요');
+    if (stops.some((s, i) => i && (s?.id ?? 'current') === (stops[i - 1]?.id ?? 'current'))) return setError('이어지는 두 장소가 같아요');
     setError(null);
     props.onSearch(from, to, through);
   };
 
   return (
-    <div className="search">
-      <form id="search-form" className="search-fields" onSubmit={submit} noValidate>
+    <div className={`search ${props.compact ? 'compact' : ''}`}>
+      {props.compact && (
+        <div className="trip">
+          <button type="button" className="trip-edit" onClick={props.onEdit} aria-label="출발지와 목적지 수정">
+            <span className="trip-names">{[from, ...vias.map((v) => v.place), to].map((p) => p?.name ?? '현재 위치').join(' → ')}</span>
+            <span className="trip-change">수정</span>
+          </button>
+          {props.aside}
+        </div>
+      )}
+      <form id="search-form" hidden={props.compact} className="search-fields" onSubmit={submit} noValidate>
         <PlaceInput
           label="출발지"
+          name="from"
+          placeholder="현재 위치에서 출발"
           dot="from"
           value={from}
           onChange={setFrom}
@@ -99,6 +118,7 @@ export function SearchForm(props: Props) {
         </AnimatePresence>
         <PlaceInput
           label="목적지"
+          placeholder="어디로 갈까요?"
           dot="to"
           value={to}
           onChange={setTo}
@@ -119,7 +139,7 @@ export function SearchForm(props: Props) {
           }
         />
       </form>
-      {vias.length < MAX_VIAS && (
+      {!props.compact && vias.length < MAX_VIAS && (
         <button type="button" className="add-via" onClick={() => setVias((list) => [...list, row(null)])}>
           ＋ 경유지 추가
         </button>
@@ -139,19 +159,24 @@ export function SearchForm(props: Props) {
             </button>
           ))}
         </div>
-        <label className="extra">
-          <span>추가 허용 시간</span>
-          <select value={props.extraMinutes} onChange={(e) => props.onExtraMinutes(Number(e.target.value))}>
-            {[0, 5, 10, 15, 20, 30].map((m) => (
-              <option key={m} value={m}>
-                {m ? `+${m}분` : '없음'}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" form="search-form" className="primary">
-          경로 찾기
-        </button>
+        {/* Reorders results, so it is there once there are some. */}
+        {props.compact && (
+          <label className="extra">
+            <span>추가 허용 시간</span>
+            <select value={props.extraMinutes} onChange={(e) => props.onExtraMinutes(Number(e.target.value))}>
+              {[0, 5, 10, 15, 20, 30].map((m) => (
+                <option key={m} value={m}>
+                  {m ? `+${m}분` : '없음'}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!props.compact && (
+          <button type="submit" form="search-form" className="primary">
+            경로 찾기
+          </button>
+        )}
       </div>
       {error && (
         <p className="error" role="alert">

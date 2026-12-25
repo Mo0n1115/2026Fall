@@ -314,14 +314,9 @@ export function GuidePanel(p: Props) {
         <span className={`gps ${p.geo.status}`}>
           <GpsLine geo={p.geo} now={p.now} />
         </span>
-        <span className="guide-foot-actions">
-          <button className="ghost small" onClick={p.onToggleGps}>
-            {p.geo.active ? '위치 끄기' : '위치 켜기'}
-          </button>
-          <button className="ghost small" onClick={p.onEnd}>
-            종료
-          </button>
-        </span>
+        <button className="ghost small" onClick={p.onToggleGps}>
+          {p.geo.active ? '위치 끄기' : '위치 켜기'}
+        </button>
       </div>
     </section>
   );

@@ -10,7 +10,10 @@ import { RouteDetail } from './components/RouteDetail';
 import { RouteList } from './components/RouteList';
 import { SearchForm, type Preference } from './components/SearchForm';
 import { SavedRoutes, type Tab } from './components/SavedRoutes';
-import { findSaved, type SavedRoute } from './domain/savedRoute';
+import { findSaved, toSaved } from './domain/savedRoute';
+import { loadRecent, loadUnfinished, placesKey, placesLabel, routeKey, storeRecent, storeUnfinished, withRecent, type Recent, type Unfinished } from './domain/recent';
+import { useBackLevel } from './hooks/useBackLevel';
+import { useWakeLock } from './hooks/useWakeLock';
 import { mins } from './components/format';
 import { createDemoProvider } from './data/demo/demoProvider';
 import { createOdsayProvider, TRANSIT_API } from './data/odsay/odsayProvider';
@@ -65,6 +68,8 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [guideStep, setGuideStep] = useState<number | null>(null);
   const [hint, setHint] = useState<Omit<Suggestion, 'tracker'>>({});
+  const preferred = useRef(preference);
+  preferred.current = preference;
   const tracker = useRef<Tracker>(initialTracker);
   const [follow, setFollow] = useState(false);
   const [detent, setDetent] = useState<Detent>('mid');
@@ -73,6 +78,16 @@ export function App() {
   const [wantOrigin, setWantOrigin] = useState(false);
   const [origin, setOrigin] = useState<Place | null>(null);
   const sheet = useRef<HTMLElement>(null);
+  /** The search fields are open although a search is on show. */
+  const [editing, setEditing] = useState(false);
+  const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
+  const [recent, setRecent] = useState(loadRecent);
+  const [unfinished, setUnfinished] = useState(() => loadUnfinished(Date.now()));
+  const [opening, setOpening] = useState('');
+  const [openError, setOpenError] = useState<string | null>(null);
+  /** Guidance to go back into once the search for it is done. */
+  const resuming = useRef<Unfinished | null>(null);
+  const [stopped, setStopped] = useState<{ id: string; step: number } | null>(null);
   const [topSlot, setTopSlot] = useState<HTMLDivElement | null>(null);
   const [insets, setInsets] = useState<Insets>({ top: 0, right: 0, bottom: 0, left: 0 });
 
@@ -167,6 +182,7 @@ export function App() {
   );
 
   useEffect(() => {
+    if (routeProvider) return; // real use starts empty: from the current location, to a place typed in
     void provider.searchPlaces('').then((p) => {
       const o = p.find((x) => x.id === 'seoul');
       const d = p.find((x) => x.id === 'jamsil');
@@ -190,29 +206,61 @@ export function App() {
       if (!routes.length) throw new Error('이 구간의 대중교통 경로를 찾지 못했어요');
       return { routes, real: true };
     })()
-      .then((r) => live && setLoad({ state: 'done', ...r }))
+      .then((r) => {
+        if (!live) return;
+        setLoad({ state: 'done', ...r });
+        setRecent((list) => withRecent(list, { places: [origin, ...vias, destination].map(toSaved), preference: preferred.current }));
+      })
       .catch((e) => live && setLoad({ state: 'error', message: e instanceof Error ? e.message : '경로를 불러오지 못했어요' }));
     return () => {
       live = false;
     };
   }, [search]);
 
-  const openSaved = async (saved: SavedRoute): Promise<string | null> => {
-    const here = () =>
-      new Promise<Place | null>((done) => {
-        if (geo.fix) return done(currentLocationPlace(geo.fix.position));
-        navigator.geolocation?.getCurrentPosition(
-          (p) => done(currentLocationPlace([p.coords.latitude, p.coords.longitude])),
-          () => done(null),
-          { timeout: 10_000 },
-        ) ?? done(null);
-      });
+  const here = () =>
+    new Promise<Place | null>((done) => {
+      if (geo.active && geo.fix && Date.now() - geo.fix.timestamp < 30_000) return done(currentLocationPlace(geo.fix.position));
+      if (!navigator.geolocation) return done(null);
+      navigator.geolocation.getCurrentPosition(
+        (p) => done(currentLocationPlace([p.coords.latitude, p.coords.longitude])),
+        () => done(null),
+        { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+      );
+    });
+
+  /** Searches; the current location is read again each time, as an earlier one may be far away by now. */
+  const started = useRef(0);
+  const start = async (o: Place | null, d: Place, vias: Place[]) => {
+    const n = ++started.current;
+    setDetent('mid');
+    setEditing(false);
+    setOpenError(null);
+    setLoad({ state: 'loading' });
+    const places = [o, ...vias, d];
+    const at = places.some((p) => !p || p.id === 'current') ? await here() : null;
+    if (n !== started.current) return; // another search was started meanwhile
+    const found = places.map((p) => (!p || p.id === 'current' ? at && { ...at, ...(p?.stay ? { stay: p.stay } : {}) } : p));
+    if (found.some((p) => !p)) {
+      setSearch(null);
+      return setLoad({ state: 'error', message: '현재 위치를 확인하지 못했어요 · 위치 권한을 켜거나 출발지를 골라 주세요' });
+    }
+    const all = found as Place[];
+    setOrigin(all[0]!);
+    setSearch({ origin: all[0]!, destination: all.at(-1)!, vias: all.slice(1, -1), departAt: Date.now() });
+  };
+
+  const openSaved = async (saved: Recent): Promise<string | null> => {
+    const n = ++started.current;
     const found = await Promise.all(saved.places.map((p) => findSaved(p, searchPlaces, here)));
-    if (found.some((p) => !p)) return '저장한 장소 중 찾지 못한 곳이 있어요 · 다시 검색해 저장해 주세요';
+    if (n !== started.current) return null;
+    if (found.some((p, i) => !p && 'current' in saved.places[i]!)) return '현재 위치를 확인하지 못했어요 · 위치 권한을 켜거나 출발지를 골라 주세요';
+    if (found.some((p) => !p)) return '찾지 못한 장소가 있어요 · 다시 검색해 주세요';
     const places = found as Place[];
     const o = places[0]!;
     setPreference(saved.preference);
     setDetent('mid');
+    setEditing(false);
+    setOpenError(null);
     setOrigin(o);
     setSearch({ origin: o, destination: places.at(-1)!, vias: places.slice(1, -1), departAt: Date.now() });
     return null;
@@ -221,9 +269,19 @@ export function App() {
 
   // Keep the selection on the preferred recommendation whenever inputs change.
   useEffect(() => {
+    const back = resuming.current;
+    if (back && routes.length) {
+      resuming.current = null;
+      const same = routes.find((r) => routeKey(r) === back.route);
+      if (same) {
+        setSelectedId(same.id);
+        return startGuide(Math.min(back.step, buildSteps(same).length - 1));
+      }
+      setLoad((l) => (l.state === 'done' ? { ...l, notice: '안내하던 경로가 지금은 없어 새로 찾은 경로를 보여드려요' } : l));
+    }
     const pick = preference === 'fast' ? rec.fastest : rec.comfortable ?? rec.fastest;
     setSelectedId(pick?.id ?? null);
-  }, [rec, preference]);
+  }, [rec, preference]); // eslint-disable-line
 
   // "현재 위치" as origin: wait for the first fix.
   useEffect(() => {
@@ -270,20 +328,25 @@ export function App() {
 
   const dragHandlers = useSheetDrag(sheet, setDetent);
 
-  const startGuide = () => {
+  const startGuide = (at = 0) => {
     tracker.current = initialTracker;
     setHint({});
-    setGuideStep(0);
+    setGuideStep(at);
+    setStopped(null);
+    setUnfinished(null);
     setDetent('mid');
     geo.start();
   };
   const endGuide = useCallback(() => {
+    // Ended before the last step: the route offers to go on from there.
+    if (selected && guideStep !== null) setStopped(guideStep < steps.length - 1 ? { id: selected.id, step: guideStep } : null);
+    storeUnfinished(null);
     setGuideStep(null);
     setTrainLock(null);
     setHint({});
     setFollow(false);
     geo.stop();
-  }, [geo]);
+  }, [geo, selected, guideStep, steps]);
   const goStep = (i: number) => {
     const target = Math.max(0, Math.min(steps.length - 1, i));
     setGuideStep(target);
@@ -295,11 +358,46 @@ export function App() {
     if (!geo.fix || !search) return;
     const here = currentLocationPlace(geo.fix.position);
     endGuide();
+    setEditing(false);
     setOrigin(here);
     // Waypoints already passed are not searched again.
     const at = currentStep?.legIndex ?? 0;
     const vias = search.vias.filter((v) => (selected?.legs.findIndex((l) => l.to === v) ?? -1) >= at);
     setSearch({ origin: here, destination: search.destination, vias, departAt: Date.now() });
+  };
+
+  useWakeLock(guiding);
+  useEffect(() => storeRecent(recent), [recent]);
+  useEffect(() => {
+    if (!guiding || !search || !selected) return;
+    storeUnfinished({
+      places: [search.origin, ...search.vias, search.destination].map(toSaved),
+      preference,
+      route: routeKey(selected),
+      step: guideStep,
+      steps: steps.length,
+      at: Date.now(),
+    });
+  }, [guiding, search, selected, guideStep, steps, preference]);
+
+  const compact = !editing && (load.state === 'loading' || load.state === 'done');
+  // A new screen or step starts at its top.
+  useEffect(() => {
+    sheet.current?.querySelector('.sheet-body')?.scrollTo(0, 0);
+  }, [guideStep, compact, search, tab]);
+  useBackLevel(guiding ? 2 : tab !== 'route' || compact ? 1 : 0, () => {
+    if (guiding) endGuide();
+    else if (tab !== 'route') setTab('route');
+    else setEditing(true);
+  });
+  const goOnAt = stopped && stopped.id === selected?.id ? stopped.step : 0;
+  const openRecent = async (r: Recent) => {
+    setOpenError(null);
+    setOpening(placesKey(r.places));
+    const failed = await openSaved(r).catch(() => '장소를 다시 찾지 못했어요');
+    setOpening('');
+    if (failed) setOpenError(failed);
+    return !failed;
   };
 
   const focusLeg = guiding ? steps[guideStep]?.legIndex ?? null : null;
@@ -376,6 +474,11 @@ export function App() {
             </span>
           )}
         </button>
+        {guiding && (
+          <button className="ghost small guide-end" onClick={endGuide}>
+            안내 종료
+          </button>
+        )}
         </div>
         <div id="sheet-body" className="sheet-body" hidden={collapsed}>
           {guiding && selected ? (
@@ -421,10 +524,43 @@ export function App() {
             />
           ) : (
             <>
-              {TRANSIT_API && <SavedRoutes apiBase={TRANSIT_API} tab={tab} onTab={setTab} places={searchedPlaces} preference={preference} onOpen={openSaved} />}
+              {TRANSIT_API && <SavedRoutes apiBase={TRANSIT_API} tab={tab} onTab={setTab} places={searchedPlaces} preference={preference} saveSlot={saveSlot} onOpen={openSaved} />}
               {/* Hidden, not removed: what was typed stays while another tab is open. */}
               <div className="tab-pane" hidden={tab !== 'route'}>
+              {unfinished && (
+                <section className="unfinished" aria-label="하던 안내">
+                  <p>
+                    <strong>안내가 중간에 끊겼어요</strong>
+                    <small>
+                      {placesLabel(unfinished.places)} · {unfinished.step + 1}/{unfinished.steps}단계
+                    </small>
+                  </p>
+                  <button
+                    className="primary small"
+                    onClick={async () => {
+                      resuming.current = unfinished;
+                      setUnfinished(null);
+                      if (!(await openRecent(unfinished))) resuming.current = null;
+                    }}
+                  >
+                    이어서 안내
+                  </button>
+                  <button
+                    className="ghost small"
+                    aria-label="하던 안내 지우기"
+                    onClick={() => {
+                      storeUnfinished(null);
+                      setUnfinished(null);
+                    }}
+                  >
+                    ✕
+                  </button>
+                </section>
+              )}
               <SearchForm
+                compact={compact}
+                onEdit={() => setEditing(true)}
+                aside={<span ref={setSaveSlot} className="trip-aside" />}
                 search={searchPlaces}
                 origin={origin}
                 destination={search?.destination ?? defaultTo}
@@ -433,10 +569,10 @@ export function App() {
                 extraMinutes={extraMinutes}
                 locating={wantOrigin}
                 onSearch={(o, d, vias) => {
-                  setDetent('mid');
                   (document.activeElement as HTMLElement | null)?.blur();
-                  setOrigin(o);
-                  setSearch({ origin: o, destination: d, vias, departAt: Date.now() });
+                  resuming.current = null;
+                  setUnfinished(null);
+                  void start(o, d, vias);
                 }}
                 onUseLocation={() => {
                   setWantOrigin(true);
@@ -448,13 +584,37 @@ export function App() {
               {(geo.status === 'denied' || geo.status === 'unsupported') && (
                 <p className="note">위치를 쓸 수 없어요 · 출발지를 직접 골라 주세요</p>
               )}
-              {load.state === 'idle' && <p className="note">‘경로 찾기’를 누르면 편한 길과 빠른 길을 비교해요</p>}
+              {openError && <p className="error" role="alert">{openError}</p>}
+              {!compact && recent.length > 0 && (
+                <section className="recent" aria-label="최근 검색">
+                  <header>
+                    <h2>최근 검색</h2>
+                    <button type="button" className="link-small" onClick={() => setRecent([])}>
+                      모두 지우기
+                    </button>
+                  </header>
+                  <ul>
+                    {recent.map((r) => (
+                      <li key={placesKey(r.places)}>
+                        <button type="button" disabled={!!opening} onClick={() => void openRecent(r)}>
+                          {opening === placesKey(r.places) ? '장소를 다시 찾는 중…' : placesLabel(r.places)}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {load.state === 'idle' && !recent.length && <p className="note">목적지만 넣으면 현재 위치에서 편한 길과 빠른 길을 비교해요</p>}
               {load.state === 'loading' && <p className="loading">경로를 찾는 중…</p>}
               {load.state === 'error' && (
                 <p className="error" role="alert">
                   {load.message}
                   {search && (
                     <>
+                      {' · '}
+                      <button type="button" className="link-small" onClick={() => setSearch({ ...search, departAt: Date.now() })}>
+                        다시 시도
+                      </button>
                       {' · '}
                       <a href={kakaoTransitLink(search.origin, search.destination)} target="_blank" rel="noreferrer">
                         카카오맵에서 길찾기
@@ -484,7 +644,6 @@ export function App() {
                   arrivals={arrivals}
                   seating={seating}
                   now={now}
-                  onStart={startGuide}
                   realRouteLink={search ? kakaoTransitLink(search.origin, search.destination) : null}
                 />
               )}
@@ -515,9 +674,16 @@ export function App() {
                   <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
                   <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
                   <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>
-                  <li>위치는 저장하지 않습니다. 로그인하면 카카오 회원번호·Google 계정 번호 또는 아이디와 비밀번호(복원할 수 없게 변환한 값)를(비밀번호 찾기용 이메일을 넣으면 그 주소도, 메일은 Resend를 통해 발송), 경로를 저장하면 경로 이름, 장소 검색어와 장소 ID를 저장하며 ‘계정 삭제’로 모두 지울 수 있습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 앞쪽 횡단보도 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
+                  <li>위치는 저장하지 않습니다. 최근 검색과 하던 안내(검색어, 장소 ID, 단계)는 이 기기에만 저장하며 ‘모두 지우기’와 ‘안내 종료’로 지웁니다. 로그인하면 카카오 회원번호·Google 계정 번호 또는 아이디와 비밀번호(복원할 수 없게 변환한 값)를(비밀번호 찾기용 이메일을 넣으면 그 주소도, 메일은 Resend를 통해 발송), 경로를 저장하면 경로 이름, 장소 검색어와 장소 ID를 저장하며 ‘계정 삭제’로 모두 지울 수 있습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 앞쪽 횡단보도 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
                 </ul>
               </details>
+              {compact && selected && load.state === 'done' && (
+                <div className="start-bar">
+                  <button className="primary wide" onClick={() => startGuide(goOnAt)}>
+                    {goOnAt > 0 ? `안내 이어가기 · ${goOnAt + 1}단계부터` : `${mins(selected.duration)}분 경로로 안내 시작`}
+                  </button>
+                </div>
+              )}
               </div>
             </>
           )}

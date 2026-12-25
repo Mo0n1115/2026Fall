@@ -1,6 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { defaultName, toSaved, type SavedRoute } from '../domain/savedRoute';
+import { placesKey } from '../domain/recent';
 import type { Place } from '../domain/types';
 import type { Preference } from './SearchForm';
 import { LinkAction, type MailedLink } from './EmailForms';
@@ -16,12 +18,14 @@ interface Props {
   /** Places of the search on screen (origin, waypoints, destination), if any. */
   places: Place[] | null;
   preference: Preference;
+  /** Where the search on screen keeps its save button. */
+  saveSlot: HTMLElement | null;
   /** Looks the places up again and searches; resolves to a message when it cannot. */
   onOpen(route: SavedRoute): Promise<string | null>;
 }
 
 /** Sign-in and the list of saved routes. Shows nothing when the server has no login set up. */
-export function SavedRoutes({ apiBase, tab, onTab, places, preference, onOpen }: Props) {
+export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot, onOpen }: Props) {
   const [me, setMe] = useState<Me | null>(null);
   const [routes, setRoutes] = useState<SavedRoute[]>([]);
   const [name, setName] = useState<string | null>(null);
@@ -29,6 +33,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, onOpen }:
   const [notice, setNotice] = useState<string | null>(null);
   const [removed, setRemoved] = useState<SavedRoute | null>(null);
   const [opening, setOpening] = useState('');
+  const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const still = useReducedMotion();
   const [mailed, setMailed] = useState<MailedLink | null>(null);
@@ -113,7 +118,28 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, onOpen }:
     setNotice(null);
   };
 
-  if (tab === 'route') return null;
+  if (tab === 'route') {
+    if (!saveSlot || !places || !me?.configured) return null;
+    const saved = routes.some((r) => placesKey(r.places) === placesKey(places.map(toSaved)));
+    return createPortal(
+      <button
+        type="button"
+        className="ghost small"
+        disabled={saving}
+        onClick={async () => {
+          // Signing in, a list that is full and an already saved trip are all dealt with on that tab.
+          if (!me.user || saved) return onTab('saved');
+          setSaving(true);
+          if (await add({ name: defaultName(places), places: places.map(toSaved), preference })) await load().catch(() => undefined);
+          else onTab('saved');
+          setSaving(false);
+        }}
+      >
+        {saved ? '★ 저장됨' : '☆ 저장'}
+      </button>,
+      saveSlot,
+    );
+  }
   // Shown whether or not someone is signed in, and before that is even known.
   if (tab === 'account' && mailed)
     return (

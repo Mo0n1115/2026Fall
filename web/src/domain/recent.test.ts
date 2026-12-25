@@ -1,0 +1,37 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { loadRecent, loadUnfinished, placesLabel, storeRecent, storeUnfinished, withRecent, type Recent } from './recent';
+
+const trip = (id: string): Recent => ({ places: [{ current: true }, { q: id, id }], preference: 'comfort' });
+const useStorage = () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
+  return kept;
+};
+afterEach(() => vi.unstubAllGlobals());
+
+it('keeps the newest five trips, each once', () => {
+  let list: Recent[] = [];
+  for (const id of ['a', 'b', 'c', 'a', 'd', 'e', 'f']) list = withRecent(list, trip(id));
+  expect(list.map((r) => placesLabel(r.places))).toEqual(['f', 'e', 'd', 'a', 'c'].map((x) => `현재 위치 → ${x}`));
+});
+
+it('ignores damaged storage and works without any', () => {
+  expect(loadRecent()).toEqual([]);
+  const kept = useStorage();
+  kept.set('teum:recent', '[{"places":[{"q":1}]},null]');
+  expect(loadRecent()).toEqual([]);
+  kept.set('teum:recent', '{oops');
+  expect(loadRecent()).toEqual([]);
+  storeRecent([trip('a')]);
+  expect(loadRecent()).toEqual([trip('a')]);
+});
+
+it('offers an unfinished guidance for three hours', () => {
+  useStorage();
+  const u = { ...trip('a'), route: 'x', step: 2, steps: 8, at: 1000 };
+  storeUnfinished(u);
+  expect(loadUnfinished(2000)).toEqual(u);
+  expect(loadUnfinished(1000 + 3 * 3600_000)).toBeNull();
+  storeUnfinished(null);
+  expect(loadUnfinished(2000)).toBeNull();
+});

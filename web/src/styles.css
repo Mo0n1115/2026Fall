@@ -238,7 +238,6 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .guide-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; position: sticky; bottom: -16px; padding: 8px 0; margin: -8px 0; background: var(--bg); }
 .guide-actions button { min-height: 50px; font-size: 16px; }
 .guide-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
-.guide-foot-actions { display: flex; gap: 6px; }
 .gps.watching { color: var(--calm); }
 .gps.denied, .gps.unavailable { color: var(--busy); }
 
@@ -318,8 +317,6 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .sig-chip.stop { color: #fff; background: #c2410c; }
 .sig-chip.unknown { color: var(--muted); background: var(--surface-2); }
 .signal-note { font-size: 12px; color: var(--muted); }
-.guide-foot-actions { flex: none; }
-.guide-foot-actions button { white-space: nowrap; }
 .sig-grid { display: grid; gap: 2px; }
 .sig-grid.two { grid-template-columns: 1fr 1fr; }
 .sig-badge, .sig-badge .sig-name { font-size: 11px; }
@@ -420,3 +417,26 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .times td .time.express:not(.next) b, .express-mark { color: #c4151c; }
 .times td .time.next.express { background: #c4151c; }
 .times.grid tbody th { position: sticky; top: 30px; background: var(--surface); }
+
+/* A search on show: its summary, with the choices that reorder the results. */
+.search [hidden] { display: none; }
+.trip { display: flex; align-items: center; gap: 8px; padding-right: 6px; background: var(--surface); border-radius: 16px; }
+.trip-edit { flex: 1; min-width: 0; min-height: 50px; padding: 0 4px 0 16px; display: flex; align-items: center; gap: 8px; text-align: left; }
+.trip-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.trip-change { flex: none; margin-left: auto; font-size: 14px; font-weight: 600; color: var(--accent); }
+.trip-aside { flex: none; }
+.search.compact .search-row { grid-template-columns: minmax(0, 1fr) auto; }
+.search.compact .extra { gap: 2px; padding-left: 12px; font-size: 13px; }
+
+.recent { display: grid; gap: 4px; }
+.recent header { display: flex; align-items: center; justify-content: space-between; }
+.recent h2 { margin: 0; font-size: 15px; }
+.recent ul { list-style: none; margin: 0; padding: 0; background: var(--surface); border-radius: 16px; }
+.recent li + li { border-top: 1px solid var(--border); }
+.recent li button { width: 100%; min-height: 48px; padding: 0 16px; text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unfinished { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 16px; border-radius: 16px; background: var(--fast-soft); }
+.unfinished p { flex: 1; min-width: 0; margin: 0; display: grid; }
+.unfinished small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unfinished button, .guide-end { flex: none; }
+/* Always in reach while reading the results. */
+.start-bar { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 12px; background: linear-gradient(transparent, var(--bg) 14px); }
