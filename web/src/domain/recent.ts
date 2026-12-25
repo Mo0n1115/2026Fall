@@ -1,9 +1,10 @@
 import type { SavedPlace, SavedRoute } from './savedRoute';
-import { isTransit, type Route } from './types';
+import { isTransit, type LatLng, type Route } from './types';
 
 /**
- * Kept on this device only: search words and place ids, never coordinates or route results
- * (the route provider does not allow its answers to be stored).
+ * Kept on this device only: search words and place ids, never route results (the route provider does
+ * not allow its answers to be stored). The one coordinate kept is where a guidance began, until it
+ * ends and only in this tab: without it a trip from the current location cannot be found again.
  */
 export type Recent = Pick<SavedRoute, 'places' | 'preference'>;
 /** A guidance cut off by a reload or by the phone closing the tab. */
@@ -17,6 +18,7 @@ export interface Unfinished extends Recent {
 
 const RECENT = 'teum:recent';
 const UNFINISHED = 'teum:guide';
+const START = 'teum:start';
 const MAX_RECENT = 5;
 const UNFINISHED_FOR_MS = 3 * 3600_000;
 
@@ -45,21 +47,22 @@ export function routeKey(route: Route): string {
 }
 
 // Storage can be missing or full (private browsing); the app works the same without it.
-const read = (key: string): unknown => {
+const read = (key: string, from: () => Storage = () => localStorage): unknown => {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null');
+    return JSON.parse(from().getItem(key) ?? 'null');
   } catch {
     return null;
   }
 };
-const write = (key: string, value: unknown) => {
+const write = (key: string, value: unknown, to: () => Storage = () => localStorage) => {
   try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
+    if (value === null) to().removeItem(key);
+    else to().setItem(key, JSON.stringify(value));
   } catch {
     /* not kept */
   }
 };
+const tab = () => sessionStorage;
 
 export const loadRecent = (): Recent[] => {
   const list = read(RECENT);
@@ -69,6 +72,16 @@ export const storeRecent = (list: Recent[]) => write(RECENT, list.length ? list 
 
 export function loadUnfinished(now: number): Unfinished | null {
   const u = read(UNFINISHED) as Unfinished | null;
-  return isRecent(u) && typeof u.route === 'string' && Number.isInteger(u.step) && u.step >= 0 && now - u.at < UNFINISHED_FOR_MS ? u : null;
+  if (isRecent(u) && typeof u.route === 'string' && Number.isInteger(u.step) && u.step >= 0 && now - u.at < UNFINISHED_FOR_MS) return u;
+  storeUnfinished(null);
+  return null;
 }
-export const storeUnfinished = (u: Unfinished | null) => write(UNFINISHED, u);
+/** `start` is where the trip began, when that was the current location. */
+export function storeUnfinished(u: Unfinished | null, start: LatLng | null = null) {
+  write(UNFINISHED, u);
+  write(START, u && start, tab);
+}
+export function loadStart(): LatLng | null {
+  const at = read(START, tab);
+  return Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) ? [at[0], at[1]] : null;
+}

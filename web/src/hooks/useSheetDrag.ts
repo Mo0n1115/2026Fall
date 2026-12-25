@@ -66,10 +66,13 @@ export function useSheetDrag(sheet: RefObject<HTMLElement>, setDetent: (d: Deten
     const first = d.samples[0]!;
     const span = (e.timeStamp - first.t) / 1000;
     const velocity = span > 0 ? (first.y - e.clientY) / span : 0;
-    const to = snapDetent(el.offsetHeight, velocity, d.points);
+    settle(el, snapDetent(el.offsetHeight, velocity, d.points), d.points, velocity);
+  };
+
+  const settle = (el: HTMLElement, to: Detent, points: Record<Detent, number>, velocity: number) => {
     if (reducedMotion()) return finish(el, to);
     // The spring starts at the finger's speed; it bounces a little only when thrown.
-    spring.current = animate(el.offsetHeight, d.points[to], {
+    spring.current = animate(el.offsetHeight, points[to], {
       type: 'spring',
       bounce: Math.abs(velocity) > 500 ? 0.15 : 0,
       duration: 0.35,
@@ -97,7 +100,21 @@ export function useSheetDrag(sheet: RefObject<HTMLElement>, setDetent: (d: Deten
     el.style.height = `${rubberband(d.height + dy, d.points.folded, d.points.full)}px`;
   };
 
-  return {
+  /** Folds or opens the panel with the same motion as a drag; it can be caught on the way. */
+  const go = (to: Detent) => {
+    const el = sheet.current;
+    if (!el || window.matchMedia('(min-width: 900px)').matches) return setDetent(to);
+    const height = el.offsetHeight;
+    spring.current?.stop();
+    const points = measure(el, el.querySelector<HTMLElement>('.sheet-top')!);
+    el.dataset.dragging = '1';
+    el.parentElement!.dataset.dragging = '1';
+    el.style.height = `${height}px`;
+    if (el.dataset.detent === 'folded') flushSync(() => setDetent('mid'));
+    settle(el, to, points, 0);
+  };
+
+  const handlers = {
     onPointerDown(e: ReactPointerEvent<HTMLElement>) {
       const el = sheet.current;
       if (!el || e.button !== 0 || drag.current || window.matchMedia('(min-width: 900px)').matches) return;
@@ -126,4 +143,5 @@ export function useSheetDrag(sheet: RefObject<HTMLElement>, setDetent: (d: Deten
       }
     },
   };
+  return { handlers, go };
 }

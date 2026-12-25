@@ -20,6 +20,7 @@ import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
 import type { Tracking } from '../hooks/useTrainTracking';
 import { ArrivalText, LiveCongestion } from './Badges';
 import { lineColor } from './LegBar';
+import { inkOn } from '../domain/lineColors';
 import { isTransit } from '../domain/types';
 import { BoardingPosition } from './Seating';
 
@@ -137,7 +138,7 @@ export function GuidePanel(p: Props) {
         <div className={`banner ${urgent ? 'urgent' : ''}`}>
           <div className="guide-head">
             {line && (
-              <span className="line-chip" style={{ background: isTransit(leg) ? lineColor(leg) : undefined }}>
+              <span className="line-chip" style={{ background: lineColor(leg), color: inkOn(lineColor(leg)) }}>
                 {line}
               </span>
             )}

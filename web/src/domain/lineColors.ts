@@ -29,3 +29,13 @@ const COLORS: [RegExp, string][] = [
 // 신분당선 also ends in 분당선, so it is checked first.
 export const subwayColor = (line: string): string | undefined =>
   (/신분당/.test(line) ? COLORS.find(([p]) => p.source === '신분당') : COLORS.find(([p]) => p.test(line)))?.[1];
+
+const light = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** Black on the pale lines (4, 9, 경의중앙 …), white on the others: white wherever it reaches 4.5:1. */
+export const inkOn = (hex: string | undefined): string | undefined => (hex ? (1.05 / (light(hex) + 0.05) >= 4.5 ? '#fff' : '#111') : undefined);

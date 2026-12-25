@@ -1,10 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { loadRecent, loadUnfinished, placesLabel, storeRecent, storeUnfinished, withRecent, type Recent } from './recent';
+import { loadRecent, loadStart, loadUnfinished, placesLabel, storeRecent, storeUnfinished, withRecent, type Recent } from './recent';
 
 const trip = (id: string): Recent => ({ places: [{ current: true }, { q: id, id }], preference: 'comfort' });
 const useStorage = () => {
   const kept = new Map<string, string>();
-  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
+  for (const name of ['localStorage', 'sessionStorage'])
+    vi.stubGlobal(name, { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
   return kept;
 };
 afterEach(() => vi.unstubAllGlobals());
@@ -34,4 +35,16 @@ it('offers an unfinished guidance for three hours', () => {
   expect(loadUnfinished(1000 + 3 * 3600_000)).toBeNull();
   storeUnfinished(null);
   expect(loadUnfinished(2000)).toBeNull();
+});
+
+it('keeps where a guidance began only as long as the guidance', () => {
+  const kept = useStorage();
+  const u = { ...trip('a'), route: 'x', step: 2, steps: 8, at: 1000 };
+  storeUnfinished(u, [37.5, 127]);
+  expect(loadStart()).toEqual([37.5, 127]);
+  storeUnfinished(u);
+  expect(loadStart()).toBeNull();
+  storeUnfinished(u, [37.5, 127]);
+  expect(loadUnfinished(1000 + 3 * 3600_000)).toBeNull();
+  expect(kept.size).toBe(0);
 });

@@ -8,14 +8,15 @@
   --border: #e5e5ea;
   --comfort: #067a52;
   --comfort-soft: #e2f4ec;
-  --fast: #2563eb;
+  --fast: #1d56d8;
   --fast-soft: #e6eeff;
   --accent: #0071e3;
+  --link: #0062c4; /* the accent as text on the grey background */
   --subway: #4b5bd6;
   --bus: #b4651a;
   --walk: #c5cbc7;
   --calm: #067a52;
-  --normal: #8a6500;
+  --normal: #735400;
   --busy: #c2410c;
   --warn-soft: #fff1e6;
   --map-other: #8a949c;
@@ -128,12 +129,12 @@ button { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
 .dot.from { border: 3px solid var(--comfort); }
 .dot.to { background: var(--busy); }
 .dot.via { border: 3px solid var(--fast); }
-.add-via { justify-self: start; min-height: 32px; padding: 0 4px; display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; color: var(--accent); }
+.add-via { justify-self: start; min-height: 44px; margin: -6px 0; padding: 0 4px; display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; color: var(--link); }
 .via-row { position: relative; }
 .via-row:focus-within { z-index: 2; }
 .search-row { display: grid; gap: 10px; }
 .segmented { display: flex; flex: 1; background: var(--surface-2); border-radius: 14px; padding: 3px; }
-.segmented button { flex: 1; min-height: 42px; padding: 0 12px; border-radius: 12px; font-weight: 600; color: var(--muted); }
+.segmented button { flex: 1; min-height: 44px; white-space: nowrap; padding: 0 12px; border-radius: 12px; font-weight: 600; color: var(--muted); }
 .segmented .on { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
 .segmented .on.comfort { color: var(--comfort); }
 .segmented .on.fast { color: var(--fast); }
@@ -162,11 +163,11 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .route-time .arrive { margin-left: auto; color: var(--muted); font-size: 13px; }
 .route-meta { display: flex; gap: 12px; font-size: 13px; color: var(--muted); }
 .route-next { font-size: 13px; display: flex; gap: 8px; flex-wrap: wrap; }
-.more summary, .about summary, .seats summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.more summary, .about summary, .seats summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
 .more .route-list { margin-top: 8px; }
 
 .badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); }
-.badge small { font-weight: 500; opacity: 0.75; }
+.badge small { font-size: 11px; font-weight: 500; }
 .crowd.calm { color: var(--calm); }
 .crowd.normal { color: var(--normal); }
 .crowd.busy { color: var(--busy); }
@@ -362,7 +363,7 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .times td .time.next { background: var(--accent); color: #fff; }
 .times td .time.next small { color: #fff; }
 .odsay { font-size: 11px; color: var(--muted); text-align: center; }
-.odsay a { color: inherit; }
+.odsay a { display: inline-block; padding: 14px 4px; margin: -14px 0; color: inherit; }
 
 /* Login and saved routes */
 .saved { display: grid; gap: 8px; }
@@ -378,11 +379,12 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .save-form input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; font-size: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .undo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 0; font-size: 14px; }
 .danger { color: var(--busy); }
-.link-small { justify-self: center; min-height: 32px; font-size: 12px; color: var(--muted); text-decoration: underline; }
+.link-small { justify-self: center; min-height: 44px; min-width: 44px; margin: -6px 0; font-size: 12px; color: var(--muted); text-decoration: underline; }
 /* Kakao's login button: its yellow, black symbol and label. */
 .kakao-login { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 12px; background: #fee500; color: rgb(0 0 0 / 0.85); font-weight: 600; text-decoration: none; }
-.kakao-login:active { transform: scale(0.97); }
-@media (prefers-reduced-motion: reduce) { .kakao-login:active { transform: none; opacity: 0.7; } }
+.kakao-login, .google-login, .link-out, .text-button { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
+:is(.kakao-login, .google-login, .link-out, .text-button):active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { :is(.kakao-login, .google-login, .link-out, .text-button):active { transform: none; opacity: 0.7; } }
 .bus-badge { display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 15px; font-weight: 700; color: #fff; }
 .low-floor { font-size: 13px; font-weight: 700; color: var(--accent); }
 .times th .bus-badge { font-size: 13px; white-space: nowrap; }
@@ -392,7 +394,7 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .eta { display: grid; margin: 0; font-size: 15px; font-weight: 600; line-height: 1.25; }
 .eta b { font-size: 20px; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; }
 .eta small { color: var(--muted); font-size: 12px; font-weight: 500; }
-.stay { min-height: 36px; border: 0; border-radius: 10px; background: var(--surface-2); padding: 0 6px; font-size: 13px; font-weight: 600; }
+.stay { min-height: 44px; border: 0; border-radius: 10px; background: var(--surface-2); padding: 0 6px; font-size: 13px; font-weight: 600; }
 
 .google-login { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 12px; border: 1px solid var(--border); background: #fff; color: #1f1f1f; font-weight: 600; text-decoration: none; }
 .google-login:active { transform: scale(0.97); }
@@ -492,13 +494,13 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 
 /* Account */
 .methods h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
-.group { background: var(--surface); border-radius: 16px; }
-.group li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; padding: 4px 16px; font-weight: 600; }
+.saved .group { gap: 0; background: var(--surface); border-radius: 16px; }
+.group li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 53px; padding: 4px 16px; font-weight: 600; }
 .group li + li { border-top: 1px solid var(--border); }
 .group li > span:first-child { display: grid; min-width: 0; }
 .group small { font-size: 13px; font-weight: 500; color: var(--muted); overflow-wrap: anywhere; }
 .linked { color: var(--comfort); font-size: 14px; }
-.text-button { flex: none; min-height: 44px; display: inline-flex; align-items: center; padding: 0 2px; color: var(--accent); font-size: 15px; font-weight: 600; text-decoration: none; }
+.text-button { flex: none; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: flex-end; padding: 0 2px; color: var(--accent); font-size: 15px; font-weight: 600; text-decoration: none; }
 .or { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: #d1d1d6; }
 
@@ -506,3 +508,10 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 @keyframes step-in { from { opacity: 0; transform: translateY(6px); } }
 .guide-title { animation: step-in 250ms cubic-bezier(0.23, 1, 0.32, 1); }
 @media (prefers-reduced-motion: reduce) { .guide-title { animation: none; } }
+
+/* The whole top edge of the panel folds it, not only the space the header leaves. */
+.sheet-handle::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 22px; }
+.guide-end { position: relative; z-index: 2; }
+@media (max-width: 359px) { .search.compact .search-row { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-contrast: more) { :root { --border: #8e8e93; --muted: #3a3a3c; } .primary { background: #0050a8; } }
+.form-links { display: flex; justify-content: space-between; }

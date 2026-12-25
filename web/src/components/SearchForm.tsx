@@ -2,6 +2,7 @@ import { Icon } from './Icon';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Place } from '../domain/types';
+import { currentLocationPlace } from '../data/provider';
 import { MAX_VIAS } from '../domain/waypoints';
 import { PlaceInput } from './PlaceInput';
 
@@ -18,6 +19,8 @@ interface Props {
   /** A search is on show: only its summary, so the results are not pushed off the screen. */
   compact: boolean;
   onEdit(): void;
+  /** Back to the results of the last search, dropping what was changed; absent when there are none. */
+  onBack?(): void;
   /** Beside the summary. */
   aside?: ReactNode;
   /** No origin means the current location. */
@@ -38,6 +41,7 @@ export function SearchForm(props: Props) {
   const [vias, setVias] = useState(() => props.vias.map(row));
   useEffect(() => setVias(props.vias.map(row)), [props.vias]);
   const still = useReducedMotion();
+  const form = useRef<HTMLFormElement>(null);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -63,7 +67,7 @@ export function SearchForm(props: Props) {
           {props.aside}
         </div>
       )}
-      <form id="search-form" hidden={props.compact} className="search-fields" onSubmit={submit} noValidate>
+      <form ref={form} id="search-form" hidden={props.compact} className="search-fields" onSubmit={submit} noValidate>
         <PlaceInput
           label="출발지"
           name="from"
@@ -130,8 +134,11 @@ export function SearchForm(props: Props) {
               className="icon-button"
               aria-label="출발지와 목적지 바꾸기"
               onClick={() => {
+                // An empty origin means the current location, which `onSearch` reads.
+                const typed = form.current && String(new FormData(form.current).get('from') ?? '').trim();
+                if (!from && !to) return;
                 setFrom(to);
-                setTo(from);
+                setTo(from ?? (typed ? null : currentLocationPlace([0, 0])));
                 setVias((list) => [...list].reverse());
               }}
             >
@@ -140,10 +147,29 @@ export function SearchForm(props: Props) {
           }
         />
       </form>
-      {!props.compact && vias.length < MAX_VIAS && (
-        <button type="button" className="add-via" onClick={() => setVias((list) => [...list, row(null)])}>
-          <Icon name="plus" size={16} /> 경유지 추가
-        </button>
+      {!props.compact && (vias.length < MAX_VIAS || props.onBack) && (
+        <div className="form-links">
+          {vias.length < MAX_VIAS && (
+            <button type="button" className="add-via" onClick={() => setVias((list) => [...list, row(null)])}>
+              <Icon name="plus" size={16} /> 경유지 추가
+            </button>
+          )}
+          {props.onBack && (
+            <button
+              type="button"
+              className="add-via back"
+              onClick={() => {
+                setFrom(props.origin);
+                setTo(props.destination);
+                setVias(props.vias.map(row));
+                setError(null);
+                props.onBack!();
+              }}
+            >
+              검색 결과로 돌아가기
+            </button>
+          )}
+        </div>
       )}
       <div className="search-row">
         <div className="segmented" role="radiogroup" aria-label="이동 성향">

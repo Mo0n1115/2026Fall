@@ -10,7 +10,7 @@ export interface GeoFix {
 export type GeoStatus = 'off' | 'requesting' | 'watching' | 'denied' | 'unavailable' | 'unsupported';
 
 /**
- * Foreground-only location watching. Positions stay in memory; nothing is stored or sent.
+ * Foreground-only location watching. Positions stay in memory; this hook stores and sends nothing.
  * Watching stops when `stop` is called or the component unmounts.
  */
 export function useGeolocation() {

@@ -1,0 +1,186 @@
+-- The database of 틈 (Supabase, Postgres). Running this file once in the SQL editor of an empty project
+-- sets up everything the server functions use; it holds no data.
+-- Only the server reaches these tables, with the service role key: row level security is on without
+-- any policy, and the public roles have no rights.
+-- subway_times is filled separately, from the file made by scripts/build_timetable.py.
+
+create table public.accounts (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  -- Raised by a password reset; sessions made before it stop counting.
+  session_version integer not null default 0
+);
+
+-- Ways in to an account. provider_id is the provider's number for the user, or the user name.
+create table public.identities (
+  provider text not null check (provider in ('kakao', 'google', 'local')),
+  provider_id text not null check (length(provider_id) between 1 and 64),
+  account_id uuid not null references public.accounts (id) on delete cascade,
+  secret text, -- password hash, local only
+  attempts integer not null default 0,
+  locked_until timestamptz,
+  created_at timestamptz not null default now(),
+  email text check (length(email) <= 254), -- confirmed address, local only
+  primary key (provider, provider_id)
+);
+create index identities_account on public.identities (account_id);
+create unique index identities_email on public.identities (email) where email is not null;
+
+create table public.saved_routes (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(name) between 1 and 40),
+  places jsonb not null check (length(places::text) <= 600),
+  preference text not null default 'comfort' check (preference in ('comfort', 'fast')),
+  created_at timestamptz not null default now(),
+  account_id uuid references public.accounts (id) on delete cascade
+);
+create index saved_routes_account on public.saved_routes (account_id, created_at desc);
+
+-- One-time links sent by mail; only the hash of the token is kept.
+create table public.email_tokens (
+  hash text primary key,
+  purpose text not null check (purpose in ('verify', 'reset')),
+  provider text not null default 'local' check (provider = 'local'),
+  username text not null,
+  email text not null,
+  expires_at timestamptz not null default now() + interval '30 minutes',
+  foreign key (provider, username) references public.identities (provider, provider_id) on delete cascade
+);
+create index email_tokens_user on public.email_tokens (provider, username);
+
+-- Mails of the last day, by hashed address, for the sending limits.
+create table public.mail_log (
+  recipient text not null,
+  kind text not null,
+  sent_at timestamptz not null default now()
+);
+create index mail_log_time on public.mail_log (sent_at);
+
+-- Times of the last day's sign-ups, for the sign-up limit.
+create table public.signup_log (asked_at timestamptz not null default now());
+create index signup_log_time on public.signup_log (asked_at);
+
+-- Openly licensed timetable answers (TAGO), kept for a month.
+create table public.tago_cache (
+  cache_key text primary key check (length(cache_key) <= 80),
+  rows jsonb not null,
+  fetched_at timestamptz not null default now()
+);
+
+-- Seoul Metro's timetable, lines 1-9: "hhmm,destination[,express]" joined by ";".
+create table public.subway_times (
+  line text not null,
+  station text not null,
+  day text not null,
+  dir text not null,
+  times text not null,
+  primary key (line, station, day, dir)
+);
+
+-- One password attempt. Returns nothing while locked; the fifth attempt in a row locks for 15 minutes.
+create function public.claim_attempt(p_name text) returns table (account_id uuid, secret text)
+language sql set search_path to '' as $$
+  update public.identities i set
+    attempts = case when i.locked_until is not null then 1 else i.attempts + 1 end,
+    locked_until = case when i.locked_until is null and i.attempts + 1 >= 5 then now() + interval '15 minutes' else null end
+  where i.provider = 'local' and i.provider_id = p_name and (i.locked_until is null or i.locked_until < now())
+  returning i.account_id, i.secret;
+$$;
+
+-- Room for one more mail? Per address 1 a minute and 5 a day; 90 a day in all, 50 of them confirmations.
+create function public.claim_mail(p_kind text, p_to text) returns boolean
+language plpgsql set search_path to '' as $$
+begin
+  perform pg_advisory_xact_lock(771001);
+  delete from public.mail_log where sent_at < now() - interval '1 day';
+  -- Expired links hold addresses that were never confirmed.
+  delete from public.email_tokens where expires_at < now();
+  if exists (select 1 from public.mail_log where recipient = p_to and sent_at > now() - interval '1 minute')
+    or (select count(*) from public.mail_log where recipient = p_to) >= 5
+    or (select count(*) from public.mail_log) >= 90
+    or (p_kind = 'verify' and (select count(*) from public.mail_log where kind = 'verify') >= 50)
+  then return false; end if;
+  insert into public.mail_log (recipient, kind) values (p_to, p_kind);
+  return true;
+end $$;
+
+-- Room for one more user name? 60 an hour and 300 a day, across everyone.
+-- Counted when asked, not when the account is stored, so parallel requests cannot slip past.
+create function public.claim_signup() returns boolean
+language plpgsql set search_path to '' as $$
+begin
+  perform pg_advisory_xact_lock(771002);
+  delete from public.signup_log where asked_at < now() - interval '1 day';
+  if (select count(*) from public.signup_log where asked_at > now() - interval '1 hour') >= 60
+    or (select count(*) from public.signup_log) >= 300
+  then return false; end if;
+  insert into public.signup_log default values;
+  return true;
+end $$;
+
+-- The account of a Kakao or Google user, made at the first sign-in.
+create function public.ensure_identity(p_provider text, p_id text) returns uuid
+language plpgsql set search_path to '' as $$
+declare found uuid; made uuid;
+begin
+  select account_id into found from public.identities where provider = p_provider and provider_id = p_id;
+  if found is not null then return found; end if;
+  insert into public.accounts default values returning id into made;
+  insert into public.identities (provider, provider_id, account_id) values (p_provider, p_id, made) on conflict do nothing;
+  select account_id into found from public.identities where provider = p_provider and provider_id = p_id;
+  if found <> made then delete from public.accounts where id = made; end if;
+  return found;
+end $$;
+
+create function public.merge_accounts(keep uuid, gone uuid) returns void
+language plpgsql set search_path to '' as $$
+begin
+  if keep = gone then return; end if;
+  perform 1 from public.accounts where id = keep for update;
+  if not found then raise exception 'no such account'; end if;
+  update public.identities set account_id = keep where account_id = gone;
+  update public.saved_routes set account_id = keep where account_id = gone;
+  delete from public.accounts where id = gone;
+end $$;
+
+create function public.verify_email(p_hash text) returns text
+language plpgsql set search_path to '' as $$
+declare t public.email_tokens;
+begin
+  delete from public.email_tokens where hash = p_hash and purpose = 'verify' and expires_at > now() returning * into t;
+  if t.hash is null then return 'invalid'; end if;
+  begin
+    update public.identities set email = t.email where provider = 'local' and provider_id = t.username;
+  exception when unique_violation then return 'taken';
+  end;
+  -- Links sent to an earlier address stop working.
+  delete from public.email_tokens where username = t.username;
+  return 'ok';
+end $$;
+
+create function public.reset_password(p_hash text, p_secret text) returns boolean
+language plpgsql set search_path to '' as $$
+declare t public.email_tokens; acct uuid;
+begin
+  delete from public.email_tokens where hash = p_hash and purpose = 'reset' and expires_at > now() returning * into t;
+  if t.hash is null then return false; end if;
+  update public.identities set secret = p_secret, attempts = 0, locked_until = null
+    where provider = 'local' and provider_id = t.username returning account_id into acct;
+  update public.accounts set session_version = session_version + 1 where id = acct;
+  delete from public.email_tokens where username = t.username;
+  return true;
+end $$;
+
+alter table public.accounts enable row level security;
+alter table public.identities enable row level security;
+alter table public.saved_routes enable row level security;
+alter table public.email_tokens enable row level security;
+alter table public.mail_log enable row level security;
+alter table public.signup_log enable row level security;
+alter table public.tago_cache enable row level security;
+alter table public.subway_times enable row level security;
+
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all functions in schema public from public, anon, authenticated;
+grant all on all tables in schema public to service_role;
+grant execute on all functions in schema public to service_role;

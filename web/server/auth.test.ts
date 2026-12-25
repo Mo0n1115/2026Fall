@@ -12,7 +12,7 @@ const res = (body: unknown, status = 200) => new Response(JSON.stringify(body), 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) => req(path, { method: 'POST', body: JSON.stringify(body), headers });
 
 /** A stand-in for Kakao, Google and the database. */
-const fake = (claim: unknown = []) =>
+const fake = (claim: unknown = [], room = true) =>
   vi.fn(async (u: string, init?: RequestInit) => {
     if (u.includes('/token')) return res({ access_token: 't' });
     if (u.includes('kapi.kakao.com')) return res({ id: 7 });
@@ -24,6 +24,7 @@ const fake = (claim: unknown = []) =>
     if (u.includes('accounts?id')) return res([{ session_version: 0 }]);
     if (u.includes('identities?provider=eq.local&email=')) return res(u.includes('known') ? [{ provider_id: 'name' }] : []);
     if (u.includes('rpc/claim_mail')) return res(true);
+    if (u.includes('rpc/claim_signup')) return res(room);
     if (u.includes('email_tokens?')) return res([{ email: 'wait@x.com' }]);
     if (u.includes('rpc/reset_password')) return res(false);
     if (u.includes('identities?provider')) return res([]);
@@ -57,6 +58,13 @@ describe('password', () => {
     const body = JSON.parse(calls(f, '/identities').at(-1)![1]!.body as string);
     expect(body).toMatchObject({ provider: 'local', provider_id: 'heemun', account_id: account });
     expect(body.secret).toMatch(/^pbkdf2\$600000\$/);
+  });
+  it('makes no account past the sign-up limit', async () => {
+    const f = fake([], false);
+    const out = await handleAuth(post('/api/auth/signup', { username: 'heemun', password: 'long-enough' }), env, f as never);
+    expect([out.status, await out.json(), out.headers.get('set-cookie')]).toEqual([429, { error: 'signup-limit' }, null]);
+    expect(f.mock.calls.filter(([, i]) => i?.method === 'POST' && !i.body?.toString().match(/^\{\}$/))).toHaveLength(0);
+    expect(calls(f, '/accounts')).toHaveLength(0);
   });
   it('refuses a wrong password and short input', async () => {
     const f = fake([{ account_id: other, secret: await hashPassword('right-password', 1000) }]);

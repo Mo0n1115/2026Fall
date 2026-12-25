@@ -12,6 +12,7 @@ const ERRORS: Record<string, string> = {
   'bad-username': '아이디는 영문 소문자·숫자·_ 4~20자예요',
   'bad-password': '비밀번호는 8자 이상이에요',
   taken: '이미 있는 아이디예요',
+  'signup-limit': '지금은 가입이 몰려 새 아이디를 만들 수 없어요 · 나중에 다시 시도해 주세요',
   'bad-email': '이메일 주소를 확인해 주세요',
   'wrong-login': '아이디 또는 비밀번호가 맞지 않아요 · 5번 틀리면 15분 뒤에 다시 시도할 수 있어요',
   'login-required': '다시 로그인해 주세요',

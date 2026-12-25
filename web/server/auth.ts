@@ -247,6 +247,8 @@ async function passwordAction(action: string, request: Request, env: AuthEnv, s:
     let account: string;
     if (action === 'signup') {
       if ((await rows(call, `identities?provider=eq.local&provider_id=eq.${username}&select=account_id`)).length) return json({ error: 'taken' }, 409);
+      // Across everyone: 60 an hour, 300 a day. Asked before the slow hash.
+      if ((await rpc(call, 'claim_signup', {})) !== true) return json({ error: 'signup-limit' }, 429);
       if (link) {
         account = session!.a;
       } else {
