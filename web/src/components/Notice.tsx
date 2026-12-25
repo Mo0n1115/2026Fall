@@ -34,7 +34,10 @@ export function Notice({ apiBase, auto }: { apiBase: string; /** May open by its
   /** `asked`: opened with the button, so it shows every notice, on any tab. */
   const [open, setOpen] = useState<'auto' | 'asked' | null>(null);
   const [notToday, setNotToday] = useState(false);
+  /** The ids put away for today. */
   const [put, setPut] = useState<number[]>([]);
+  /** The box was ticked when the window opened, so clearing it brings the notices back. */
+  const wasTicked = useRef(false);
   const still = useReducedMotion();
   const box = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -61,12 +64,14 @@ export function Notice({ apiBase, auto }: { apiBase: string; /** May open by its
   const shown = open === 'asked' ? rows : rows.filter((n) => !put.includes(n.id));
   const visible = open === 'asked' || (open === 'auto' && auto);
   const ask = () => {
-    setNotToday(rows.every((n) => put.includes(n.id)));
+    wasTicked.current = rows.every((n) => put.includes(n.id));
+    setNotToday(wasTicked.current);
     setOpen('asked');
   };
   const close = () => {
     const ids = shown.map((n) => n.id);
-    const away = notToday ? [...new Set([...put, ...ids])] : put.filter((id) => !ids.includes(id));
+    const away = notToday ? [...new Set([...put, ...ids])] : wasTicked.current ? put.filter((id) => !ids.includes(id)) : put;
+    wasTicked.current = false;
     try {
       localStorage.setItem(KEY, JSON.stringify({ day: today(), ids: away }));
     } catch {

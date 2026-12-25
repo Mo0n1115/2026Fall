@@ -99,6 +99,8 @@ export function App() {
   const [stopped, setStopped] = useState<{ id: string; step: number } | null>(null);
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   const [topSlot, setTopSlot] = useState<HTMLDivElement | null>(null);
+  /** Enough map above the panel for the notices to open by themselves. */
+  const [noticeRoom, setNoticeRoom] = useState(true);
   const [insets, setInsets] = useState<Insets>({ top: 0, right: 0, bottom: 0, left: 0 });
 
   const routes = load.state === 'done' ? load.routes : NO_ROUTES;
@@ -351,13 +353,14 @@ export function App() {
       const top = Math.round(topSlot.getBoundingClientRect().bottom);
       const desktop = window.matchMedia('(min-width: 900px)').matches;
       // Hardly any map left above the panel: no room for the floating button, or to frame a route in.
-      const covered = !desktop && r.top - top < 100;
+      // Routes are framed below the notice button, where there is one.
+      const clear = !guiding && el.parentElement!.querySelector('.notice-button') ? 48 : 0;
+      const covered = !desktop && r.top - top - clear < 100;
       el.parentElement!.toggleAttribute('data-covered', covered);
       // The stylesheet places the floating buttons and the desktop column from these.
       el.parentElement!.style.setProperty('--top-h', `${top}px`);
       el.parentElement!.style.setProperty('--sheet-h', `${desktop ? 0 : Math.round(window.innerHeight - r.top)}px`);
-      // Routes are framed below the notice button, where there is one.
-      const clear = !guiding && el.parentElement!.querySelector('.notice-button') ? 48 : 0;
+      setNoticeRoom(desktop || r.top - top >= 180);
       if (!covered) setInsets(desktop ? { top: clear, right: 0, bottom: 0, left: Math.round(r.right) } : { top: top + clear, right: 0, bottom: Math.round(window.innerHeight - r.top), left: 0 });
     };
     measure();
@@ -516,7 +519,7 @@ export function App() {
       {/* Kept while guiding, only out of sight, so that what was closed stays closed. */}
       {TRANSIT_API && (
         <div hidden={guiding}>
-          <Notice apiBase={TRANSIT_API} auto={!guiding && tab === 'route'} />
+          <Notice apiBase={TRANSIT_API} auto={!guiding && tab === 'route' && noticeRoom} />
         </div>
       )}
 
