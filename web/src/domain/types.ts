@@ -101,7 +101,7 @@ export interface TransitLeg extends LegBase {
   busStop?: {
     /** Set for Seoul stops only: Gyeonggi and Incheon use the same five-digit numbers for other stops. */
     arsId?: string;
-    /** Set for Gyeonggi (2…) and Incheon (3…) stops. */
+    /** Set for Gyeonggi stops (2…); Incheon's (3…) are off for now. */
     regionId?: string;
     routeIds: string[];
     routeNames: string[];

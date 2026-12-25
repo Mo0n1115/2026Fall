@@ -108,7 +108,8 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
     const lanes = (sp.lane ?? []).map((l) => (mode === 'SUBWAY' ? clean(l.name)?.replace(/^수도권\s*/, '') : clean(l.busNo))).filter(Boolean);
     const name = (n?: string) => (n ? (mode === 'SUBWAY' ? station(n) : n) : mode === 'SUBWAY' ? '역' : '정류장');
     const local = clean(sp.startLocalStationID) ?? '';
-    const regionId = /^[23]\d{8}$/.test(local) ? local : undefined;
+    // Incheon (3…) is left out while its service answers only errors; add it back here, /api/arrivals/bus still knows it.
+    const regionId = /^2\d{8}$/.test(local) ? local : undefined;
     return {
       mode,
       busKind: mode === 'BUS' ? busKind(sp.lane?.[0]) : undefined,

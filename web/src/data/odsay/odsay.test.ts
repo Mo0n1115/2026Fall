@@ -84,7 +84,7 @@ describe('odsayRoutes', () => {
       return leg?.mode === 'BUS' ? [leg.busStop!.arsId, leg.busStop!.regionId] : null;
     };
     expect(at('202000208')).toEqual([undefined, '202000208']);
-    expect(at('365000292')).toEqual([undefined, '365000292']);
+    expect(at('365000292')).toEqual([undefined, undefined]); // Incheon: off for now, and never asked as a Seoul stop
     expect(at('102000208')).toEqual(['03015', undefined]);
     expect(at('DJB8001793')).toEqual([undefined, undefined]);
   });
