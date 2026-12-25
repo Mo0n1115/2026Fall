@@ -526,7 +526,9 @@ button.route-card:active { transform: none; background: var(--surface-2); }
   display: flex; align-items: flex-start; gap: 10px; padding: 12px 6px 12px 14px;
   background: var(--surface); border-radius: 16px; box-shadow: var(--shadow);
 }
-.notice > .icon { flex: none; margin-top: 1px; color: var(--busy); }
+.notice ul { flex: 1; min-width: 0; max-height: 32dvh; overflow-y: auto; display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.notice li { display: flex; gap: 10px; }
+.notice li > .icon { flex: none; margin-top: 1px; color: var(--accent); }
 .notice p { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .notice small { font-size: 13px; color: var(--muted); }
 .notice .icon-button { flex: none; margin: -8px 0; }
