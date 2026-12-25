@@ -79,8 +79,8 @@ interface Props {
 
 const kindLabel = { walk: '걷기', transfer: '환승', board: '승차', ride: '탑승 중', arrive: '도착' } as const;
 
-/** The last location is too old to use, and a new one is being looked for. */
-const checking = (geo: Props['geo'], now: number) => !geo.lost && (!geo.fix || now - geo.fix.timestamp > MAX_FIX_AGE_MS);
+/** The last location is too old or too rough to use, and a better one is being looked for. */
+const checking = (geo: Props['geo'], now: number) => geo.active && !geo.lost && (!geo.fix || now - geo.fix.timestamp > MAX_FIX_AGE_MS || geo.fix.accuracy > MAX_ACCURACY_M);
 /** Why the stops do not show where the user is. */
 const noPlace = (geo: Props['geo'], now: number) =>
   checking(geo, now) ? '현재 위치를 확인하는 중…'
@@ -267,7 +267,7 @@ export function GuidePanel(p: Props) {
       {stops && leg.mode === 'BUS' && p.busId && (
         <p className="fine">
           {p.busFound !== null && <b>탄 버스를 찾았습니다{p.busFound && ` · ${p.busFound}`}<br /></b>}
-          {byBus ? '고른 버스의 위치로 안내하고 있습니다' : at ? '휴대폰 위치로 안내하고 있습니다' : '고른 버스의 위치를 아직 받지 못했습니다'}{' '}
+          {byBus ? '고른 버스의 위치로 안내하고 있습니다' : at ? '휴대폰 위치로 안내하고 있습니다' : checking(p.geo, p.now) ? '현재 위치를 확인하는 중…' : '고른 버스의 위치를 아직 받지 못했습니다'}{' '}
           <button className="ghost small" onClick={p.onForgetBus}>
             버스 선택 취소
           </button>{' '}

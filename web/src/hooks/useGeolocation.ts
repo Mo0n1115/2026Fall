@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { MAX_ACCURACY_M } from '../domain/guidance';
 import type { LatLng } from '../domain/types';
 
 export interface GeoFix {
@@ -74,8 +75,11 @@ export function useGeolocation() {
     beats.current = 0;
     setLost(false);
   };
+  /** When a location last came, as opposed to an error. */
+  const got = useRef(0);
   const take = (p: GeolocationPosition) => {
-    looking();
+    got.current = Date.now();
+    if (p.coords.accuracy <= MAX_ACCURACY_M) looking();
     setFix({ position: [p.coords.latitude, p.coords.longitude], accuracy: p.coords.accuracy, timestamp: p.timestamp });
     setStatus('watching');
   };
@@ -127,8 +131,8 @@ export function useGeolocation() {
       watch();
       // The exact one may take a while; a rougher one comes sooner and stands in for it.
       const mine = turn.current;
-      const asked = heard.current;
-      navigator.geolocation.getCurrentPosition((p) => turn.current === mine && heard.current === asked && take(p), () => {}, { enableHighAccuracy: false, timeout: 8_000, maximumAge: 5_000 });
+      const asked = Date.now();
+      navigator.geolocation.getCurrentPosition((p) => turn.current === mine && got.current < asked && take(p), () => {}, { enableHighAccuracy: false, timeout: 8_000, maximumAge: 5_000 });
     };
     const timer = setInterval(() => {
       if (document.visibilityState === 'hidden' || watchId.current === null) return;
