@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { defaultName, toSaved, type SavedRoute } from '../domain/savedRoute';
 import type { Place } from '../domain/types';
 import type { Preference } from './SearchForm';
+import { LinkAction, type MailedLink } from './EmailForms';
 import { Methods, SignIn, type Me } from './SignIn';
 
 export type Tab = 'route' | 'saved' | 'account';
@@ -30,6 +31,21 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, onOpen }:
   const [opening, setOpening] = useState('');
   const [leaving, setLeaving] = useState(false);
   const still = useReducedMotion();
+  const [mailed, setMailed] = useState<MailedLink | null>(null);
+
+  // A link from a mail carries its token in the fragment; it is taken out of the address at once.
+  useEffect(() => {
+    const read = () => {
+      const found = /^#(reset|verify)=([\w-]+)$/.exec(window.location.hash);
+      if (!found) return;
+      setMailed({ purpose: found[1] as MailedLink['purpose'], token: found[2]! });
+      onTab('account');
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, [onTab]);
 
   const load = useCallback(async () => {
     const res = await fetch(`${apiBase}/saved`);
@@ -98,6 +114,13 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, onOpen }:
   };
 
   if (tab === 'route') return null;
+  // Shown whether or not someone is signed in, and before that is even known.
+  if (tab === 'account' && mailed)
+    return (
+      <section className="saved" aria-label="메일 링크">
+        <LinkAction apiBase={apiBase} link={mailed} onDone={() => void refresh()} onClose={() => setMailed(null)} />
+      </section>
+    );
   if (!me?.configured) return <p className="note">{me ? '지금은 로그인을 쓸 수 없어요' : '불러오는 중…'}</p>;
   if (!me.user)
     return (
@@ -112,7 +135,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, onOpen }:
           </>
         ) : (
           <>
-            <SignIn apiBase={apiBase} me={me} onDone={refresh} />
+            <SignIn apiBase={apiBase} me={me} onDone={(n) => void refresh().then(() => setNotice(n ?? null))} />
             {message && <p className="error" role="alert">{message}</p>}
           </>
         )}
@@ -129,7 +152,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, onOpen }:
           </button>
         </header>
         {notice && <p className="fine" role="status">{notice}</p>}
-        <Methods apiBase={apiBase} me={me} onDone={() => void refresh().then(() => setNotice('로그인 방법을 연결했어요'))} />
+        <Methods apiBase={apiBase} me={me} onDone={(n) => void refresh().then(() => setNotice(n ?? '로그인 방법을 연결했어요'))} />
         {message && <p className="error" role="alert">{message}</p>}
         {leaving ? (
           <p className="undo">

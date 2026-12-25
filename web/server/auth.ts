@@ -1,16 +1,17 @@
 /**
  * Sign-in (Kakao, Google, or a user name with a password) and saved routes. An account can have
  * several ways in; another one is added only by signing in with it while already signed in, never by
- * matching an e-mail or a name. No e-mail or profile is stored; the display name stays in the signed
+ * matching an e-mail or a name. No profile is stored, and an e-mail only if a password user adds one to recover the password; the display name stays in the signed
  * session cookie and provider tokens are dropped right after sign-in. A saved place is the text the
  * user typed and Kakao's place id: Kakao does not allow keeping its search results, and ODsay does
  * not allow keeping routes, so both are looked up again when opened.
  */
 import { isAllowedCaller, json, type ProxyEnv } from './odsayProxy.js';
+import { cleanEmail, sendMail, SITE, type MailEnv } from './mail.js';
 import { checkPassword, hashPassword } from './password.js';
 import type { StoreEnv } from './store.js';
 
-export interface AuthEnv extends ProxyEnv, StoreEnv {
+export interface AuthEnv extends ProxyEnv, StoreEnv, MailEnv {
   KAKAO_REST_API_KEY?: string;
   KAKAO_CLIENT_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;
@@ -58,9 +59,23 @@ const rpc = async (call: Db, name: string, args: object): Promise<unknown> => {
   return res.status === 204 ? null : res.json();
 };
 
-/** The account's ways in; empty when the account no longer exists (merged or deleted). */
-const providersOf = async (call: Db, account: string) =>
-  (await rows<{ provider: string; provider_id: string }>(call, `identities?account_id=eq.${account}&select=provider,provider_id`));
+interface Identity {
+  provider: string;
+  provider_id: string;
+  email: string | null;
+}
+
+/**
+ * The account's ways in; empty when the session no longer counts: the account is gone (merged or
+ * deleted) or its password was reset after the cookie was made. Every use of a session goes here.
+ */
+async function liveIdentities(call: Db, session: Session): Promise<Identity[]> {
+  const list = await rows<Identity & { accounts: { session_version: number } }>(
+    call,
+    `identities?account_id=eq.${session.a}&select=provider,provider_id,email,accounts(session_version)`,
+  );
+  return list.every((i) => i.accounts.session_version === (session.v ?? 0)) ? list : [];
+}
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -68,7 +83,7 @@ const encoder = new TextEncoder();
 // The signing key is derived from the database secret, so there is no extra setting to manage.
 const hmacKey = (secret: string) => crypto.subtle.importKey('raw', encoder.encode(`teum-session:${secret}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 
-interface Session { a: string; n: string; exp: number }
+interface Session { a: string; n: string; exp: number; v?: number }
 
 export async function sealSession(session: Session, secret: string): Promise<string> {
   const body = b64(encoder.encode(JSON.stringify(session)));
@@ -96,8 +111,10 @@ const redirect = (to: string, ...cookies: string[]) => {
   return new Response(null, { status: 302, headers });
 };
 
-const signedIn = async (account: string, name: string, secret: string) =>
-  setCookie(SESSION, await sealSession({ a: account, n: name.slice(0, 30), exp: Math.floor(Date.now() / 1000) + MONTH_S }, secret), MONTH_S);
+const signedIn = async (call: Db, account: string, name: string, secret: string) => {
+  const [row] = await rows<{ session_version: number }>(call, `accounts?id=eq.${account}&select=session_version`);
+  return setCookie(SESSION, await sealSession({ a: account, n: name.slice(0, 30), exp: Math.floor(Date.now() / 1000) + MONTH_S, v: row?.session_version ?? 0 }, secret), MONTH_S);
+};
 
 /** Asks the provider who signed in: a stable id and a display name. */
 async function whoIs(provider: Provider, s: Settings, code: string, redirectUri: string, f: typeof fetch): Promise<{ id: string; name: string } | null> {
@@ -129,7 +146,8 @@ const OAUTH: Record<string, { provider: Provider; step: 'start' | 'back' }> = {
   'google-callback': { provider: 'google', step: 'back' },
 };
 
-export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch = fetch): Promise<Response> {
+/** `later` keeps work running after the answer, so how long it takes tells the caller nothing. */
+export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch = fetch, later?: (work: Promise<unknown>) => void): Promise<Response> {
   const url = new URL(request.url);
   const action = url.pathname.split('/').pop() ?? '';
   const s = settings(env);
@@ -137,16 +155,17 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
 
   if (action === 'me' && request.method === 'GET') {
     if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
-    const methods = { kakao: !!s?.kakao, google: !!s?.google, password: !!s };
+    const methods = { kakao: !!s?.kakao, google: !!s?.google, password: !!s, email: !!s && !!env.RESEND_API_KEY?.trim() };
     try {
-      const list = session ? await providersOf(db(s!, f), session.a) : [];
-      const user = list.length ? { name: session!.n, providers: [...new Set(list.map((i) => i.provider))] } : null;
+      const list = session ? await liveIdentities(db(s!, f), session) : [];
+      const local = list.filter((i) => i.provider === 'local').map((i) => ({ username: i.provider_id, email: i.email }));
+      const user = list.length ? { name: session!.n, providers: [...new Set(list.map((i) => i.provider))], local } : null;
       return json({ configured: !!s, methods, user });
     } catch {
       return json({ configured: !!s, methods, user: null });
     }
   }
-  if (action === 'logout' || action === 'signup' || action === 'password') {
+  if (action === 'logout' || POSTS.includes(action)) {
     if (request.method !== 'POST') return json({ error: 'method' }, 405);
     if (!isAllowedCaller(request, env, false)) return json({ error: 'origin-not-allowed' }, 403);
     if (action === 'logout') {
@@ -155,7 +174,10 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
       return res;
     }
     if (!s) return json({ error: 'server-missing-key' }, 500);
-    return passwordAction(action, request, s, session, db(s, f));
+    const call = db(s, f);
+    if (action === 'signup' || action === 'password') return passwordAction(action, request, env, s, session, call, f);
+    if (!env.RESEND_API_KEY?.trim()) return json({ error: 'mail-off' }, 503);
+    return mailAction(action, request, env, session, call, f, later);
   }
 
   const oauth = OAUTH[action];
@@ -188,11 +210,11 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
     const call = db(s, f);
     const account = (await rpc(call, 'ensure_identity', { p_provider: oauth.provider, p_id: who.id })) as string;
     if (state.endsWith('.link')) {
-      if (!session) return done('failed');
+      if (!session || !(await liveIdentities(call, session)).length) return done('relogin');
       await rpc(call, 'merge_accounts', { keep: session.a, gone: account });
       return done('linked');
     }
-    return done('done', await signedIn(account, who.name, s.secret));
+    return done('done', await signedIn(call, account, who.name, s.secret));
   } catch {
     return done('failed');
   }
@@ -202,20 +224,22 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
  * `signup` makes a user name and password: a new account, or one more way into the signed-in one.
  * `password` signs in with them, or with `link` moves that account into the signed-in one.
  */
-async function passwordAction(action: 'signup' | 'password', request: Request, s: Settings, session: Session | null, call: Db): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { username?: unknown; password?: unknown; link?: unknown } | null;
+async function passwordAction(action: string, request: Request, env: AuthEnv, s: Settings, session: Session | null, call: Db, f: typeof fetch): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { username?: unknown; password?: unknown; link?: unknown; email?: unknown } | null;
   const username = typeof body?.username === 'string' ? body.username.trim().toLowerCase() : '';
   const password = typeof body?.password === 'string' ? body.password : '';
   const link = body?.link === true;
   if (!/^[a-z0-9_]{4,20}$/.test(username)) return json({ error: 'bad-username' }, 400);
   if (password.length < 8 || password.length > 128) return json({ error: 'bad-password' }, 400);
+  const email = action === 'signup' && body?.email ? cleanEmail(body.email) : null;
+  if (action === 'signup' && body?.email && !email) return json({ error: 'bad-email' }, 400);
   if (link && !session) return json({ error: 'login-required' }, 401);
   try {
+    if (link && !(await liveIdentities(call, session!)).length) return json({ error: 'login-required' }, 401);
     let account: string;
     if (action === 'signup') {
       if ((await rows(call, `identities?provider=eq.local&provider_id=eq.${username}&select=account_id`)).length) return json({ error: 'taken' }, 409);
       if (link) {
-        if (!(await providersOf(call, session!.a)).length) return json({ error: 'login-required' }, 401);
         account = session!.a;
       } else {
         account = (await rows<{ id: string }>(call, 'accounts', { method: 'POST', body: '{}', headers: { Prefer: 'return=representation' } }))[0]!.id;
@@ -233,9 +257,69 @@ async function passwordAction(action: 'signup' | 'password', request: Request, s
       await call(`identities?provider=eq.local&provider_id=eq.${username}`, { method: 'PATCH', body: JSON.stringify({ attempts: 0, locked_until: null }) });
       if (link) await rpc(call, 'merge_accounts', { keep: session!.a, gone: account });
     }
-    const out = json({ ok: true });
-    if (!link) out.headers.append('Set-Cookie', await signedIn(account, username, s.secret));
+    // The account stands even when the mail cannot be sent; the address can be added again later.
+    const sent = email && env.RESEND_API_KEY?.trim() ? await mailLink(env, call, f, 'verify', username, email) : null;
+    const out = json({ ok: true, ...(email ? { mail: sent ? 'sent' : 'failed' } : {}) });
+    if (!link) out.headers.append('Set-Cookie', await signedIn(call, account, username, s.secret));
     return out;
+  } catch {
+    return json({ error: 'database' }, 502);
+  }
+}
+
+const POSTS = ['signup', 'password', 'email', 'verify', 'forgot', 'reset'];
+
+const sha256 = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/** Makes a one-time link good for 30 minutes and mails it; false when over the limits or not sent. */
+async function mailLink(env: AuthEnv, call: Db, f: typeof fetch, purpose: 'verify' | 'reset', username: string, email: string): Promise<boolean> {
+  if ((await rpc(call, 'claim_mail', { p_kind: purpose, p_to: await sha256(email) })) !== true) return false;
+  const token = b64(crypto.getRandomValues(new Uint8Array(32)));
+  const res = await call('email_tokens', { method: 'POST', body: JSON.stringify({ hash: await sha256(token), purpose, username, email }) });
+  if (!res.ok) return false;
+  // In the fragment, so the token is not sent to any server by opening the page.
+  const link = `${SITE}/#${purpose}=${token}`;
+  return purpose === 'verify'
+    ? sendMail(env, email, '[틈] 이메일 확인', `아이디 ${username}에 이 이메일을 등록하려고 해요.\n아래 링크를 열고 확인 버튼을 눌러 주세요. 30분 동안 한 번만 쓸 수 있어요.\n\n${link}\n\n요청하지 않았다면 이 메일은 무시하세요.`, f)
+    : sendMail(env, email, '[틈] 비밀번호 재설정', `아이디: ${username}\n\n아래 링크에서 새 비밀번호를 정해 주세요. 30분 동안 한 번만 쓸 수 있어요.\n\n${link}\n\n요청하지 않았다면 이 메일은 무시하세요. 비밀번호는 바뀌지 않아요.`, f);
+}
+
+/** `email` adds or changes the address, `verify` confirms it, `forgot` mails a reset link, `reset` uses it. */
+async function mailAction(action: string, request: Request, env: AuthEnv, session: Session | null, call: Db, f: typeof fetch, later?: (work: Promise<unknown>) => void): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { username?: unknown; password?: unknown; email?: unknown; token?: unknown } | null;
+  const password = typeof body?.password === 'string' ? body.password : '';
+  const token = typeof body?.token === 'string' && /^[\w-]{43}$/.test(body.token) ? body.token : '';
+  try {
+    if (action === 'verify') {
+      const result = token ? await rpc(call, 'verify_email', { p_hash: await sha256(token) }) : 'invalid';
+      return result === 'ok' ? json({ ok: true }) : json({ error: result === 'taken' ? 'email-taken' : 'bad-link' }, 400);
+    }
+    if (action === 'reset') {
+      // Checked before the link is used up.
+      if (password.length < 8 || password.length > 128) return json({ error: 'bad-password' }, 400);
+      const done = token && (await rpc(call, 'reset_password', { p_hash: await sha256(token), p_secret: await hashPassword(password) })) === true;
+      return done ? json({ ok: true }) : json({ error: 'bad-link' }, 400);
+    }
+    const email = cleanEmail(body?.email);
+    if (!email) return json({ error: 'bad-email' }, 400);
+    if (action === 'forgot') {
+      // The same answer whether or not the address is known.
+      const work = (async () => {
+        const [found] = await rows<{ provider_id: string }>(call, `identities?provider=eq.local&email=eq.${encodeURIComponent(email)}&select=provider_id`);
+        if (found) await mailLink(env, call, f, 'reset', found.provider_id, email);
+      })().catch(() => undefined);
+      if (later) later(work);
+      else await work;
+      return json({ ok: true });
+    }
+    // Changing where the password can be reset takes the password itself, not just a signed-in device.
+    const username = typeof body?.username === 'string' ? body.username : '';
+    const mine = session ? (await liveIdentities(call, session)).some((i) => i.provider === 'local' && i.provider_id === username) : false;
+    if (!mine) return json({ error: 'login-required' }, 401);
+    const [claim] = (await rpc(call, 'claim_attempt', { p_name: username })) as { secret: string }[];
+    if (!claim || !(await checkPassword(password, claim.secret))) return json({ error: 'wrong-login' }, 401);
+    await call(`identities?provider=eq.local&provider_id=eq.${username}`, { method: 'PATCH', body: JSON.stringify({ attempts: 0, locked_until: null }) });
+    return (await mailLink(env, call, f, 'verify', username, email)) ? json({ ok: true }) : json({ error: 'mail-failed' }, 429);
   } catch {
     return json({ error: 'database' }, 502);
   }
@@ -265,8 +349,8 @@ export async function handleSaved(request: Request, env: AuthEnv, f: typeof fetc
   const call = (query: string, init?: RequestInit) => base(`saved_routes?${query}`, init);
   const mine = `account_id=eq.${session.a}`;
   try {
-    // The account may have been merged into another or deleted since this cookie was made.
-    if (!(await providersOf(base, session.a)).length) return json({ error: 'login-required' }, 401);
+    // Merged, deleted, or the password reset since this cookie was made.
+    if (!(await liveIdentities(base, session)).length) return json({ error: 'login-required' }, 401);
     if (request.method === 'GET') {
       const res = await call(`${mine}&select=id,name,places,preference&order=created_at.desc&limit=100`);
       return res.ok ? json({ routes: await res.json() }) : json({ error: 'database' }, 502);

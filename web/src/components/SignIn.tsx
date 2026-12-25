@@ -1,16 +1,18 @@
 import { useState, type FormEvent } from 'react';
+import { EmailSetting, ForgotForm } from './EmailForms';
 
 export type Provider = 'kakao' | 'google' | 'local';
 export interface Me {
   configured: boolean;
-  methods: { kakao: boolean; google: boolean; password: boolean };
-  user: { name: string; providers: Provider[] } | null;
+  methods: { kakao: boolean; google: boolean; password: boolean; email?: boolean };
+  user: { name: string; providers: Provider[]; local?: { username: string; email: string | null }[] } | null;
 }
 
 const ERRORS: Record<string, string> = {
   'bad-username': '아이디는 영문 소문자·숫자·_ 4~20자예요',
   'bad-password': '비밀번호는 8자 이상이에요',
   taken: '이미 있는 아이디예요',
+  'bad-email': '이메일 주소를 확인해 주세요',
   'wrong-login': '아이디 또는 비밀번호가 맞지 않아요 · 5번 틀리면 15분 뒤에 다시 시도할 수 있어요',
   'login-required': '다시 로그인해 주세요',
 };
@@ -18,7 +20,8 @@ export const NAMES: Record<Provider, string> = { kakao: '카카오', google: 'Go
 const MERGE = '연결할 계정에 저장한 경로는 지금 계정으로 옮겨지고, 되돌릴 수 없어요.';
 
 /** User name and password: sign in or sign up, and with `link` add it to the signed-in account. */
-function PasswordForm({ apiBase, link, onDone }: { apiBase: string; link: boolean; onDone(): void }) {
+function PasswordForm({ apiBase, link, mail, onDone }: { apiBase: string; link: boolean; mail: boolean; onDone(notice?: string): void }) {
+  const [email, setEmail] = useState('');
   const [signup, setSignup] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -34,10 +37,13 @@ function PasswordForm({ apiBase, link, onDone }: { apiBase: string; link: boolea
     const res = await fetch(`${apiBase}/auth/${signup ? 'signup' : 'password'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password, link }),
+      body: JSON.stringify({ username, password, link, ...(signup && mail && email ? { email } : {}) }),
     }).catch(() => null);
     setBusy(false);
-    if (res?.ok) return onDone();
+    if (res?.ok) {
+      const { mail: sent } = (await res.json().catch(() => ({}))) as { mail?: string };
+      return onDone(sent === 'sent' ? '확인 메일을 보냈어요 · 링크를 열고 확인 버튼을 눌러 주세요' : sent === 'failed' ? '가입은 됐지만 확인 메일을 보내지 못했어요 · 로그인 탭에서 이메일을 다시 등록해 주세요' : undefined);
+    }
     const code = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
     setError(ERRORS[code ?? ''] ?? '처리하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
   };
@@ -56,7 +62,8 @@ function PasswordForm({ apiBase, link, onDone }: { apiBase: string; link: boolea
       <input aria-label="아이디" placeholder="아이디" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={20} value={username} onChange={(e) => setUsername(e.target.value)} />
       <input aria-label="비밀번호" placeholder="비밀번호 (8자 이상)" type="password" autoComplete={signup ? 'new-password' : 'current-password'} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
       {signup && <input aria-label="비밀번호 확인" placeholder="비밀번호 확인" type="password" autoComplete="new-password" maxLength={128} value={again} onChange={(e) => setAgain(e.target.value)} />}
-      {signup && <p className="fine">이메일을 받지 않아 비밀번호를 찾아드릴 수 없어요. 로그인한 뒤 카카오나 Google을 연결해 두면 그쪽으로 들어올 수 있어요.</p>}
+      {signup && mail && <input aria-label="이메일 (선택)" placeholder="이메일 (선택 · 비밀번호 찾기용)" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
+      {signup && <p className="fine">{mail ? '이메일을 확인해 두면 비밀번호를 잊어도 재설정할 수 있어요. 넣지 않아도 가입할 수 있어요.' : '비밀번호를 찾아드릴 수 없어요. 로그인한 뒤 카카오나 Google을 연결해 두면 그쪽으로 들어올 수 있어요.'}</p>}
       {link && !signup && <p className="fine">{MERGE}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <button type="submit" className="primary wide" disabled={busy || !username || !password}>
@@ -96,27 +103,34 @@ function OAuthButtons({ apiBase, me, link }: { apiBase: string; me: Me; link: bo
 }
 
 /** Signed out: the three ways in. */
-export function SignIn({ apiBase, me, onDone }: { apiBase: string; me: Me; onDone(): void }) {
+export function SignIn({ apiBase, me, onDone }: { apiBase: string; me: Me; onDone(notice?: string): void }) {
+  const [forgot, setForgot] = useState(false);
   return (
     <>
       <OAuthButtons apiBase={apiBase} me={me} link={false} />
-      <PasswordForm apiBase={apiBase} link={false} onDone={onDone} />
+      {forgot ? <ForgotForm apiBase={apiBase} /> : <PasswordForm apiBase={apiBase} link={false} mail={!!me.methods.email} onDone={onDone} />}
+      {me.methods.email && (
+        <button type="button" className="link-small" onClick={() => setForgot(!forgot)}>
+          {forgot ? '로그인으로 돌아가기' : '비밀번호 찾기'}
+        </button>
+      )}
       <p className="fine">
-        자주 가는 경로를 저장할 수 있어요. 카카오 회원번호·Google 계정 번호 또는 아이디와 비밀번호(복원할 수 없게 변환한 값), 장소 검색어·ID만 저장하고, 위치 좌표와 경로 결과는 저장하지 않아요.
+        자주 가는 경로를 저장할 수 있어요. 카카오 회원번호·Google 계정 번호 또는 아이디와 비밀번호(복원할 수 없게 변환한 값), {me.methods.email && ' 이메일(선택, 메일 발송 서비스 Resend에 전달),'} 장소 검색어·ID만 저장하고, 위치 좌표와 경로 결과는 저장하지 않아요.
       </p>
     </>
   );
 }
 
 /** Signed in: what is connected, and buttons for what is not. */
-export function Methods({ apiBase, me, onDone }: { apiBase: string; me: Me; onDone(): void }) {
+export function Methods({ apiBase, me, onDone }: { apiBase: string; me: Me; onDone(notice?: string): void }) {
   const has = me.user!.providers;
   return (
     <div className="methods">
       <p className="muted">로그인 방법 · {has.map((p) => NAMES[p]).join(', ')}</p>
       <p className="fine">다른 방법을 연결하면 어느 쪽으로 로그인해도 같은 계정이에요. {MERGE}</p>
           <OAuthButtons apiBase={apiBase} me={me} link />
-          {!has.includes('local') && <PasswordForm apiBase={apiBase} link onDone={onDone} />}
+          {!has.includes('local') && <PasswordForm apiBase={apiBase} link mail={!!me.methods.email} onDone={onDone} />}
+      {me.methods.email && me.user!.local?.map((l) => <EmailSetting key={l.username} apiBase={apiBase} {...l} />)}
       {has.length === 3 && <p className="muted">세 가지 방법이 모두 연결돼 있어요</p>}
     </div>
   );

@@ -20,7 +20,11 @@ const fake = (claim: unknown = []) =>
     if (u.includes('rpc/ensure_identity')) return res(other);
     if (u.includes('rpc/claim_attempt')) return res(claim);
     if (u.includes('rpc/merge_accounts')) return new Response(null, { status: 204 });
-    if (u.includes('identities?account_id')) return res([{ provider: 'kakao', provider_id: '7' }]);
+    if (u.includes('identities?account_id')) return res([{ provider: 'kakao', provider_id: '7', email: null, accounts: { session_version: 0 } }, { provider: 'local', provider_id: 'name', email: null, accounts: { session_version: 0 } }]);
+    if (u.includes('accounts?id')) return res([{ session_version: 0 }]);
+    if (u.includes('identities?provider=eq.local&email=')) return res(u.includes('known') ? [{ provider_id: 'name' }] : []);
+    if (u.includes('rpc/claim_mail')) return res(true);
+    if (u.includes('rpc/reset_password')) return res(false);
     if (u.includes('identities?provider')) return res([]);
     if (u.includes('/accounts') && init?.method === 'POST') return res([{ id: account }], 201);
     if (u.includes('saved_routes') && (!init?.method || init.method === 'GET')) return res([]);
@@ -116,5 +120,43 @@ describe('saved routes', () => {
     const f = fake();
     await handleSaved(req(`/api/saved?id=${'a'.repeat(36)}`, { method: 'DELETE', headers: { cookie: await signedIn() } }), env, f as never);
     expect(f.mock.calls.at(-1)![0]).toContain(`account_id=eq.${account}&id=eq.`);
+  });
+});
+
+describe('email', () => {
+  const on = { ...env, RESEND_API_KEY: 'r' };
+  const send = async (path: string, body: unknown, headers: Record<string, string> = {}, f = fake()) =>
+    ({ f, out: await handleAuth(post(`/api/auth/${path}`, body, headers), on, f as never) });
+
+  it('answers a known and an unknown address alike, and mails only the known one', async () => {
+    const a = await send('forgot', { email: 'known@x.com' });
+    const b = await send('forgot', { email: 'nobody@x.com' });
+    expect(await a.out.text()).toBe(await b.out.text());
+    expect(calls(b.f, 'api.resend.com')).toHaveLength(0);
+    const mail = JSON.parse(calls(a.f, 'api.resend.com')[0]![1]!.body as string);
+    expect(mail.text).toContain('https://teum.m0on1115.com/#reset=');
+    // The database gets a hash of the token, not the token.
+    const token = mail.text.match(/#reset=([\w-]{43})/)[1];
+    expect(calls(a.f, '/email_tokens')[0]![1]!.body as string).not.toContain(token);
+  });
+  it('refuses a used or expired link, and a short password before using the link', async () => {
+    const token = 'a'.repeat(43);
+    expect((await send('reset', { token, password: 'long-enough' })).out.status).toBe(400);
+    const short = await send('reset', { token, password: 'short' });
+    expect(calls(short.f, 'reset_password')).toHaveLength(0);
+  });
+  it('needs the password to change the address', async () => {
+    const f = fake([{ account_id: account, secret: await hashPassword('right-password', 1000) }]);
+    const { out } = await send('email', { username: 'name', password: 'wrong-password', email: 'me@x.com' }, { cookie: await signedIn() }, f);
+    expect(out.status).toBe(401);
+    expect(calls(f, 'api.resend.com')).toHaveLength(0);
+  });
+  it('ignores a session made before a password reset', async () => {
+    const old = `teum_session=${await sealSession({ a: account, n: 'me', exp: 4e9, v: 3 }, 'secret')}`;
+    const { f, out } = await send('password', { username: 'name', password: 'right-password', link: true }, { cookie: old });
+    expect(out.status).toBe(401);
+    const back = await handleAuth(req('/api/auth/callback?code=c&state=a.link', { headers: { cookie: `teum_state=a.link; ${old}` } }), env, f as never);
+    expect(back.headers.get('location')).toBe('/?login=relogin');
+    expect(calls(f, 'merge_accounts')).toHaveLength(0);
   });
 });

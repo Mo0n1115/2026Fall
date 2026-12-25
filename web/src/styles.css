@@ -403,3 +403,6 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .sheet:has(.sheet-tabs) { max-height: calc(52dvh + 53px); }
 .sheet[data-detent='full']:has(.sheet-tabs), .sheet[data-dragging]:has(.sheet-tabs) { max-height: none; }
 @media (min-width: 900px) { .sheet:has(.sheet-tabs) { max-height: none; } }
+
+.mailed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.mailed h2 { margin: 0; }
