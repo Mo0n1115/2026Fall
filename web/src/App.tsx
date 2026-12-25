@@ -1,8 +1,8 @@
-import type { Detent } from './components/sheetSnap';
+import { loadPanel, storePanel, type Detent } from './components/sheetSnap';
 import { useSheetDrag } from './hooks/useSheetDrag';
 import { TopSlotContext } from './components/TopSlot';
 import { signalReasons } from './data/realtime/signals';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './components/Icon';
 import { GuidePanel } from './components/GuidePanel';
 import { Notice } from './components/Notice';
@@ -85,6 +85,9 @@ export function App() {
   const [follow, setFollow] = useState(false);
   const [detent, setDetent] = useState<Detent>('mid');
   const collapsed = detent === 'folded';
+  /** The open height the user set, as a share of the screen; null follows the content. */
+  const [ownHeight, setOwnHeight] = useState(loadPanel);
+  useEffect(() => storePanel(ownHeight), [ownHeight]);
   const [tab, setTab] = useState<Tab>('route');
   const [wantOrigin, setWantOrigin] = useState(false);
   const [origin, setOrigin] = useState<Place | null>(null);
@@ -346,10 +349,13 @@ export function App() {
       const r = el.getBoundingClientRect();
       const top = Math.round(topSlot.getBoundingClientRect().bottom);
       const desktop = window.matchMedia('(min-width: 900px)').matches;
+      // Hardly any map left above the panel: no room for the floating button, or to frame a route in.
+      const covered = !desktop && r.top - top < 100;
+      el.parentElement!.toggleAttribute('data-covered', covered);
       // The stylesheet places the floating buttons and the desktop column from these.
       el.parentElement!.style.setProperty('--top-h', `${top}px`);
       el.parentElement!.style.setProperty('--sheet-h', `${desktop ? 0 : Math.round(window.innerHeight - r.top)}px`);
-      setInsets(desktop ? { top: 0, right: 0, bottom: 0, left: Math.round(r.right) } : { top, right: 0, bottom: Math.round(window.innerHeight - r.top), left: 0 });
+      if (!covered) setInsets(desktop ? { top: 0, right: 0, bottom: 0, left: Math.round(r.right) } : { top, right: 0, bottom: Math.round(window.innerHeight - r.top), left: 0 });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -362,7 +368,7 @@ export function App() {
     };
   }, [guiding, topSlot]);
 
-  const { handlers: dragHandlers, go: goDetent } = useSheetDrag(sheet, setDetent);
+  const { handlers: dragHandlers, go: goDetent } = useSheetDrag(sheet, setDetent, setOwnHeight);
 
   const startGuide = (at = 0) => {
     tracker.current = initialTracker;
@@ -518,6 +524,8 @@ export function App() {
       <main
         ref={sheet}
         data-detent={detent}
+        data-own={ownHeight === null ? undefined : ''}
+        style={{ '--own-h': ownHeight ?? undefined } as CSSProperties}
         onFocus={(e) => {
           // Typing a place needs room for the suggestions and the keyboard.
           if (e.target instanceof HTMLInputElement && !window.matchMedia('(min-width: 900px)').matches) setDetent('full');

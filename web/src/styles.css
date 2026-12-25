@@ -105,6 +105,10 @@ button { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
 .guiding .sheet { max-height: 56dvh; }
 .sheet[data-detent='full'] { height: calc(100dvh - var(--top-h, 12px) - 8px); max-height: none; }
 .sheet[data-dragging] { max-height: none; overflow: hidden; }
+/* Left at a height of the user's choosing. */
+@media (max-width: 899px) {
+  .sheet[data-own][data-detent='mid']:not([data-dragging]) { height: clamp(150px, calc(var(--own-h) * 100dvh), calc(100dvh - var(--top-h, 12px) - 8px)); max-height: none; }
+}
 .sheet-top { flex: none; position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 16px 2px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
 .topbar { display: flex; align-items: center; gap: 8px; }
 .brand { display: flex; align-items: center; font-size: 18px; font-weight: 800; letter-spacing: -0.5px; }
@@ -117,7 +121,7 @@ button { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
 .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 16px; display: grid; grid-auto-rows: max-content; gap: 12px; }
 /* While the panel moves, the map fills the space behind it; a covering panel hides the floating button. */
 .app[data-dragging] .kakao-map { bottom: 0 !important; }
-.app[data-dragging] .locate, .app.full .locate { display: none; }
+.app[data-dragging] .locate, .app.full .locate, .app[data-covered] .locate { display: none; }
 
 @media (min-width: 900px) {
   .top-slot { left: 16px; right: auto; width: 400px; top: 16px; }
@@ -545,8 +549,8 @@ button.route-card:active { transform: none; background: var(--surface-2); }
   background: var(--surface); border-radius: 16px; box-shadow: var(--shadow);
 }
 .notice h2 { margin: 0; padding: 10px 14px 8px; font-size: var(--t-detail); font-weight: 700; color: var(--accent); }
-.notice ul { max-height: calc(41dvh - 98px); overflow-y: auto; display: grid; gap: 10px; margin: 0; padding: 0 14px 6px; list-style: none; }
-@media (max-height: 700px) { .notice ul { max-height: calc(41dvh - 112px); } } /* clear of the panel */
+.notice ul { max-height: min(41dvh - 98px, 100dvh - var(--sheet-h, 0px) - 112px); overflow-y: auto; display: grid; gap: 10px; margin: 0; padding: 0 14px 6px; list-style: none; }
+@media (max-height: 700px) { .notice ul { max-height: min(41dvh - 112px, 100dvh - var(--sheet-h, 0px) - 112px); } } /* clear of the panel */
 .notice footer { display: flex; justify-content: flex-end; align-items: center; gap: 4px; padding: 0 6px 0 14px; border-top: 1px solid var(--border); font-size: var(--t-detail); }
 .notice footer label { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; color: var(--muted); cursor: pointer; }
 .notice footer input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
