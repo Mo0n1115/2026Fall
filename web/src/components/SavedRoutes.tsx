@@ -7,7 +7,7 @@ import { placesKey, placesLabel } from '../domain/recent';
 import { usePlaceNames, type NameSearch } from '../hooks/usePlaceNames';
 import type { Place } from '../domain/types';
 import type { Preference } from './PreferenceToggle';
-import { LinkAction, type MailedLink } from './EmailForms';
+import { ResetForm } from './EmailForms';
 import { Methods, SignIn, type Me } from './SignIn';
 
 export type Tab = 'route' | 'result' | 'saved' | 'account';
@@ -45,14 +45,16 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
   const names = usePlaceNames(tab === 'saved' ? routes.flatMap((r) => r.places) : [], search);
   /** A name nobody chose is made of the typed words; the places' own names say more. */
   const title = (r: SavedRoute) => (r.name === placesLabel(r.places).slice(0, 40) ? placesLabel(r.places, names) : r.name);
-  const [mailed, setMailed] = useState<MailedLink | null>(null);
+  const [mailed, setMailed] = useState<string | null>(null);
 
   // A link from a mail carries its token in the fragment; it is taken out of the address at once.
   useEffect(() => {
     const read = () => {
       const found = /^#(reset|verify)=([\w-]+)$/.exec(window.location.hash);
       if (!found) return;
-      setMailed({ purpose: found[1] as MailedLink['purpose'], token: found[2]! });
+      // Mails sent before the confirmation had a page of its own.
+      if (found[1] === 'verify') return window.location.replace(`/verify.html#${found[2]}`);
+      setMailed(found[2]!);
       onTab('account');
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     };
@@ -99,6 +101,29 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
       else if (login && login !== 'done' && login !== 'join') setMessage('로그인하지 못했습니다. 다시 시도해 주세요.');
     });
   }, [refresh, onTab]);
+
+  // An address is confirmed from the mail, usually in another window than this one (always so for the app on an
+  // iPhone's home screen): asked again on coming back, and every few seconds while waiting for it.
+  const recheck = useCallback(() => {
+    if (document.visibilityState === 'hidden') return;
+    void fetch(`${apiBase}/auth/me`)
+      .then((r) => (r.ok ? (r.json() as Promise<Me>) : null))
+      .then((m) => m && setMe((was) => (JSON.stringify(was) === JSON.stringify(m) ? was : m)))
+      .catch(() => {});
+  }, [apiBase]);
+  const local = tab === 'account' && !!me?.user?.local?.length;
+  const waiting = local && !!me?.user?.local?.some((l) => l.pending);
+  useEffect(() => {
+    if (!local) return;
+    document.addEventListener('visibilitychange', recheck);
+    return () => document.removeEventListener('visibilitychange', recheck);
+  }, [local, recheck]);
+  useEffect(() => {
+    if (!waiting) return;
+    recheck();
+    const timer = setInterval(recheck, 10_000);
+    return () => clearInterval(timer);
+  }, [waiting, recheck]);
 
   const send = async (path: string, init: RequestInit) => {
     const res = await fetch(`${apiBase}${path}`, init).catch(() => null);
@@ -156,7 +181,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
   if (tab === 'account' && mailed)
     return (
       <section className="saved" aria-label="메일 링크">
-        <LinkAction apiBase={apiBase} link={mailed} onDone={() => void refresh()} onClose={() => setMailed(null)} />
+        <ResetForm apiBase={apiBase} token={mailed} onDone={() => void refresh()} onClose={() => setMailed(null)} />
       </section>
     );
   if (!me && unknown)
@@ -199,7 +224,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
           </button>
         </header>
         {notice && <p className="fine" role="status">{notice}</p>}
-        <Methods apiBase={apiBase} me={me} onDone={(n) => void refresh().then(() => setNotice(n ?? '로그인 방법을 연결했습니다'))} />
+        <Methods apiBase={apiBase} me={me} onMailed={recheck} onDone={(n) => void refresh().then(() => setNotice(n ?? '로그인 방법을 연결했습니다'))} />
         {message && <p className="error" role="alert">{message}</p>}
         {leaving ? (
           <p className="undo">

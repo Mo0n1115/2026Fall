@@ -221,6 +221,15 @@ describe('email', () => {
     expect(out.status).toBe(401);
     expect(calls(f, 'api.resend.com')).toHaveLength(0);
   });
+  it('stops the links sent to an earlier address once another is mailed', async () => {
+    const f = fake([{ account_id: account, secret: await hashPassword('right-password', 1000) }]);
+    const { out } = await send('email', { username: 'name', password: 'right-password', email: 'New+1@x.com' }, { cookie: await signedIn() }, f);
+    expect(out.status).toBe(200);
+    // The link confirms by itself, on a page of its own.
+    expect(JSON.parse(calls(f, 'api.resend.com')[0]![1]!.body as string).text).toMatch(/teum\.m0on1115\.com\/verify\.html#[\w-]{43}\n/);
+    const gone = calls(f, 'email_tokens?').filter(([, init]) => init?.method === 'DELETE');
+    expect(gone.map(([u]) => u.split('?')[1])).toEqual(['purpose=eq.verify&username=eq.name&email=neq.new%2B1%40x.com']);
+  });
   it('ignores a session made before a password reset', async () => {
     const old = `teum_session=${await sealSession({ a: account, n: 'me', exp: 4e9, v: 3 }, 'secret')}`;
     const { f, out } = await send('password', { username: 'name', password: 'right-password', link: true }, { cookie: old });

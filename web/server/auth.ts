@@ -334,10 +334,11 @@ async function mailLink(env: AuthEnv, call: Db, f: typeof fetch, purpose: 'verif
   const res = await call('email_tokens', { method: 'POST', body: JSON.stringify({ hash: await sha256(token), purpose, username, email }) });
   if (!res.ok) return false;
   // In the fragment, so the token is not sent to any server by opening the page.
-  const link = `${SITE}/#${purpose}=${token}`;
+  // Confirming an address needs nothing else, so it has a small page of its own that does it at once.
+  const link = purpose === 'verify' ? `${SITE}/verify.html#${token}` : `${SITE}/#reset=${token}`;
   const send = (subject: string, text: string, button: string) => sendMail(env, email, subject, text, mailHtml(text, link, button), f);
   return purpose === 'verify'
-    ? send('[틈] 이메일 확인', `아이디 ${username}에 이 이메일을 등록하려는 요청을 받았습니다.\n아래 링크를 열고 확인 버튼을 눌러 주세요. 링크는 30분 동안 한 번만 쓸 수 있습니다.\n\n${link}\n\n요청하지 않았다면 이 메일은 무시해 주세요.`, '이메일 확인하기')
+    ? send('[틈] 이메일 확인', `아이디 ${username}에 이 이메일을 등록하려는 요청을 받았습니다.\n아래 링크를 누르면 바로 확인됩니다. 링크는 30분 동안 한 번만 쓸 수 있습니다.\n\n${link}\n\n요청하지 않았다면 이 메일은 무시해 주세요.`, '이메일 확인하기')
     : send('[틈] 비밀번호 재설정', `아이디: ${username}\n\n아래 링크에서 새 비밀번호를 정해 주세요. 링크는 30분 동안 한 번만 쓸 수 있습니다.\n\n${link}\n\n요청하지 않았다면 이 메일은 무시해 주세요. 비밀번호는 바뀌지 않습니다.`, '새 비밀번호 정하기');
 }
 
@@ -376,7 +377,10 @@ async function mailAction(action: string, request: Request, env: AuthEnv, sessio
     const [claim] = (await rpc(call, 'claim_attempt', { p_name: username })) as { secret: string }[];
     if (!claim || !(await checkPassword(password, claim.secret))) return json({ error: 'wrong-login' }, 401);
     await call(`identities?provider=eq.local&provider_id=eq.${username}`, { method: 'PATCH', body: JSON.stringify({ attempts: 0, locked_until: null }) });
-    return (await mailLink(env, call, f, 'verify', username, email)) ? json({ ok: true }) : json({ error: 'mail-failed' }, 429);
+    if (!(await mailLink(env, call, f, 'verify', username, email))) return json({ error: 'mail-failed' }, 429);
+    // The address was changed: a link sent to the one before must not register that one.
+    await call(`email_tokens?purpose=eq.verify&username=eq.${username}&email=neq.${encodeURIComponent(email)}`, { method: 'DELETE' }).catch(() => undefined);
+    return json({ ok: true });
   } catch {
     return json({ error: 'database' }, 502);
   }

@@ -51,7 +51,7 @@ function PasswordForm({ apiBase, mode, mail, onDone }: { apiBase: string; mode: 
     setBusy(false);
     if (res?.ok) {
       const { mail: sent } = (await res.json().catch(() => ({}))) as { mail?: string };
-      return onDone(sent === 'sent' ? '확인 메일을 보냈습니다. 30분 안에 링크를 열고 확인 버튼을 눌러 주세요.' : sent === 'failed' ? '가입은 됐지만 확인 메일을 보내지 못했습니다. 로그인 탭에서 이메일을 다시 등록해 주세요.' : undefined);
+      return onDone(sent === 'sent' ? '확인 메일을 보냈습니다. 30분 안에 메일의 버튼을 눌러 주세요.' : sent === 'failed' ? '가입은 됐지만 확인 메일을 보내지 못했습니다. 로그인 탭에서 이메일을 다시 등록해 주세요.' : undefined);
     }
     const code = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
     setError(ERRORS[code ?? ''] ?? '처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
@@ -156,7 +156,7 @@ export function SignIn({ apiBase, me, onDone, onCancel }: { apiBase: string; me:
 }
 
 /** Signed in: every way in, connected or not, one row each. */
-export function Methods({ apiBase, me, onDone }: { apiBase: string; me: Me; onDone(notice?: string): void }) {
+export function Methods({ apiBase, me, onDone, onMailed }: { apiBase: string; me: Me; onDone(notice?: string): void; onMailed(): void }) {
   const [adding, setAdding] = useState(false);
   const has = me.user!.providers;
   const offered = { kakao: me.methods.kakao, google: me.methods.google, local: me.methods.password };
@@ -189,7 +189,7 @@ export function Methods({ apiBase, me, onDone }: { apiBase: string; me: Me; onDo
         <>
           <h3>비밀번호 찾기용 이메일</h3>
           {me.user!.local.map((l) => (
-            <EmailSetting key={l.username} apiBase={apiBase} {...l} />
+            <EmailSetting key={l.username} apiBase={apiBase} {...l} onSent={onMailed} />
           ))}
         </>
       )}
