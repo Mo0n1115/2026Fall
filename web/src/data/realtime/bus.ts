@@ -2,7 +2,9 @@ import type { ArrivalSnapshot, TransitLeg, Vehicle } from '../../domain/types';
 
 /** Shape returned by /api/arrivals/bus (see server/busArrivals.ts). */
 export interface BusPayload {
-  arsId: string;
+  /** Seoul stop number, or the id of a Gyeonggi or Incheon stop. */
+  arsId?: string;
+  stationId?: string;
   observedAt: number;
   routes: {
     routeId: string;
@@ -28,7 +30,12 @@ export function busSnapshot(leg: TransitLeg, payload: BusPayload, validForMs = 6
   if (!stop) return null;
   const ids = new Set(stop.routeIds);
   const names = new Set(stop.routeNames.map(key));
-  const routes = payload.routes.filter((r) => ids.has(r.routeId) || names.has(key(r.routeName)));
+  const routes = payload.routes
+    .filter((r) => ids.has(r.routeId) || (r.routeName && names.has(key(r.routeName))))
+    .map((r) => {
+      const lane = stop.lanes?.find((l) => l.id === r.routeId);
+      return { ...r, routeName: r.routeName || lane?.name || '', kind: r.kind ?? lane?.kind };
+    });
   if (!routes.length) return null;
 
   const several = stop.routeNames.length > 1;
@@ -40,8 +47,8 @@ export function busSnapshot(leg: TransitLeg, payload: BusPayload, validForMs = 6
         vehId: v.vehId,
         arrivalAt: v.seconds !== null ? payload.observedAt + v.seconds * 1000 : NaN,
         message: v.message || undefined,
-        label: several ? r.routeName : undefined,
-        route: r.routeName,
+        label: several ? r.routeName || undefined : undefined,
+        route: r.routeName || undefined,
         kind: r.kind ?? undefined,
         lowFloor: v.lowFloor,
         crowd: v.crowd ?? undefined,

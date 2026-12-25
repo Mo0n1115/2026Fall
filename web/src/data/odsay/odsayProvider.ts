@@ -16,8 +16,8 @@ export const TRANSIT_API: string = (import.meta.env.VITE_TRANSIT_API ?? '/api').
 
 /**
  * Real routes from ODsay through the 틈 server function (which holds the key).
- * Arrivals are real-time (Seoul subway and bus); crowding comes from Seoul Metro statistics (subway)
- * and the next bus's live load; per-car seating is still synthetic and labelled as such.
+ * Arrivals are real-time (Seoul subway; Seoul, Gyeonggi and Incheon buses); crowding comes from Seoul Metro statistics (subway)
+ * and the next bus's live load; nothing on a real route is made up.
  */
 const SHARE_MS = 20_000;
 const SEARCH_WAIT_MS = 2_000;
@@ -53,8 +53,9 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
       if (!payload) return null;
       return subwaySnapshot(leg, payload) ?? { source: 'realtime', observedAt: Date.now(), validForMs: 60_000, vehicles: [] };
     }
-    if (leg.mode === 'BUS' && leg.busStop?.arsId) {
-      const payload = await get<BusPayload>(`/arrivals/bus?arsId=${leg.busStop.arsId}`);
+    if (leg.mode === 'BUS' && (leg.busStop?.regionId || leg.busStop?.arsId)) {
+      const { regionId, arsId } = leg.busStop;
+      const payload = await get<BusPayload>(`/arrivals/bus?${regionId ? `stationId=${regionId}` : `arsId=${arsId}`}`);
       if (!payload) return null;
       return busSnapshot(leg, payload) ?? { source: 'realtime', observedAt: Date.now(), validForMs: 60_000, vehicles: [] };
     }
@@ -90,10 +91,8 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
     },
     async getArrivals(route, legIndex, now) {
       const leg = route.legs[legIndex];
-      // Real-time Seoul arrivals at the boarding stop; failures stay demo.
-      const live = leg ? await liveArrivals(leg) : null;
-      if (live) return live;
-      return demo.getArrivals(route, legIndex, now);
+      // Without a source, or when it fails, a real route says "정보 없음" rather than show made-up times.
+      return (leg && (await liveArrivals(leg))) || { source: 'realtime', observedAt: now, validForMs: 60_000, vehicles: [] };
     },
     // No public per-car seat data exists; real routes show evidence-based boarding hints instead.
     async getSeating() {

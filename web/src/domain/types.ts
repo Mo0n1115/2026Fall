@@ -83,7 +83,16 @@ export interface TransitLeg extends LegBase {
   /** Every stop from boarding to alighting with its position (subway and bus), for the on-screen list. */
   stopList?: { name: string; position: LatLng }[];
   /** Bus only: boarding stop's public number (ARS ID, e.g. "02145") and the region's route IDs. */
-  busStop?: { arsId?: string; localStationId?: string; routeIds: string[]; routeNames: string[] };
+  busStop?: {
+    /** Set for Seoul stops only: Gyeonggi and Incheon use the same five-digit numbers for other stops. */
+    arsId?: string;
+    /** Set for Gyeonggi (2…) and Incheon (3…) stops. */
+    regionId?: string;
+    routeIds: string[];
+    routeNames: string[];
+    /** Number and kind by route id; Incheon's arrivals name neither. */
+    lanes?: { id: string; name: string; kind?: string }[];
+  };
 }
 
 export type Leg = WalkLeg | TransitLeg;

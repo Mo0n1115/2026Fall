@@ -217,16 +217,20 @@ export function GuidePanel(p: Props) {
           {s.kind === 'board' && (
             <p className="big-arrival">
               <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={0} now={p.now} />
-              <span className="muted">
-                다음 <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={1} now={p.now} />
-              </span>
+              {p.arrivals.get(s.legIndex)?.vehicles[1] && (
+                <span className="muted">
+                  다음 <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={1} now={p.now} />
+                </span>
+              )}
             </p>
           )}
-          <p className="facts">
-            {/* Arrivals stop refreshing after boarding, so an old reading must not look live. */}
-            <LiveCongestion snapshot={s.kind === 'board' ? p.arrivals.get(s.legIndex) : null} fallback={leg.congestion} />
-
-          </p>
+          {/* "정보 없음" once is enough: no crowding badge beside it. */}
+          {(leg.congestion || s.kind !== 'board' || p.arrivals.get(s.legIndex)?.vehicles.length !== 0) && (
+            <p className="facts">
+              {/* Arrivals stop refreshing after boarding, so an old reading must not look live. */}
+              <LiveCongestion snapshot={s.kind === 'board' ? p.arrivals.get(s.legIndex) : null} fallback={leg.congestion} />
+            </p>
+          )}
           {s.kind === 'board' && leg.mode === 'BUS' && p.arrivals.get(s.legIndex)?.service?.map((line) => <p key={line} className="fine">{line}</p>)}
           {s.kind === 'board' && leg.mode === 'BUS' && p.apiBase && (
             <div className="picker">

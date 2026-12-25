@@ -3,9 +3,11 @@
  * Fields per the official guide (2025-09-24): busRouteId, busRouteAbrv, rtNm, adirection, nxtStn,
  * arrmsg1/2, traTime1/2 (seconds), isLast1/2, isFullFlag1/2, congestion1/2 (3 여유 4 보통 5 혼잡),
  * rerdieDiv1/2 (1 잔여좌석 2 재차인원 4 혼잡도), remndrNmpr1/2, vehId1/2.
- * Header codes: 0 정상, 3 정류소 없음, 8 운행 종료, … Only Seoul stops are covered.
+ * Header codes: 0 정상, 3 정류소 없음, 8 운행 종료, … Only Seoul stops are covered;
+ * `?stationId=` asks for a stop in Gyeonggi or Incheon instead (regionBus.ts).
  */
 import { isAllowedCaller, json, type ProxyEnv } from './odsayProxy.js';
+import { regionArrivals } from './regionBus.js';
 
 export interface BusEnv extends ProxyEnv {
   DATA_GO_KR_API_KEY?: string;
@@ -102,6 +104,16 @@ export async function handleBusArrivals(request: Request, env: BusEnv, upstreamF
   if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
   const key = env.DATA_GO_KR_API_KEY?.trim();
   if (!key) return json({ error: 'server-missing-key' }, 500);
+  const stationId = new URL(request.url).searchParams.get('stationId');
+  if (stationId !== null) {
+    if (!/^[23]\d{8}$/.test(stationId)) return json({ error: 'bad-stationId' }, 400);
+    try {
+      const { routes, error } = await regionArrivals(stationId, key, upstreamFetch);
+      return json({ stationId, observedAt: Date.now(), routes, ...(error ? { upstreamError: error } : {}) });
+    } catch {
+      return json({ error: 'upstream-unreachable' }, 502);
+    }
+  }
   const arsId = (new URL(request.url).searchParams.get('arsId') ?? '').replace(/\D/g, '');
   if (!/^\d{5}$/.test(arsId)) return json({ error: 'bad-arsId' }, 400);
 

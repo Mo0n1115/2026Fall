@@ -31,7 +31,7 @@ export function ArrivalText({ snapshot, index, now, bare }: { snapshot: ArrivalS
       ) : (
         !bare && v?.label && <b className="arrival-label">{v.label} </b>
       )}
-      {s.text}
+      <span className="time">{s.text}</span>
       {extras.length > 0 && s.kind !== 'unknown' && <small> · {extras.join(' · ')}</small>}
       {snapshot?.source === 'demo' && s.kind !== 'unknown' && <small className="demo-mark"> 예시</small>}
     </span>

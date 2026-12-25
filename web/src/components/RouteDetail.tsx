@@ -36,10 +36,12 @@ export function RouteDetail({ route, arrivals, seating, now, realRouteLink }: Pr
                   <div className="step-extra">
                     <p className="facts">
                       <ArrivalText snapshot={arrivals.get(s.legIndex)} index={0} now={now} />
-                      <span className="muted">
-                        다음 <ArrivalText snapshot={arrivals.get(s.legIndex)} index={1} now={now} />
-                      </span>
-                      <LiveCongestion snapshot={arrivals.get(s.legIndex)} fallback={leg.congestion} />
+                      {arrivals.get(s.legIndex)?.vehicles[1] && (
+                        <span className="muted">
+                          다음 <ArrivalText snapshot={arrivals.get(s.legIndex)} index={1} now={now} />
+                        </span>
+                      )}
+                      {(leg.congestion || arrivals.get(s.legIndex)?.vehicles.length !== 0) && <LiveCongestion snapshot={arrivals.get(s.legIndex)} fallback={leg.congestion} />}
                     </p>
                     {s.legIndex !== firstRide && arrivals.get(s.legIndex)?.source === 'realtime' && !!arrivals.get(s.legIndex)?.vehicles.length && (
                       <p className="fine">지금 기준 도착 정보 · 환승할 때는 다시 확인</p>

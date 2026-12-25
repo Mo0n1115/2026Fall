@@ -70,10 +70,23 @@ describe('odsayRoutes', () => {
     expect(bus!.legs[1]!.from.position).toEqual([37.555, 126.972]);
     expect(bus!.legs[1]!.mode === 'BUS' && bus!.legs[1]!.busStop).toEqual({
       arsId: '02145',
-      localStationId: '101000002',
+      regionId: undefined,
       routeIds: ['100100391'],
       routeNames: ['2412', '341'],
+      lanes: [{ id: '100100391', name: '2412', kind: undefined }],
     });
+  });
+
+  it('never takes a stop outside Seoul for the Seoul stop with the same number', () => {
+    const at = (startLocalStationID: string) => {
+      const res = { result: { path: [{ pathType: 2, info: { totalTime: 10, payment: 1 }, subPath: [{ trafficType: 2, sectionTime: 10, distance: 900, stationCount: 2, lane: [{ busNo: '13-4', busLocalBlID: '200000185', type: 11 }], startName: 'a', startX: 127, startY: 37.2, endName: 'b', endX: 127.01, endY: 37.21, startArsID: '03015', startLocalStationID }] }] } };
+      const leg = odsayRoutes(res as unknown as OdsayResponse, origin, destination)[0]!.legs.find((l) => l.mode === 'BUS');
+      return leg?.mode === 'BUS' ? [leg.busStop!.arsId, leg.busStop!.regionId] : null;
+    };
+    expect(at('202000208')).toEqual([undefined, '202000208']);
+    expect(at('365000292')).toEqual([undefined, '365000292']);
+    expect(at('102000208')).toEqual(['03015', undefined]);
+    expect(at('DJB8001793')).toEqual([undefined, undefined]);
   });
 
   it('leaves crowding to the provider and produces usable guidance', () => {

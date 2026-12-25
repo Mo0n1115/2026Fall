@@ -13,6 +13,7 @@ interface OdsayLane { name?: string; busNo?: string; busLocalBlID?: string; type
 
 /** ODsay bus type codes (official guide). Codes not listed are left unnamed. */
 const BUS_KIND: Record<number, string> = { 3: '마을', 4: '광역', 5: '공항', 6: '광역', 11: '간선', 12: '지선', 13: '순환', 14: '광역' };
+const busKind = (l?: OdsayLane) => (/^N\d/.test(l?.busNo ?? '') ? '심야' : BUS_KIND[l?.type ?? -1]);
 export interface OdsaySubPath {
   trafficType: 1 | 2 | 3; // 1 subway, 2 bus, 3 walk
   distance?: number;
@@ -106,9 +107,11 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
     const stopList = listed.length >= 2 && listed.length === sp.passStopList!.stations!.length ? listed : undefined;
     const lanes = (sp.lane ?? []).map((l) => (mode === 'SUBWAY' ? clean(l.name)?.replace(/^수도권\s*/, '') : clean(l.busNo))).filter(Boolean);
     const name = (n?: string) => (n ? (mode === 'SUBWAY' ? station(n) : n) : mode === 'SUBWAY' ? '역' : '정류장');
+    const local = clean(sp.startLocalStationID) ?? '';
+    const regionId = /^[23]\d{8}$/.test(local) ? local : undefined;
     return {
       mode,
-      busKind: mode === 'BUS' ? (/^N\d/.test(sp.lane?.[0]?.busNo ?? '') ? '심야' : BUS_KIND[sp.lane?.[0]?.type ?? -1]) : undefined,
+      busKind: mode === 'BUS' ? busKind(sp.lane?.[0]) : undefined,
       line: mode === 'BUS' ? `${lanes.slice(0, 3).join(', ') || '버스'}${lanes.length > 3 ? ' 외' : ''}` : lanes[0] ?? '지하철',
       headsign: mode === 'SUBWAY' ? clean(sp.way) ?? '' : '',
       stops: Math.max(1, sp.stationCount ?? 1),
@@ -130,10 +133,14 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
         mode === 'BUS'
           ? {
               // ODsay may format ARS numbers as "02-145"; regional APIs use digits only.
-              arsId: clean(sp.startArsID)?.replace(/\D/g, '') || undefined,
-              localStationId: clean(sp.startLocalStationID),
+              arsId: local && !local.startsWith('1') ? undefined : clean(sp.startArsID)?.replace(/\D/g, '') || undefined,
+              regionId,
               routeIds: (sp.lane ?? []).map((l) => clean(l.busLocalBlID)).filter((x): x is string => !!x),
               routeNames: (sp.lane ?? []).map((l) => clean(l.busNo)).filter((x): x is string => !!x),
+              lanes: (sp.lane ?? []).flatMap((l) => {
+                const id = clean(l.busLocalBlID), no = clean(l.busNo);
+                return id && no ? [{ id, name: no, kind: busKind(l) }] : [];
+              }),
             }
           : undefined,
     };

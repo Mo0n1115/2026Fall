@@ -227,7 +227,11 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .guide-details { color: var(--muted); }
 .guide-facts { display: grid; gap: 8px; padding: 12px; background: var(--surface); border-radius: var(--radius); }
 .big-arrival { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
-.big-arrival .arrival { white-space: nowrap; }
+.big-arrival .arrival { min-width: 0; }
+/* Whole pieces move to the next line: number, time, seats. */
+.big-arrival .time, .big-arrival .arrival small { display: inline-block; }
+.big-arrival .arrival small { margin-left: 5px; }
+.big-arrival > .arrival small { font-size: 16px; }
 .big-arrival > .arrival { font-size: 34px; }
 .big-arrival .demo-mark { font-size: 13px; }
 .hint {
