@@ -384,3 +384,10 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .eta b { font-size: 20px; font-variant-numeric: tabular-nums; }
 .eta small { color: var(--muted); }
 .stay { min-height: 36px; border: 0; border-radius: 10px; background: var(--surface-2); padding: 0 6px; font-size: 13px; font-weight: 600; }
+
+.google-login { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 12px; border: 1px solid var(--border); background: #fff; color: #1f1f1f; font-weight: 600; text-decoration: none; }
+.google-login:active { transform: scale(0.97); }
+.password-form, .methods { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.password-form input { min-height: 44px; padding: 0 12px; font-size: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.methods .add-via { justify-self: start; }
+@media (prefers-reduced-motion: reduce) { .google-login:active { transform: none; opacity: 0.7; } }

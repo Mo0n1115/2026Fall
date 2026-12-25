@@ -268,7 +268,7 @@ export async function handleSaved(request: Request, env: AuthEnv, f: typeof fetc
     // The account may have been merged into another or deleted since this cookie was made.
     if (!(await providersOf(base, session.a)).length) return json({ error: 'login-required' }, 401);
     if (request.method === 'GET') {
-      const res = await call(`${mine}&select=id,name,places,preference&order=created_at.desc&limit=${MAX_SAVED}`);
+      const res = await call(`${mine}&select=id,name,places,preference&order=created_at.desc&limit=100`);
       return res.ok ? json({ routes: await res.json() }) : json({ error: 'database' }, 502);
     }
     if (request.method === 'DELETE') {

@@ -1,0 +1,130 @@
+import { useState, type FormEvent } from 'react';
+
+export type Provider = 'kakao' | 'google' | 'local';
+export interface Me {
+  configured: boolean;
+  methods: { kakao: boolean; google: boolean; password: boolean };
+  user: { name: string; providers: Provider[] } | null;
+}
+
+const ERRORS: Record<string, string> = {
+  'bad-username': '아이디는 영문 소문자·숫자·_ 4~20자예요',
+  'bad-password': '비밀번호는 8자 이상이에요',
+  taken: '이미 있는 아이디예요',
+  'wrong-login': '아이디 또는 비밀번호가 맞지 않아요 · 5번 틀리면 15분 뒤에 다시 시도할 수 있어요',
+  'login-required': '다시 로그인해 주세요',
+};
+export const NAMES: Record<Provider, string> = { kakao: '카카오', google: 'Google', local: '아이디' };
+const MERGE = '연결할 계정에 저장한 경로는 지금 계정으로 옮겨지고, 되돌릴 수 없어요.';
+
+/** User name and password: sign in or sign up, and with `link` add it to the signed-in account. */
+function PasswordForm({ apiBase, link, onDone }: { apiBase: string; link: boolean; onDone(): void }) {
+  const [signup, setSignup] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (signup && password !== again) return setError('비밀번호가 서로 달라요');
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`${apiBase}/auth/${signup ? 'signup' : 'password'}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password, link }),
+    }).catch(() => null);
+    setBusy(false);
+    if (res?.ok) return onDone();
+    const code = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
+    setError(ERRORS[code ?? ''] ?? '처리하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
+  };
+
+  const make = link ? '새 아이디 만들기' : '회원가입';
+  const use = link ? '기존 아이디 연결' : '로그인';
+  return (
+    <form className="password-form" onSubmit={submit}>
+      <div className="segmented" role="group" aria-label="아이디 방식">
+        {[false, true].map((v) => (
+          <button type="button" key={String(v)} aria-pressed={signup === v} className={signup === v ? "on" : ""} onClick={() => (setSignup(v), setError(null))}>
+            {v ? make : use}
+          </button>
+        ))}
+      </div>
+      <input aria-label="아이디" placeholder="아이디" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={20} value={username} onChange={(e) => setUsername(e.target.value)} />
+      <input aria-label="비밀번호" placeholder="비밀번호 (8자 이상)" type="password" autoComplete={signup ? 'new-password' : 'current-password'} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
+      {signup && <input aria-label="비밀번호 확인" placeholder="비밀번호 확인" type="password" autoComplete="new-password" maxLength={128} value={again} onChange={(e) => setAgain(e.target.value)} />}
+      {signup && <p className="fine">이메일을 받지 않아 비밀번호를 찾아드릴 수 없어요. 로그인한 뒤 카카오나 Google을 연결해 두면 그쪽으로 들어올 수 있어요.</p>}
+      {link && !signup && <p className="fine">{MERGE}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      <button type="submit" className="primary wide" disabled={busy || !username || !password}>
+        {busy ? '확인 중…' : signup ? make : use}
+      </button>
+    </form>
+  );
+}
+
+function OAuthButtons({ apiBase, me, link }: { apiBase: string; me: Me; link: boolean }) {
+  const has = me.user?.providers ?? [];
+  const q = link ? '?link=1' : '';
+  const verb = link ? '연결' : '로그인';
+  return (
+    <>
+      {me.methods.kakao && !has.includes('kakao') && (
+        <a className="kakao-login" href={`${apiBase}/auth/login${q}`}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="currentColor" d="M12 3C6.5 3 2 6.5 2 10.8c0 2.8 1.9 5.2 4.7 6.6L5.6 21l4.1-2.7c.7.1 1.5.2 2.3.2 5.5 0 10-3.5 10-7.7S17.5 3 12 3z" />
+          </svg>
+          카카오 {verb}
+        </a>
+      )}
+      {me.methods.google && !has.includes('google') && (
+        <a className="google-login" href={`${apiBase}/auth/google${q}`}>
+          <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z" />
+            <path fill="#4285F4" d="M47 24.5c0-1.6-.15-3.100-.4-4.5H24v9h12.900c-.6 3-2.3 5.5-4.8 7.2l7.6 5.900C44.1 38 47 31.9 47 24.5z" />
+            <path fill="#FBBC05" d="M10.4 28.7c-.5-1.400-.8-2.900-.8-4.700s.3-3.300.8-4.700l-7.800-6.100C1 16.4 0 20.100 0 24s1 7.600 2.600 10.800l7.800-6.100z" />
+            <path fill="#34A853" d="M24 48c6.2 0 11.500-2 15.300-5.500l-7.600-5.900c-2.1 1.400-4.800 2.300-7.700 2.300-6.300 0-11.700-4.100-13.600-9.900l-7.800 6.100C6.500 42.600 14.600 48 24 48z" />
+          </svg>
+          Google {verb}
+        </a>
+      )}
+    </>
+  );
+}
+
+/** Signed out: the three ways in. */
+export function SignIn({ apiBase, me, onDone }: { apiBase: string; me: Me; onDone(): void }) {
+  return (
+    <>
+      <OAuthButtons apiBase={apiBase} me={me} link={false} />
+      <PasswordForm apiBase={apiBase} link={false} onDone={onDone} />
+      <p className="fine">
+        자주 가는 경로를 저장할 수 있어요. 카카오 회원번호·Google 계정 번호 또는 아이디와 비밀번호(복원할 수 없게 변환한 값), 장소 검색어·ID만 저장하고, 위치 좌표와 경로 결과는 저장하지 않아요.
+      </p>
+    </>
+  );
+}
+
+/** Signed in: what is connected, and buttons for what is not. */
+export function Methods({ apiBase, me, onDone }: { apiBase: string; me: Me; onDone(): void }) {
+  const [open, setOpen] = useState(false);
+  const has = me.user!.providers;
+  return (
+    <div className="methods">
+      <button type="button" className="add-via" aria-expanded={open} onClick={() => setOpen(!open)}>
+        로그인 방법 · {has.map((p) => NAMES[p]).join(', ')} {open ? '접기' : ''}
+      </button>
+      {open && (
+        <>
+          <p className="fine">다른 방법을 연결하면 어느 쪽으로 로그인해도 같은 계정이에요. {MERGE}</p>
+          <OAuthButtons apiBase={apiBase} me={me} link />
+          {!has.includes('local') && <PasswordForm apiBase={apiBase} link onDone={onDone} />}
+          {has.length === 3 && <p className="muted">세 가지 방법이 모두 연결돼 있어요</p>}
+        </>
+      )}
+    </div>
+  );
+}
