@@ -82,3 +82,12 @@ export function byHour(list: Departure[], from: number | null): HourRow[] {
   });
   return rows;
 }
+
+export interface GridRow { hour: number; days: HourRow['times'][] }
+
+/** The hours of several days side by side; only today's column gets past and next marks. */
+export function byHourAndDay(lists: Departure[][], today: number, minute: number): GridRow[] {
+  const days = lists.map((list, i) => byHour(list, i === today ? minute : null));
+  const hours = [...new Set(days.flatMap((d) => d.map((r) => r.hour)))].sort((a, b) => a - b);
+  return hours.map((hour) => ({ hour, days: days.map((d) => d.find((r) => r.hour === hour)?.times ?? []) }));
+}

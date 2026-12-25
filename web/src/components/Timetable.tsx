@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { byHour, departures, findStationId, searchName, serviceNow, type DayKind, type Departure } from '../domain/timetable';
+import { byHourAndDay, departures, findStationId, searchName, serviceNow, type DayKind, type Departure } from '../domain/timetable';
 import type { TransitLeg } from '../domain/types';
 
-const DAYS: [DayKind, string, string][] = [['weekday', '01', '평일'], ['saturday', '02', '토요일'], ['holiday', '03', '일·공휴일']];
+const DAYS: [DayKind, string, string][] = [['weekday', '01', '평일'], ['saturday', '02', '토'], ['holiday', '03', '일·공휴일']];
 const WAYS = [['U', '상행·내선'], ['D', '하행·외선']] as const;
 const cache = new Map<string, Promise<unknown>>(); // this visit only
 
@@ -21,6 +21,12 @@ async function rows(url: string): Promise<Record<string, unknown>[]> {
 }
 
 async function load(apiBase: string, leg: TransitLeg, day: string, way: string): Promise<Departure[] | 'no-station'> {
+  // Lines 1–9 come from Seoul Metro's own table, which names every destination; others from TAGO.
+  const seoul = /^(?:수도권\s*)?([1-9])호선/.exec(leg.line)?.[1];
+  if (seoul) {
+    const own = await rows(`${apiBase}/timetable?line=${seoul}&name=${encodeURIComponent(searchName(leg.from.name))}&day=${day}&dir=${way}`).catch(() => []);
+    if (own.length) return departures(own);
+  }
   const found = await rows(`${apiBase}/timetable?station=${encodeURIComponent(searchName(leg.from.name))}`);
   const id = findStationId(found, leg.from.name, leg.line);
   if (id) return departures(await rows(`${apiBase}/timetable?stationId=${id}&day=${day}&dir=${way}`));
@@ -33,34 +39,34 @@ const showNext = (box: HTMLDivElement | null) => {
   if (box && next) box.scrollTop = next.closest('tr')!.offsetTop - 30;
 };
 
-/** The boarding station's timetable, fetched only when opened. */
+/** The boarding station's timetable, fetched only when opened: hours down, days across. */
 export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: TransitLeg; now: number }) {
   const [open, setOpen] = useState(false);
-  const [chosenDay, setDay] = useState<DayKind | null>(null);
   const [way, setWay] = useState<'U' | 'D'>(leg.wayCode === 2 ? 'D' : 'U');
-  const [state, setState] = useState<{ key: string; list?: Departure[] | 'no-station' | 'failed' }>({ key: '' });
+  const [state, setState] = useState<{ key: string; lists?: Departure[][] | 'no-station' | 'failed' }>({ key: '' });
   const today = serviceNow(now);
-  const day = chosenDay ?? today.day;
-  const key = `${leg.line}:${leg.from.name}:${day}:${way}`;
+  const keyOf = (w: string) => `${leg.line}:${leg.from.name}:${w}`;
 
-  const show = (d: DayKind, w: 'U' | 'D') => {
-    const k = `${leg.line}:${leg.from.name}:${d}:${w}`;
+  const show = (w: 'U' | 'D') => {
+    const k = keyOf(w);
     setOpen(true);
-    setDay(d);
     setWay(w);
     setState({ key: k });
-    load(apiBase, leg, DAYS.find((x) => x[0] === d)![1], w)
+    Promise.all(DAYS.map(([, code]) => load(apiBase, leg, code, w)))
+      .then((all) => (all.some((l) => l === 'no-station') ? ('no-station' as const) : (all as Departure[][])))
       .catch(() => 'failed' as const)
-      .then((list) => setState((s) => (s.key === k ? { key: k, list } : s)));
+      .then((lists) => setState((s) => (s.key === k ? { key: k, lists } : s)));
   };
 
-  if (!open || state.key !== key)
+  if (!open || state.key !== keyOf(way))
     return (
-      <button className="ghost small" onClick={() => show(day, way)}>
+      <button className="ghost small" onClick={() => show(way)}>
         🕘 {leg.from.name} 시간표
       </button>
     );
-  const list = Array.isArray(state.list) ? state.list : null;
+  const lists = Array.isArray(state.lists) ? state.lists : null;
+  const todayColumn = DAYS.findIndex(([k]) => k === today.day);
+  const unnamed = !!lists && lists.some((l) => l.length > 0) && !lists.flat().some((d) => d.end);
   return (
     <div className="timetable">
       <p className="timetable-head">
@@ -70,62 +76,62 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
         </button>
       </p>
       <p className="tabs">
-        {DAYS.map(([k, , label]) => (
-          <button key={k} className={`small ${k === day ? 'primary' : 'ghost'}`} aria-pressed={k === day} onClick={() => show(k, way)}>
-            {label}
-          </button>
-        ))}
-      </p>
-      <p className="tabs">
         {WAYS.map(([k, label]) => (
-          <button key={k} className={`small ${k === way ? 'primary' : 'ghost'}`} aria-pressed={k === way} onClick={() => show(day, k)}>
+          <button key={k} className={`small ${k === way ? 'primary' : 'ghost'}`} aria-pressed={k === way} onClick={() => show(k)}>
             {label}
           </button>
         ))}
       </p>
-      {state.list === 'failed' ? (
+      {state.lists === 'failed' ? (
         <p className="muted">
           시간표를 불러오지 못했어요{' '}
-          <button className="ghost small" onClick={() => show(day, way)}>
+          <button className="ghost small" onClick={() => show(way)}>
             다시
           </button>
         </p>
-      ) : state.list === 'no-station' ? (
+      ) : state.lists === 'no-station' ? (
         <p className="muted">이 역의 시간표는 제공되지 않아요</p>
-      ) : !list ? (
+      ) : !lists ? (
         <p className="muted">불러오는 중…</p>
-      ) : list.length === 0 ? (
-        <p className="muted">이날 운행하는 열차가 없어요</p>
+      ) : lists.every((l) => l.length === 0) ? (
+        <p className="muted">운행하는 열차가 없어요</p>
       ) : (
         <div className="times-scroll" ref={showNext}>
-          <table className="times">
+          <table className="times grid">
             <caption className="sr-only">{leg.from.name} 시간표</caption>
             <thead>
               <tr>
                 <th scope="col">시</th>
-                <th scope="col">{list.some((d) => d.end) ? '분 · 행선지' : '분'}</th>
+                {DAYS.map(([k, , label]) => (
+                  <th scope="col" key={k} className={k === today.day ? 'today' : ''}>
+                    {label}
+                    {k === today.day && <span className="sr-only"> (오늘)</span>}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {byHour(list, day === today.day ? today.minute : null).map((h) => (
-                <tr key={h.hour}>
-                  <th scope="row">{h.hour % 24}</th>
-                  <td>
-                    {h.times.map((d, i) => (
-                      <span key={i} className={`time ${d.past ? 'past' : ''} ${d.next ? 'next' : ''}`}>
-                        <b>{d.time.slice(3)}</b>
-                        {d.end && <small>{d.end.replace(/\(.*?\)/, '')}</small>}
-                      </span>
-                    ))}
-                  </td>
+              {byHourAndDay(lists, todayColumn, today.minute).map((row) => (
+                <tr key={row.hour}>
+                  <th scope="row">{row.hour % 24}</th>
+                  {row.days.map((times, column) => (
+                    <td key={column} className={column === todayColumn ? 'today' : ''}>
+                      {times.map((d, i) => (
+                        <span key={i} className={`time ${d.past ? 'past' : ''} ${d.next ? 'next' : ''}`}>
+                          <b>{d.time.slice(3)}</b>
+                          {d.end && <small>{d.end.replace(/\(.*?\)/, '')}</small>}
+                        </span>
+                      ))}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {list && list.length > 0 && !list.some((d) => d.end) && <p className="fine">이 노선은 시간표 자료에 행선지가 없어요 · 열차의 행선 표시를 확인하세요</p>}
-      <p className="fine">출처: 국토교통부(TAGO) · 실시간 아님 · 임시공휴일·명절은 탭을 직접 골라 주세요</p>
+      {unnamed && <p className="fine">이 노선은 시간표 자료에 행선지가 없어요 · 열차의 행선 표시를 확인하세요</p>}
+      <p className="fine">출처: 1~9호선 서울교통공사(2026-09-01 기준), 그 밖 국토교통부(TAGO) · 실시간 아님 · 임시공휴일·명절은 일·공휴일 열을 보세요</p>
     </div>
   );
 }

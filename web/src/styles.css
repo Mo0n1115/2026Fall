@@ -406,3 +406,14 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 
 .mailed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .mailed h2 { margin: 0; }
+
+/* Hours down, days across */
+.times-scroll:has(.times.grid) { max-height: 340px; }
+.times.grid { table-layout: fixed; }
+.times.grid thead th:first-child { width: 2.4em; }
+.times.grid tbody th { width: auto; }
+.times.grid th, .times.grid td { padding: 5px 3px; }
+.times.grid .today { background: var(--fast-soft); }
+.times.grid td .time { display: flex; align-items: baseline; justify-content: flex-start; gap: 3px; min-width: 0; padding: 1px 3px; }
+.times.grid td .time b { font-size: 14px; }
+.times.grid td .time small { overflow: hidden; text-overflow: ellipsis; min-width: 0; }

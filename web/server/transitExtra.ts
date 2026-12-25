@@ -58,7 +58,24 @@ function guard(request: Request, env: BusEnv): Response | string {
 }
 const answer = (r: Fetched) => json({ observedAt: Date.now(), rows: r.rows, ...(r.error ? { upstreamError: r.error } : {}) });
 
+/** One station's departures from the stored Seoul Metro timetable, in TAGO's shape; empty when not there. */
+async function seoulTimes(env: StoreEnv, line: string, name: string, day: string, dir: string, upstream: typeof fetch) {
+  const url = env.SUPABASE_URL?.trim().replace(/\/+$/, '');
+  const secret = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !secret) return [];
+  const res = await upstream(`${url}/rest/v1/subway_times?line=eq.${line}&station=eq.${encodeURIComponent(name)}&day=eq.${day}&dir=eq.${dir}&select=times`, {
+    headers: { apikey: secret, Authorization: `Bearer ${secret}` },
+    signal: AbortSignal.timeout(3000),
+  }).catch(() => null);
+  const [row] = res?.ok ? ((await res.json()) as { times: string }[]) : [];
+  return (row?.times.split(';') ?? []).map((entry) => {
+    const [time, end, express] = entry.split(',');
+    return { depTime: `${time}00`, endSubwayStationNm: express ? `${end} 급행` : end };
+  });
+}
+
 /**
+ * `?line=<1-9>&name=<station>&day=&dir=` returns the stored Seoul Metro timetable;
  * `?station=<name>` finds stations; `?stationId=&day=01|02|03&dir=U|D` returns that timetable;
  * `?arsId=<stop number>` returns first and last bus and interval of each route at a stop.
  */
@@ -76,6 +93,12 @@ export async function handleTimetable(request: Request, env: BusEnv & StoreEnv, 
       return { rows, ...(error || refused ? { error: error ?? refused } : {}) };
     };
     return answer(await stored(env, `busstop2:${arsId}`, DAY, load, upstream));
+  }
+  const line = q.get('line') ?? '';
+  if (line) {
+    const name = q.get('name') ?? '', d = q.get('day') ?? '', w = q.get('dir') ?? '';
+    if (!/^[1-9]$/.test(line) || !/^[가-힣A-Za-z0-9 ·.-]{1,20}$/.test(name) || !/^0[123]$/.test(d) || !/^[UD]$/.test(w)) return json({ error: 'bad-query' }, 400);
+    return answer({ rows: await seoulTimes(env, line, name, d, w, upstream) });
   }
   const station = q.get('station') ?? '';
   if (station) {
