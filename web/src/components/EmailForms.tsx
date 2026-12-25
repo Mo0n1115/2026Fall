@@ -46,7 +46,7 @@ function Sender({ label, ready, send, done, children }: { label: string; ready: 
 export function ForgotForm({ apiBase }: { apiBase: string }) {
   const [email, setEmail] = useState('');
   return (
-    <Sender label="재설정 링크 받기" ready={!!email} send={() => post(`${apiBase}/auth/forgot`, { email })} done="등록된 이메일이면 재설정 링크를 보냈어요. 30분 안에 열어 주세요. 스팸함도 확인해 주세요.">
+    <Sender label="재설정 링크 받기" ready={!!email} send={() => post(`${apiBase}/auth/forgot`, { email })} done="등록된 이메일이면 재설정 링크를 보냈어요. 30분 안에 열어 주세요. 스팸함도 확인하고, 안 오면 1분 뒤 다시 요청해 주세요.">
       <p className="fine">확인을 마친 이메일로 아이디와 재설정 링크를 보내드려요.</p>
       <input aria-label="이메일" placeholder="이메일" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
     </Sender>

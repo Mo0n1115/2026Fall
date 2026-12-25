@@ -15,6 +15,8 @@ export async function sendMail(env: MailEnv, to: string, subject: string, text: 
     body: JSON.stringify({ from: env.MAIL_FROM?.trim() || FROM, to: [to], subject, text }),
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
+  // The status only, never the address.
+  if (!res?.ok) console.warn(`mail not sent: ${res?.status ?? 'no answer'}`);
   return !!res?.ok;
 }
 
