@@ -117,7 +117,7 @@ export function EmailSetting({ apiBase, username, email, pending, onSent }: { ap
         </li>
       </ul>
       {waiting && <p className="note">{waiting} 주소의 확인을 기다리고 있습니다. 메일의 버튼을 누르면 이 화면에 바로 반영됩니다. 30분 안에 눌러 주세요.</p>}
-      {confirmed && !waiting && <p className="note" role="status">이메일을 확인했습니다. 이제 비밀번호를 잊어도 재설정할 수 있습니다.</p>}
+      {confirmed && !waiting && <p className="note" role="status">이메일을 확인했습니다</p>}
       {open && (
         <Sender label="확인 메일 보내기" ready={!!next && !!password} send={send} done="확인 메일을 보냈습니다">
           <input aria-label="새 이메일" placeholder="이메일" type="email" autoComplete="email" value={next} onChange={(e) => setNext(e.target.value)} />

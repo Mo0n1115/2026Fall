@@ -331,12 +331,18 @@ const sha256 = async (value: string) => Array.from(new Uint8Array(await crypto.s
 async function mailLink(env: AuthEnv, call: Db, f: typeof fetch, purpose: 'verify' | 'reset', username: string, email: string): Promise<boolean> {
   if ((await rpc(call, 'claim_mail', { p_kind: purpose, p_to: await sha256(email) })) !== true) return false;
   const token = b64(crypto.getRandomValues(new Uint8Array(32)));
-  const res = await call('email_tokens', { method: 'POST', body: JSON.stringify({ hash: await sha256(token), purpose, username, email }) });
+  const hash = await sha256(token);
+  const res = await call('email_tokens', { method: 'POST', body: JSON.stringify({ hash, purpose, username, email }) });
   if (!res.ok) return false;
   // In the fragment, so the token is not sent to any server by opening the page.
   // Confirming an address needs nothing else, so it has a small page of its own that does it at once.
   const link = purpose === 'verify' ? `${SITE}/verify.html#${token}` : `${SITE}/#reset=${token}`;
-  const send = (subject: string, text: string, button: string) => sendMail(env, email, subject, text, mailHtml(text, link, button), f);
+  const send = async (subject: string, text: string, button: string) => {
+    if (await sendMail(env, email, subject, text, mailHtml(text, link, button), f)) return true;
+    // Not mailed, so nobody waits for it: the address shown stays the one before.
+    await call(`email_tokens?hash=eq.${hash}`, { method: 'DELETE' }).catch(() => undefined);
+    return false;
+  };
   return purpose === 'verify'
     ? send('[틈] 이메일 확인', `아이디 ${username}에 이 이메일을 등록하려는 요청을 받았습니다.\n아래 링크를 누르면 바로 확인됩니다. 링크는 30분 동안 한 번만 쓸 수 있습니다.\n\n${link}\n\n요청하지 않았다면 이 메일은 무시해 주세요.`, '이메일 확인하기')
     : send('[틈] 비밀번호 재설정', `아이디: ${username}\n\n아래 링크에서 새 비밀번호를 정해 주세요. 링크는 30분 동안 한 번만 쓸 수 있습니다.\n\n${link}\n\n요청하지 않았다면 이 메일은 무시해 주세요. 비밀번호는 바뀌지 않습니다.`, '새 비밀번호 정하기');

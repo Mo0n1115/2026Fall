@@ -230,6 +230,14 @@ describe('email', () => {
     const gone = calls(f, 'email_tokens?').filter(([, init]) => init?.method === 'DELETE');
     expect(gone.map(([u]) => u.split('?')[1])).toEqual(['purpose=eq.verify&username=eq.name&email=neq.new%2B1%40x.com']);
   });
+  it('forgets a link that could not be mailed, and keeps the one before', async () => {
+    const base = fake([{ account_id: account, secret: await hashPassword('right-password', 1000) }]);
+    const f = vi.fn(async (u: string, init?: RequestInit) => (u.includes('api.resend.com') ? res({}, 500) : base(u, init))) as unknown as ReturnType<typeof fake>;
+    const { out } = await send('email', { username: 'name', password: 'right-password', email: 'new@x.com' }, { cookie: await signedIn() }, f);
+    expect(out.status).toBe(429);
+    const made = JSON.parse(calls(f, '/email_tokens')[0]![1]!.body as string) as { hash: string };
+    expect(calls(f, 'email_tokens?').filter(([, init]) => init?.method === 'DELETE').map(([u]) => u.split('?')[1])).toEqual([`hash=eq.${made.hash}`]);
+  });
   it('ignores a session made before a password reset', async () => {
     const old = `teum_session=${await sealSession({ a: account, n: 'me', exp: 4e9, v: 3 }, 'secret')}`;
     const { f, out } = await send('password', { username: 'name', password: 'right-password', link: true }, { cookie: old });
