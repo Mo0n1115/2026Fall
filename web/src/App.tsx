@@ -425,8 +425,10 @@ export function App() {
     if (guiding) endGuide();
     else setTab(other && search ? 'result' : 'route');
   });
-  // Only what is on this screen, and not the demo search: it does not know Kakao's ids.
-  const names = usePlaceNames(tab === 'route' && !guiding ? [...(unfinished?.places ?? []), ...recent.flatMap((r) => r.places)] : [], kakao && searchPlaces);
+  // Not the demo search: it does not know Kakao's ids.
+  const nameSearch = engine.kind === 'loading' ? undefined : kakao && searchPlaces;
+  // Only what is on this screen.
+  const names = usePlaceNames(tab === 'route' && !guiding ? [...(unfinished?.places ?? []), ...recent.flatMap((r) => r.places)] : [], nameSearch);
   const goOnAt = stopped && stopped.id === selected?.id ? stopped.step : 0;
   const openRecent = async (r: Recent, resume?: Unfinished) => {
     setOpenError(null);
@@ -599,7 +601,7 @@ export function App() {
             />
           ) : (
             <>
-              {TRANSIT_API && <SavedRoutes apiBase={TRANSIT_API} tab={tab} onTab={setTab} places={searchedPlaces} preference={preference} saveSlot={saveSlot} onOpen={openSaved} search={kakao && searchPlaces} />}
+              {TRANSIT_API && <SavedRoutes apiBase={TRANSIT_API} tab={tab} onTab={setTab} places={searchedPlaces} preference={preference} saveSlot={saveSlot} onOpen={openSaved} search={nameSearch} />}
               {/* Hidden, not removed: what was typed stays while another tab is open. */}
               <div className="tab-pane" hidden={tab !== 'route'}>
               {/* It stays until the guidance is back, so a failed try can be repeated. */}

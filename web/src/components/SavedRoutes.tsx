@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { defaultName, toSaved, type SavedRoute } from '../domain/savedRoute';
 import { placesKey, placesLabel } from '../domain/recent';
-import { usePlaceNames } from '../hooks/usePlaceNames';
+import { usePlaceNames, type NameSearch } from '../hooks/usePlaceNames';
 import type { Place } from '../domain/types';
 import type { Preference } from './PreferenceToggle';
 import { LinkAction, type MailedLink } from './EmailForms';
@@ -24,8 +24,8 @@ interface Props {
   saveSlot: HTMLElement | null;
   /** Looks the places up again and searches; resolves to a message when it cannot. */
   onOpen(route: SavedRoute): Promise<string | null>;
-  /** Finds the names of saved places; null while the map service is not there. */
-  search: ((q: string) => Promise<Place[]>) | null;
+  /** Finds the names of saved places. */
+  search: NameSearch;
 }
 
 /** Sign-in and the list of saved routes. Shows nothing when the server has no login set up. */
