@@ -97,6 +97,8 @@ export interface TransitLeg extends LegBase {
   wayCode?: number;
   /** Every stop from boarding to alighting with its position (subway and bus), for the on-screen list. */
   stopList?: { name: string; position: LatLng }[];
+  /** Bus only: public number of the stop to get off at, for Seoul stops. */
+  alightArsId?: string;
   /** Bus only: boarding stop's public number (ARS ID, e.g. "02145") and the region's route IDs. */
   busStop?: {
     /** Set for Seoul stops only: Gyeonggi and Incheon use the same five-digit numbers for other stops. */

@@ -91,29 +91,37 @@ export const STATION_ALIASES: Record<string, string> = {
   몽촌토성: '몽촌토성(평화의문)',
 };
 
+/** The API names stations without "역" (서울역 → 서울). */
+export const apiStation = (name: string) => {
+  const plain = name.trim().replace(/역$/, '');
+  return STATION_ALIASES[plain] ?? plain;
+};
+
+/** Trains on their way to a station; `down` when the source gave no readable answer. */
+export async function stationArrivals(station: string, key: string, upstreamFetch: typeof fetch): Promise<{ trains: SubwayTrain[]; error?: string; down?: { error: string; status?: number } }> {
+  try {
+    const res = await upstreamFetch(`${UPSTREAM}/${encodeURIComponent(key)}/json/realtimeStationArrival/0/30/${encodeURIComponent(station)}`);
+    const text = (await res.text()).split(key).join('***');
+    try {
+      return normalizeSubway(JSON.parse(text));
+    } catch {
+      return { trains: [], down: { error: 'upstream-not-json', status: res.status } };
+    }
+  } catch {
+    return { trains: [], down: { error: 'upstream-unreachable' } };
+  }
+}
+
 export async function handleSubwayArrivals(request: Request, env: SubwayEnv, upstreamFetch: typeof fetch = fetch): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'method' }, 405);
   if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
   const key = env.SEOUL_SUBWAY_API_KEY?.trim();
   if (!key) return json({ error: 'server-missing-key' }, 500);
 
-  // The API names stations without "역" (서울역 → 서울).
-  const requested = (new URL(request.url).searchParams.get('station') ?? '').trim().replace(/역$/, '');
-  const station = STATION_ALIASES[requested] ?? requested;
+  const station = apiStation(new URL(request.url).searchParams.get('station') ?? '');
   if (!station || station.length > 30) return json({ error: 'bad-station' }, 400);
 
-  let body: unknown;
-  try {
-    const res = await upstreamFetch(`${UPSTREAM}/${encodeURIComponent(key)}/json/realtimeStationArrival/0/30/${encodeURIComponent(station)}`);
-    const text = (await res.text()).split(key).join('***');
-    try {
-      body = JSON.parse(text);
-    } catch {
-      return json({ error: 'upstream-not-json', status: res.status }, 502);
-    }
-  } catch {
-    return json({ error: 'upstream-unreachable' }, 502);
-  }
-  const { trains, error } = normalizeSubway(body);
+  const { trains, error, down } = await stationArrivals(station, key, upstreamFetch);
+  if (down) return json(down, 502);
   return json({ station, observedAt: Date.now(), trains, ...(error ? { upstreamError: error } : {}) });
 }

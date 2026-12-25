@@ -3,8 +3,10 @@
   "short_name": "틈",
   "description": "편한 길과 빠른 길을 비교하는 서울 대중교통 길찾기",
   "lang": "ko",
+  "id": "/",
   "start_url": "/",
-  "display": "browser",
+  "scope": "/",
+  "display": "standalone",
   "background_color": "#f2f2f7",
   "theme_color": "#ffffff",
   "icons": [

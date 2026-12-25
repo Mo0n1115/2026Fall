@@ -1,0 +1,86 @@
+import type { RideAlert } from '../hooks/useRideAlert';
+import { Icon } from './Icon';
+
+const HINTS = {
+  /** Before guidance. */
+  start: '안내를 시작하면 타기 전과 내리기 전에 알려 드립니다',
+  /** Near the stop, with no vehicle to follow yet. */
+  wait: '실시간 도착 정보가 있으면 탈 차량이 가까울 때 알려 드립니다',
+  board: '한 정거장 전에 알림',
+  /** On a vehicle that is not known. */
+  pick: '탄 차량을 골라야 하차 알림을 보낼 수 있습니다',
+  alight: '내리기 한 정거장 전에 알려 드립니다',
+  none: '이 구간은 하차 알림을 보낼 수 없습니다. 안내 방송을 확인해 주세요.',
+};
+
+interface Props {
+  alert: RideAlert | null;
+  hint?: keyof typeof HINTS;
+  /** The vehicle awaited, in words. */
+  what?: string | null;
+}
+
+const openOutside = () => {
+  const here = location.origin;
+  if (/KAKAOTALK/i.test(navigator.userAgent)) location.href = `kakaotalk://web/openExternal?url=${encodeURIComponent(here)}`;
+  else if (/Android/.test(navigator.userAgent)) location.href = `intent://${location.host}/#Intent;scheme=https;end`;
+};
+const canOpen = () => /KAKAOTALK|Android/i.test(navigator.userAgent);
+
+export function RideAlertRow({ alert, hint = 'start', what }: Props) {
+  if (!alert) return null;
+  const { support, on } = alert;
+  if (support === 'none') return null;
+
+  if (support === 'add-to-home')
+    return (
+      <details className="ride-alert">
+        <summary>
+          <Icon name="bell" /> <span>아이폰과 아이패드에서 승하차 알림 받는 방법</span>
+          <Icon name="chevron" size={16} />
+        </summary>
+        <ol>
+          <li>Safari에서 공유 버튼을 누르고 ‘홈 화면에 추가’를 선택하세요.</li>
+          <li>홈 화면의 틈을 열고 경로를 다시 찾으세요.</li>
+          <li>승하차 알림의 ‘알림 받기’를 누르고 알림을 허용해 주세요.</li>
+        </ol>
+        <p className="fine">iOS 16.4 이상에서 쓸 수 있습니다. 로그인은 홈 화면의 틈에서 한 번 더 해 주세요.</p>
+      </details>
+    );
+
+  const words =
+    support === 'in-app'
+      ? '이 앱 안에서는 알림을 받을 수 없습니다. Safari나 Chrome에서 열어 주세요.'
+      : support === 'old-ios'
+        ? '승하차 알림은 iOS 16.4 이상에서 받을 수 있습니다'
+        : support === 'denied'
+          ? '알림이 차단되어 있습니다. 기기나 브라우저 설정에서 틈의 알림을 허용해 주세요.'
+          : (alert.problem ??
+            (!on
+              ? '화면을 꺼도 타기 전과 내리기 전에 알려 드립니다'
+              : hint === 'board' && alert.following
+                ? `${what} · ${HINTS.board}`
+                : (hint === 'board' || hint === 'alight') && !alert.following
+                  ? '알림을 예약하는 중…'
+                  : HINTS[hint]));
+
+  return (
+    <div className={`ride-alert ${on && alert.following ? 'following' : ''}`}>
+      <Icon name="bell" filled={on} />
+      <p role="status">
+        <b>{on ? '승하차 알림 켜짐' : '승하차 알림'}</b>
+        <small>{words}</small>
+      </p>
+      {support === 'ready' && (
+        <button type="button" className={`${on ? 'ghost' : 'primary'} small`} disabled={alert.busy} onClick={on ? alert.turnOff : alert.turnOn}>
+          {on ? '끄기' : alert.busy ? '켜는 중…' : '알림 받기'}
+        </button>
+      )}
+      {support === 'in-app' && canOpen() && (
+        <button type="button" className="ghost small" onClick={openOutside}>
+          밖에서 열기
+        </button>
+      )}
+    </div>
+  );
+}

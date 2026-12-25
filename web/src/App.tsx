@@ -27,10 +27,13 @@ import { currentLocationPlace } from './data/provider';
 import { buildSteps, initialTracker, trackFix, type Suggestion, type Tracker } from './domain/guidance';
 import { isLater } from './domain/departure';
 import { recommend } from './domain/recommend';
-import type { Place, Route } from './domain/types';
+import type { Place, Route, TransitLeg } from './domain/types';
 import { useGeolocation } from './hooks/useGeolocation';
 import { diagnoseKakao, loadKakao, searchKakaoPlaces } from './map/kakao';
 import { kakaoTransitLink } from './map/links';
+import { alertsOn, useRideAlert } from './hooks/useRideAlert';
+import { alightRide, boardRide, nearStop, secondsLeft, type AlertRide } from './domain/rideAlert';
+import { RideAlertRow } from './components/RideAlertRow';
 import { useNow } from './hooks/useNow';
 import { useSignals } from './hooks/useSignals';
 import { useTrainTracking } from './hooks/useTrainTracking';
@@ -131,11 +134,18 @@ export function App() {
   // While guiding, ask only for what the screen shows: the boarding step's arrivals, and on a subway
   // ride the trains to choose from. `null` asks for nothing; before guidance, every ride is listed.
   const later = isLater(search?.departAt ?? 0, now);
+  // Near the stop, already on the way to it, the next vehicles are looked up for the boarding alert.
+  const nextLeg = currentStep && (currentStep.kind === 'walk' || currentStep.kind === 'transfer') ? selected?.legs[currentStep.legIndex + 1] : undefined;
+  const closeTo = nextLeg && isTransit(nextLeg) && nearStop(nextLeg, geo.fix) ? `${selected?.id}:${guideStep}` : null;
+  const [arrivedNear, setArrivedNear] = useState<string | null>(null);
+  if (closeTo && closeTo !== arrivedNear) setArrivedNear(closeTo); // stays so for this step: positions jump
+  const boardAt = currentStep?.kind === 'board' ? currentStep.legIndex : nextLeg && arrivedNear === `${selected?.id}:${guideStep}` ? currentStep!.legIndex + 1 : null;
+  const boardLeg = boardAt !== null && selected ? (selected.legs[boardAt] as TransitLeg) : null;
   const shownLeg = !currentStep
     ? later ? null : undefined
     : currentStep.kind === 'board' || (rideLeg?.mode === 'SUBWAY' && !lockedTrain)
       ? currentStep.legIndex
-      : null;
+      : alertsOn() ? boardAt : null;
   const { arrivals, seating } = useTransitData(dataProvider, selected, now, shownLeg);
   const tracking = useTrainTracking(
     load.state === 'done' && load.real ? TRANSIT_API : '',
@@ -171,6 +181,25 @@ export function App() {
     guiding && walking && stepCrossings && !signalData.limited && load.state === 'done' && load.real
       ? signalReasons(askedPoints, { ...signalData, asked: stepCrossings, lights: pathLights, now }, signalData.failed)
       : [];
+
+  // Alerts that also arrive with the screen off: for the vehicle the user is on, or the next one at the stop.
+  const vehicle = lockedTrain ?? (rideLeg?.mode === 'BUS' && busLock?.key === busKey ? busLock.vehId : null);
+  const reached = lockedTrain && tracking.state === 'ok' && 'reached' in tracking.progress ? tracking.progress.reached : null;
+  const awaited = useRef<{ leg: TransitLeg; ride: AlertRide } | null>(null);
+  const before = awaited.current?.leg === boardLeg ? (awaited.current?.ride ?? null) : null;
+  // A failed refresh says nothing about the vehicle: it is still awaited.
+  const coming = !boardLeg ? null : arrivals.get(boardAt!) ? boardRide(boardLeg, arrivals.get(boardAt!), before?.vehicle ?? null, now) : before;
+  if (boardLeg && coming) awaited.current = { leg: boardLeg, ride: coming };
+  const comingAt = coming ? arrivals.get(boardAt!)?.vehicles.find((v) => (v.trainNo ?? v.vehId) === coming.vehicle)?.arrivalAt : undefined;
+  const alertFor = rideLeg && isTransit(rideLeg) ? (vehicle ? alightRide(rideLeg, vehicle) : null) : coming;
+  const rideAlert = useRideAlert({
+    apiBase: TRANSIT_API,
+    ready: load.state === 'done' && load.real,
+    ride: alertFor,
+    seconds: rideLeg && isTransit(rideLeg) ? secondsLeft(rideLeg, reached) : Math.max(0, Math.round(((comingAt || now) - now) / 1000)),
+    better: reached !== null,
+    hold: !!unfinished,
+  });
 
   // Buzz once when it is time to get off (where the browser supports vibration).
   const buzzed = useRef<string | null>(null);
@@ -477,7 +506,7 @@ export function App() {
         <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’에서 확인해 주세요.</li>
         <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
         <li>좌석은 노약자석과 임산부석을 뺀 일반석 기준입니다. 앉을 수 있다고 보장하지는 않습니다.</li>
-        <li>현재 위치에서 출발하면, 끊긴 안내를 이어갈 수 있도록 출발한 위치를 안내하는 동안에만 이 탭에 보관합니다. 안내를 끝내거나 탭을 닫으면 지웁니다. 그 밖의 위치는 저장하지 않습니다. 4호선 칸 추천(베타)은 추천이 한 칸에 몰리지 않도록, 타는 역과 방향, 10분 단위 시각별로 칸마다 안내한 횟수만 서버에 기록합니다. 누가 어디로 가는지는 저장하지 않고, 기록한 횟수는 탑승 시각 한 시간 뒤부터 지웁니다. 최근 검색과 하던 안내(검색어, 장소 ID, 단계)는 이 기기에만 저장합니다. ‘모두 지우기’와 ‘안내 종료’로 지울 수 있습니다. 최근 검색과 저장한 경로의 장소 이름은 저장하지 않아서, 화면에 보일 때 검색어로 다시 찾습니다. 회원가입하면 아이디와 비밀번호(복원할 수 없게 변환한 값), 연결한 카카오 회원번호와 Google 계정 번호를 저장합니다. 비밀번호 찾기용 이메일을 넣으면 그 주소도 저장하고, 메일은 Resend를 통해 보냅니다. 경로를 저장하면 경로 이름과 장소 검색어, 장소 ID를 저장합니다. 모두 ‘계정 삭제’로 지울 수 있습니다. 경로와 보행 길을 찾을 때는 출발지와 도착지 좌표를, 안내 중 걷는 단계에서는 신호를 조회하려고 앞쪽 횡단보도 좌표를 서버로 보냅니다. 지도와 장소 검색을 쓰면 보이는 영역과 검색 기준점이 카카오에 전달됩니다. 카카오맵을 쓸 수 없을 때는 OpenStreetMap에 전달됩니다.</li>
+        <li>현재 위치에서 출발하면, 끊긴 안내를 이어갈 수 있도록 출발한 위치를 안내하는 동안에만 이 탭에 보관합니다. 안내를 끝내거나 탭을 닫으면 지웁니다. 그 밖의 위치는 저장하지 않습니다. 4호선 칸 추천(베타)은 추천이 한 칸에 몰리지 않도록, 타는 역과 방향, 10분 단위 시각별로 칸마다 안내한 횟수만 서버에 기록합니다. 누가 어디로 가는지는 저장하지 않고, 기록한 횟수는 탑승 시각 한 시간 뒤부터 지웁니다. 승하차 알림을 켜면 알림을 받을 브라우저 주소와 탈 차량 또는 탄 차량, 타거나 내릴 정류장 이름을 서버에 저장하고, 알림을 보내거나 안내를 마치면 지웁니다. 알림은 Google, Apple, Mozilla, Microsoft의 알림 서비스를 거쳐 암호화해 보냅니다. 최근 검색과 하던 안내(검색어, 장소 ID, 단계)는 이 기기에만 저장합니다. ‘모두 지우기’와 ‘안내 종료’로 지울 수 있습니다. 최근 검색과 저장한 경로의 장소 이름은 저장하지 않아서, 화면에 보일 때 검색어로 다시 찾습니다. 회원가입하면 아이디와 비밀번호(복원할 수 없게 변환한 값), 연결한 카카오 회원번호와 Google 계정 번호를 저장합니다. 비밀번호 찾기용 이메일을 넣으면 그 주소도 저장하고, 메일은 Resend를 통해 보냅니다. 경로를 저장하면 경로 이름과 장소 검색어, 장소 ID를 저장합니다. 모두 ‘계정 삭제’로 지울 수 있습니다. 경로와 보행 길을 찾을 때는 출발지와 도착지 좌표를, 안내 중 걷는 단계에서는 신호를 조회하려고 앞쪽 횡단보도 좌표를 서버로 보냅니다. 지도와 장소 검색을 쓰면 보이는 영역과 검색 기준점이 카카오에 전달됩니다. 카카오맵을 쓸 수 없을 때는 OpenStreetMap에 전달됩니다.</li>
       </ul>
     </details>
   );
@@ -617,6 +646,9 @@ export function App() {
                 if (currentStep.kind === 'board') goStep(guideStep! + 1);
               }}
               onStep={goStep}
+              alert={realRoutes ? rideAlert : null}
+              waitingFor={coming?.label ?? null}
+              nearBoarding={boardAt !== null}
               onToggleGps={() => (geo.active ? geo.stop() : geo.start())}
               onReroute={reroute}
               onEnd={endGuide}
@@ -758,6 +790,7 @@ export function App() {
                   onSelect={setSelectedId}
                 />
               )}
+              {selected && showing && realRoutes && <RideAlertRow alert={rideAlert} />}
               {selected && showing && walk.missing && (
                 <p className="note"><Icon name="alert" size={16} /> 도보 경로 일부를 받지 못해 점선을 직선으로 그렸습니다. 실제 길과 횡단보도로 걸어 주세요.</p>
               )}

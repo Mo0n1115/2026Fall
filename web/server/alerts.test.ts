@@ -1,0 +1,216 @@
+import { createECDH, createPublicKey, randomBytes, verify } from 'node:crypto';
+import ece from 'http_ece';
+import { describe, expect, it } from 'vitest';
+import { decide, handleAlerts, handleTick, nextLook, readAddress, seeArrival, seeBus, seeTrain, type Seen } from './alerts';
+import type { BusRouteArrival } from './busArrivals';
+import type { SubwayTrain } from './subwayArrivals';
+import type { TrainPosition } from './subwayPosition';
+import { pushKeys } from './webPush';
+
+const NOW = Date.parse('2026-12-25T03:00:00Z');
+const env = { SUPABASE_URL: 'https://abc.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'secret', SEOUL_SUBWAY_API_KEY: 'k1', DATA_GO_KR_API_KEY: 'k2' };
+const phone = createECDH('prime256v1');
+const p256dh = phone.generateKeys('base64url'), auth = randomBytes(16).toString('base64url');
+const endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
+const subscription = { endpoint, keys: { p256dh, auth } };
+
+const at = (station: string, status: string, receivedAt: number | null = NOW) => [{ trainNo: '4123', station, status, receivedAt }] as TrainPosition[];
+const off = { vehicle: '4123', stop: '동대문역사문화공원역', before: ['충무로', '명동'] };
+
+describe('seeTrain', () => {
+  const see = (station: string, status: string, received: number | null = NOW) => seeTrain(off, at(station, status, received), NOW).at;
+  it('is said from the station before on, not only after leaving it', () => {
+    expect([see('충무로', '0'), see('충무로', '1'), see('충무로', '2'), see('동대문역사문화공원', '3')]).toEqual(['ready', 'ready', 'ready', 'ready']);
+  });
+  it('is not said two stations ahead', () => {
+    expect([see('명동', '2'), see('충무로', '3'), see('회현(남대문시장)', '1')]).toEqual(['near', 'near', 'far']);
+  });
+  it('knows the last station itself, and one that is behind', () => {
+    expect([see('동대문역사문화공원(DDP)', '0'), see('동대문역사문화공원', '2')]).toEqual(['now', 'gone']);
+  });
+  it('does not trust a missing train or an old report', () => {
+    expect([see('충무로', '1', NOW - 200_000), seeTrain(off, [], NOW).at]).toEqual(['miss', 'miss']);
+  });
+});
+
+describe('seeArrival', () => {
+  const see = (t: Partial<SubwayTrain>) => seeArrival({ vehicle: '4123' }, [{ trainNo: '4123', code: '99', seconds: null, message: '', receivedAt: NOW, ...t } as SubwayTrain], NOW);
+  it('is said when the train is at the station before', () => {
+    expect(['3', '4', '5'].map((code) => see({ code }).at)).toEqual(['ready', 'ready', 'ready']);
+    expect(see({ seconds: 110 }).at).toBe('ready');
+  });
+  it('waits for one further away', () => {
+    expect(see({ seconds: 400 })).toEqual({ at: 'far', dueAt: NOW + 400_000 });
+    expect(see({ message: '[3]번째 전역 (강남)' }).at).toBe('near');
+    expect(see({ message: '[7]번째 전역 (강남)' }).at).toBe('far');
+    expect([see({ code: '0' }).at, see({ code: '2' }).at]).toEqual(['now', 'gone']);
+  });
+});
+
+describe('seeBus', () => {
+  const due = NOW + 600_000;
+  const see = (message: string, seconds: number | null, goal: 'BOARD' | 'ALIGHT' = 'ALIGHT') =>
+    seeBus({ goal, vehicle: '111' }, [{ vehicles: [{ vehId: '9', message: '곧 도착', seconds: 5 }, { vehId: '111', message, seconds }] } as BusRouteArrival], NOW, due);
+  it('reads how far the bus is', () => {
+    expect([see('곧 도착', null), see('3분후[1번째 전]', 180), see('1분50초후[2번째 전]', 110), see('5분후[3번째 전]', 300)].map((s) => s.at)).toEqual(['now', 'ready', 'ready', 'near']);
+    expect(see('12분후[9번째 전]', 720)).toEqual({ at: 'far', dueAt: NOW + 720_000 });
+  });
+  it('takes a bus that is not listed yet as far from where to get off, but as gone from where to get on', () => {
+    expect(seeBus({ goal: 'ALIGHT', vehicle: '5' }, [], NOW, due).at).toBe('far');
+    expect(seeBus({ goal: 'ALIGHT', vehicle: '5' }, [], due + 301_000, due).at).toBe('miss');
+    expect(seeBus({ goal: 'BOARD', vehicle: '5' }, [], NOW, due).at).toBe('miss');
+  });
+});
+
+describe('decide', () => {
+  const row = { goal: 'ALIGHT', kind: 'SUBWAY', stop: '강남역', label: '', misses: 0, lost: false } as const;
+  const say = (seen: Seen, r: object = {}) => decide({ ...row, ...r }, seen, NOW + 600_000, NOW);
+  it('says it once, one stop ahead, and is done', () => {
+    expect(say({ at: 'ready' })).toEqual({ say: { title: '곧 내릴 곳입니다', body: '한 정거장 뒤 강남역에서 내리세요' } });
+    expect(say({ at: 'ready' }, { goal: 'BOARD', label: '2호선 성수행 열차' })).toEqual({ say: { title: '곧 도착합니다', body: '2호선 성수행 열차 · 강남역에서 탈 준비를 해 주세요' } });
+  });
+  it('never goes silent about a lost vehicle, and says so once', () => {
+    expect(say({ at: 'miss' }).say).toBeUndefined();
+    const third = say({ at: 'miss' }, { misses: 2 });
+    expect(third.say?.title).toBe('차량 위치를 확인하지 못했습니다');
+    expect(third.keep?.lost).toBe(true);
+    expect(say({ at: 'miss' }, { misses: 5, lost: true })).toMatchObject({ say: undefined, keep: { misses: 6 } });
+    expect(say({ at: 'miss' }, { misses: 19, lost: true }).keep).toBeUndefined();
+    expect(say({ at: 'miss' }, { misses: 2, goal: 'BOARD' }).keep).toBeUndefined();
+  });
+  it('looks again at half the remaining time, never later than a few minutes', () => {
+    expect(say({ at: 'far' }).keep?.check_at).toBe(NOW + 300_000);
+    expect([nextLook('SUBWAY', NOW + 3600_000, NOW), nextLook('BUS', NOW + 3600_000, NOW), nextLook('BUS', NOW + 20_000, NOW), nextLook('BUS', NOW - 1, NOW)].map((t) => t - NOW)).toEqual([300_000, 150_000, 25_000, 60_000]);
+  });
+});
+
+describe('a whole ride', () => {
+  // A 20 minute ride that runs five minutes early, looked at only when due, in 30 second rounds.
+  it.each([1200, 900, 1500])('is announced one stop ahead when it takes %i s', (real) => {
+    const stations = ['서울', '회현', '명동', '충무로', '동대문역사문화공원'];
+    let check = nextLook('SUBWAY', NOW + 1200_000, NOW), looks = 0;
+    for (let now = NOW; now < NOW + 3600_000; now += 30_000) {
+      if (check > now) continue;
+      looks++;
+      const p = Math.min(3.99, ((now - NOW) / 1000 / real) * 4);
+      const i = Math.floor(p);
+      const out = decide({ goal: 'ALIGHT', kind: 'SUBWAY', stop: '동대문역사문화공원역', label: '', misses: 0, lost: false }, seeTrain(off, at(stations[i]!, p - i < 0.2 ? '1' : '2', now), now), NOW + 1200_000, now);
+      if (out.say) {
+        expect(out.say.title).toBe('곧 내릴 곳입니다');
+        expect(i).toBe(3);
+        expect(looks).toBeLessThan(25);
+        return;
+      }
+      check = out.keep!.check_at;
+    }
+    throw new Error('never said');
+  });
+});
+
+describe('readAddress', () => {
+  it('accepts the push services of every browser', () => {
+    for (const host of ['fcm.googleapis.com', 'web.push.apple.com', 'updates.push.services.mozilla.com', 'wns2-by3p.notify.windows.com']) expect(readAddress({ ...subscription, endpoint: `https://${host}/x` })).not.toBeNull();
+  });
+  it('calls nothing else', () => {
+    for (const e of ['http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.com/x', 'https://evil.com/fcm.googleapis.com', 'https://169.254.169.254/', 'https://fcm.googleapis.com:8443/x', 'https://evilnotify.windows.com.x/', 'https://a@web.push.apple.com/', 5])
+      expect(readAddress({ ...subscription, endpoint: e })).toBeNull();
+    expect(readAddress({ endpoint, keys: { p256dh: 'x', auth } })).toBeNull();
+  });
+});
+
+type Call = { url: string; method: string; body: unknown; headers: Record<string, string> };
+const world = (answer: (c: Call) => Response | undefined) => {
+  const calls: Call[] = [];
+  const f = (async (u: string | URL, init: RequestInit = {}) => {
+    const text = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
+    const c = { url: decodeURIComponent(String(u)), method: init.method ?? 'GET', body: text, headers: init.headers as Record<string, string> };
+    calls.push(c);
+    return answer(c) ?? (c.url.includes('use_alert_call') ? Response.json(true) : new Response(null, { status: 204 }));
+  }) as unknown as typeof fetch;
+  return { calls, f };
+};
+const ask = (method: string, body?: object, site = 'same-origin') => new Request('https://x.test/api/alerts', { method, headers: { 'sec-fetch-site': site }, ...(body ? { body: JSON.stringify(body) } : {}) });
+const ride = { goal: 'ALIGHT', kind: 'SUBWAY', place: '4호선', vehicle: '4123', stop: '충무로역', label: '', before: ['명동', '회현'], seconds: 600 };
+
+describe('handleAlerts', () => {
+  it('derives one valid key pair from the server secret', async () => {
+    const res = await handleAlerts(ask('GET'), env);
+    const { key } = (await res.json()) as { key: string };
+    expect(key).toBe(pushKeys('secret').publicKey);
+    expect(Buffer.from(key, 'base64url')).toHaveLength(65);
+    expect(pushKeys('other').publicKey).not.toBe(key);
+    expect(JSON.stringify({ key })).not.toContain(pushKeys('secret').privateKey);
+  });
+  it('sends the hello encrypted, signed for that service, short-lived and urgent', async () => {
+    const { calls, f } = world((c) => (c.url === endpoint ? new Response(null, { status: 201 }) : undefined));
+    expect((await handleAlerts(ask('POST', { subscription, test: true }), env, f, NOW)).status).toBe(200);
+    expect(calls).toHaveLength(1);
+    const h = calls[0]!.headers;
+    expect(h).toMatchObject({ TTL: '120', Urgency: 'high', 'Content-Encoding': 'aes128gcm' });
+    const [, jwt, k] = h.Authorization!.match(/^vapid t=([^,]+), ?k=(.+)$/)!;
+    const [head, claims, sig] = jwt!.split('.');
+    expect(JSON.parse(Buffer.from(claims!, 'base64url').toString())).toMatchObject({ aud: 'https://fcm.googleapis.com', sub: 'https://teum.m0on1115.com' });
+    const raw = Buffer.from(k!, 'base64url');
+    const pub = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33).toString('base64url') }, format: 'jwk' });
+    expect(verify('sha256', Buffer.from(`${head}.${claims}`), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig!, 'base64url'))).toBe(true);
+    // Read back by another implementation, with the phone's keys.
+    const plain = ece.decrypt(Buffer.from(calls[0]!.body as Uint8Array), { version: 'aes128gcm', privateKey: phone, authSecret: auth });
+    expect(JSON.parse(plain.toString()).title).toBe('승하차 알림을 켰습니다');
+  });
+  it('keeps a ride, and forgets it', async () => {
+    const { calls, f } = world((c) => (c.url.includes('save_ride_alert') ? Response.json(true) : undefined));
+    expect((await handleAlerts(ask('POST', { subscription, ride }), env, f, NOW)).status).toBe(200);
+    const p = (calls[0]!.body as { p: Record<string, unknown> }).p;
+    expect(p).toMatchObject({ goal: 'ALIGHT', place: '4호선', due_at: new Date(NOW + 600_000).toISOString(), check_at: new Date(NOW + 300_000).toISOString() });
+    expect(p).not.toHaveProperty('seconds');
+    await handleAlerts(ask('DELETE', { subscription }), env, f, NOW);
+    expect(calls[1]).toMatchObject({ method: 'DELETE', url: `https://abc.supabase.co/rest/v1/ride_alerts?id=eq.${p.id}` });
+  });
+  it('refuses what it cannot follow', async () => {
+    const { calls, f } = world(() => undefined);
+    const bad = [{ ...ride, before: [] }, { ...ride, place: '4호선/..' }, { ...ride, seconds: 1e9 }, { ...ride, goal: 'X' }, { ...ride, goal: 'BOARD' }, { ...ride, kind: 'BUS' }, null];
+    for (const r of bad) expect((await handleAlerts(ask('POST', { subscription, ride: r }), env, f, NOW)).status).toBe(400);
+    expect((await handleAlerts(ask('POST', { ride }), env, f, NOW)).status).toBe(400);
+    expect((await handleAlerts(ask('POST', { subscription, ride }, 'cross-site'), env, f, NOW)).status).toBe(403);
+    expect((await handleAlerts(ask('GET'), {}, f, NOW)).status).toBe(503);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe('handleTick', () => {
+  const row = (id: string, more: object = {}) => ({ id, endpoint, p256dh, auth, goal: 'ALIGHT', kind: 'SUBWAY', place: '4호선', vehicle: '4123', stop: '충무로역', label: '', before: ['명동', '회현'], due_at: new Date(NOW + 600_000).toISOString(), misses: 0, lost: false, ...more });
+  const tick = (rows: object[], source: object, pushed = 201, allowed = true) => {
+    const w = world((c) =>
+      c.url.includes('claim_ride_alerts') ? Response.json(rows)
+      : c.url.includes('use_alert_call') ? Response.json(allowed)
+      : c.url.includes('swopenAPI') || c.url.includes('ws.bus') ? Response.json(source)
+      : c.url === endpoint ? new Response(null, { status: pushed })
+      : undefined);
+    return handleTick(new Request('https://x.test/api/alerts/tick', { method: 'POST' }), env, w.f, () => NOW).then(() => w.calls);
+  };
+  const train = (statnNm: string, trainSttus = '1') => ({ realtimePositionList: [{ subwayNm: '4호선', trainNo: '4123', statnNm, trainSttus, recptnDt: '2026-12-25 12:00:00' }] });
+  const of = (calls: Call[], part: string) => calls.filter((c) => c.url.includes(part));
+
+  it('asks once for everyone on a line, tells those who are due and forgets them', async () => {
+    const calls = await tick([row('a'), row('b'), row('c', { stop: '사당역', before: ['총신대입구', '동작'] })], train('명동'));
+    expect(of(calls, 'realtimePosition')).toHaveLength(1);
+    expect(of(calls, endpoint)).toHaveLength(2);
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(2);
+    expect(calls.filter((c) => c.method === 'PATCH')).toMatchObject([{ body: { misses: 0, lost: false } }]);
+  });
+  it('asks the station, not the line, about a train to get on', async () => {
+    const calls = await tick([row('a', { goal: 'BOARD', place: '천호역', label: '4호선 열차', before: [] })], { realtimeArrivalList: [{ btrainNo: '4123', arvlCd: '5', recptnDt: '2026-12-25 12:00:00' }] });
+    expect(of(calls, 'realtimeStationArrival')[0]!.url).toContain('천호(풍납토성)');
+    expect(of(calls, endpoint)).toHaveLength(1);
+  });
+  it('says it again when the message was not taken, and forgets a browser that is gone', async () => {
+    expect((await tick([row('a')], train('명동'), 500)).at(-1)).toMatchObject({ method: 'PATCH', body: { check_at: new Date(NOW + 25_000).toISOString() } });
+    expect((await tick([row('a')], train('명동'), 410)).at(-1)!.method).toBe('DELETE');
+  });
+  it('asks nothing beyond its share of the daily limit, and warns the rider instead', async () => {
+    const calls = await tick([row('a', { misses: 2 })], train('명동'), 201, false);
+    expect(of(calls, 'swopenAPI')).toHaveLength(0);
+    expect(of(calls, endpoint)).toHaveLength(1);
+  });
+  it('does nothing without a ride', async () => expect(await tick([], {})).toHaveLength(1));
+});
