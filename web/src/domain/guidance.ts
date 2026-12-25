@@ -128,7 +128,7 @@ export interface Suggestion {
   advanceTo?: number;
   offRoute?: boolean;
   arrived?: boolean;
-  /** Certain without the usual checks of `movesOn`. */
+  /** Certain without the usual checks of `movesOn`. Said again with each fix, for a step gone back to by hand. */
   sure?: boolean;
 }
 
@@ -170,16 +170,16 @@ export function trackFix(route: Route, steps: GuideStep[], current: number, trac
   let run: Tracker['run'];
   if (boarding?.mode === 'BUS') {
     run = runAway(boarding, tracker.run, fix);
-    if (isRiding(run)) return { tracker: initialTracker, advanceTo: steps.findIndex((s) => s.kind === 'ride' && s.legIndex === route.legs.indexOf(boarding)), sure: true };
+    if (isRiding(run)) return { tracker: { ...tracker, run }, advanceTo: steps.findIndex((s) => s.kind === 'ride' && s.legIndex === route.legs.indexOf(boarding)), sure: true };
   }
   // At the stop itself the way there is often still the nearest line.
   const close = onFoot && boarding?.mode === 'BUS' && fix.accuracy <= 30 && distanceM(fix.position, boarding.from.position) <= 15 ? (tracker.close ?? 0) + 1 : 0;
-  if (close >= 3) return { tracker: initialTracker, advanceTo: current + 1, sure: true };
+  if (close >= 3) return { tracker: { ...tracker, close }, advanceTo: current + 1, sure: true };
   // Got off while the page was not open: on the next walk for a while, and clear of the bus road.
   const walk = step?.kind === 'ride' && here?.mode === 'BUS' && here.shape ? route.legs[currentLeg + 1] : undefined;
   const clear = walk?.mode === 'WALK' && fix.accuracy <= 40 && legDistance(fix.position, walk) <= 30 && legDistance(fix.position, here!) > legTolerance(here!, fix);
   const offBus = clear ? (tracker.offBus ?? 0) + 1 : 0;
-  if (offBus >= 8) return { tracker: initialTracker, advanceTo: current + 1, sure: true };
+  if (offBus >= 8) return { tracker: { ...tracker, offBus }, advanceTo: current + 1, sure: true };
   const kept = { ...(tracker.atStop ? { atStop: true } : {}), ...(run ? { run } : {}), ...(close ? { close } : {}), ...(offBus ? { offBus } : {}) };
 
   if (match.status === 'off-route') {
