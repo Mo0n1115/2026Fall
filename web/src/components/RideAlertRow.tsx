@@ -3,7 +3,7 @@ import { Icon } from './Icon';
 
 const HINTS = {
   /** Before guidance. */
-  start: '안내를 시작하면 타고, 내리고, 걷고, 도착할 때 알려 드립니다',
+  start: '안내를 시작하면 타고, 내리고, 걷고, 도착할 때 알려 드립니다. 화면을 켜 두면 더 정확합니다.',
   /** Near the stop, with no vehicle to follow yet. */
   wait: '실시간 도착 정보가 있으면 탈 차량이 가까울 때 알려 드립니다',
   /** On the way to a stop. */
@@ -12,16 +12,16 @@ const HINTS = {
   arrive: '도착할 때쯤 알려 드립니다',
   board: '한 정거장 전에 알림',
   /** On a vehicle that is not known. */
-  pick: '탄 차량을 골라야 하차 알림을 보낼 수 있습니다',
-  /** On a Seoul bus that is not known, and on one that cannot be followed: by the phone's own position. */
-  pickBus: '이 화면을 켜 두면 GPS로 알립니다. 화면을 꺼도 받으려면 탄 버스를 골라 주세요.',
-  findBus: '탄 버스를 GPS로 찾고 있습니다. 찾을 때까지 1~2분 정도 화면을 켜 두세요.',
-  gps: '이 화면을 켜 두면 GPS로 하차를 알려 드립니다',
-  noGps: '위치를 켜면 GPS로 하차를 알려 드립니다',
+  pick: '예상 시간으로 하차를 알려 드립니다. 더 정확히 받으려면 탄 열차를 골라 주세요.',
+  /** On a bus that is not known: with the screen on by the phone's own position, otherwise by the time. The rider is asked only once looking for it has not helped. */
+  pickBus: '탄 버스를 골라 주세요. 고르면 화면을 꺼도 한 정거장 전에 알려 드립니다. 고르지 않으면 화면을 끈 동안에는 예상 시간으로 알려 드립니다.',
+  findBus: '탄 버스를 찾고 있습니다. 1~2분 정도 화면을 켜 두세요.',
+  gps: '화면을 켜 두면 정류장에 맞춰 알려 드립니다. 화면을 끄면 위치를 받을 수 없어 예상 시간으로 알려 드립니다.',
+  noGps: '예상 시간으로 하차를 알려 드립니다. 위치를 켜면 더 정확합니다.',
   /** The bus was found by position: the phone can be put away now. */
-  found: '이제 화면을 꺼도 내리기 한 정거장 전에 알려 드립니다',
+  found: '탄 버스를 확인했습니다. 화면을 꺼도 한 정거장 전에 알려 드립니다.',
   alight: '내리기 한 정거장 전과 내려서 걸을 때 알림',
-  none: '이 구간은 하차 알림을 보낼 수 없습니다. 안내 방송을 확인해 주세요.',
+  none: '예상 시간으로 하차를 알려 드립니다. 안내 방송도 확인해 주세요.',
 };
 
 interface Props {
@@ -68,7 +68,7 @@ export function RideAlertRow({ alert, hint = 'start', what }: Props) {
           ? '알림이 차단되어 있습니다. 기기나 브라우저 설정에서 틈의 알림을 허용해 주세요.'
           : (alert.problem ??
             (!on
-              ? '화면을 꺼도 승차, 하차, 걷기, 도착을 알려 드립니다'
+              ? '승차, 하차, 걷기, 도착을 알려 드립니다. 화면을 켜 두면 더 정확합니다.'
               : hint === 'board' && alert.following
                 ? `${what} · ${HINTS.board}`
                 : (hint === 'board' || hint === 'alight' || hint === 'found' || hint === 'arrive') && !alert.following

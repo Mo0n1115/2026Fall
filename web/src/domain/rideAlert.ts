@@ -57,6 +57,15 @@ export function alightRide(leg: TransitLeg, vehicle: string, next: Pick<AlertRid
 }
 
 /**
+ * A ride on a vehicle that is not known: nothing to choose, and nothing to follow. With the screen off the
+ * phone has no position, so the server goes by the time at which the stop before should be reached.
+ */
+export const timedRide = (leg: TransitLeg, walk: number | null): AlertRide => ({ goal: 'ALIGHT', kind: 'WALK', place: '', vehicle: '', stop: leg.to.name.slice(0, 40), label: '', after: '', walk, before: [] });
+export const isTimed = (ride: AlertRide | null) => ride?.goal === 'ALIGHT' && ride.kind === 'WALK';
+/** How long before getting off a timed message comes: a stop and a bit, as the time is only an estimate. */
+export const timedLead = (leg: TransitLeg) => Math.max(60, leg.duration / Math.max(1, (leg.stopNames?.length ?? leg.stopList?.length ?? leg.stops + 1) - 1)) + 30;
+
+/**
  * What to say on a bus, by the stops left: the phone knows where it is while the page is open, so this
  * also works for a bus that was not chosen, or that no source can follow.
  */

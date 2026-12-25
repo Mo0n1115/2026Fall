@@ -17,7 +17,10 @@ import { pushKeys, pushRequest, type Address } from './webPush.js';
 export type AlertEnv = SubwayEnv & BusEnv & StoreEnv;
 
 export interface Ride {
-  /** Waiting for it at `stop`, riding it to `stop`, or walking to the destination. */
+  /**
+   * Waiting for it at `stop`, riding it to `stop`, or walking to the destination. ALIGHT with WALK is a ride
+   * on a vehicle nobody could tell: it goes by the time at which the stop before should be reached.
+   */
   goal: 'BOARD' | 'ALIGHT' | 'ARRIVE';
   kind: 'SUBWAY' | 'BUS' | 'WALK';
   /** What is asked about: the station (getting on) or line (getting off), or the number of a Seoul bus stop. */
@@ -96,10 +99,11 @@ export function seeBus(ride: Pick<Row, 'goal' | 'vehicle' | 'told'>, routes: Bus
   const bus = routes.flatMap((r) => r.vehicles).find((v) => v.vehId === ride.vehicle);
   if (!bus && ride.told) return { at: 'gone' };
   if (!bus) return { at: ride.goal === 'ALIGHT' && now < dueAt + 5 * MINUTE ? 'far' : 'miss' };
-  if (/곧 도착/.test(bus.message)) return { at: 'now' };
+  // Told by the stops on its way, not by the time: "곧 도착" may come a stop too early for "get off now".
+  if (/곧 도착/.test(bus.message)) return { at: ride.goal === 'BOARD' || ride.told ? 'now' : 'ready' };
   const stops = Number(bus.message.match(/\[(\d+)번째 전\]/)?.[1] ?? NaN);
   const left = bus.seconds === null ? NaN : bus.seconds * SECOND;
-  if (stops <= 1 || left <= ONE_STOP) return { at: 'ready' };
+  if (Number.isNaN(stops) ? left <= ONE_STOP : stops <= 1) return { at: 'ready' };
   if (stops <= 3) return { at: 'near' };
   return { at: 'far', ...(left ? { dueAt: now + left } : {}) };
 }
@@ -120,8 +124,9 @@ export function decide(row: Pick<Row, 'goal' | 'kind' | 'stop' | 'label' | 'afte
   const on = row.goal === 'BOARD';
   const where = row.kind === 'SUBWAY' ? `${row.stop.replace(/역$/, '')}역` : `${row.stop} 정류장`;
   // Off the last vehicle, only the walk to the destination is left.
-  const walking = (more: number) =>
+  const walking = (more: number): Pick<Outcome, 'keep'> =>
     row.walk === null ? {} : { keep: { goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '', check_at: now + row.walk * SECOND + more, expires_at: now + row.walk * SECOND + 30 * MINUTE } as const };
+  if (row.kind === 'WALK') return { say: { title: '곧 하차할 시간입니다', body: `예상 시간 기준입니다. ${row.stop}에 가까워졌는지 확인해 주세요.` }, ...walking(3 * MINUTE) };
   switch (seen.at) {
     case 'ready':
       if (on) return { say: { title: row.kind === 'SUBWAY' ? '곧 지하철이 도착합니다' : '곧 버스가 도착합니다', body: `${row.label} · ${where}에서 탈 준비를 해 주세요` } };
@@ -179,6 +184,7 @@ function readRide(v: unknown): (Ride & { seconds: number }) | null {
   if (board && !text(r.label, 40)) return null;
   const before = !board && Array.isArray(r.before) ? r.before : [];
   if (before.length > 2 || !before.every((b) => text(b, 40))) return null;
+  if (r.kind === 'WALK') return board ? null : { goal: 'ALIGHT', kind: 'WALK', place: '', vehicle: '', stop: r.stop, label: '', after: '', walk: walk as number | null, before: [], seconds };
   const ok =
     r.kind === 'SUBWAY'
       ? typeof r.place === 'string' && /^[가-힣A-Za-z0-9 ()·.,-]{1,30}$/.test(r.place) && /^[A-Za-z0-9]{1,8}$/.test(String(r.vehicle)) && (board || before.length > 0)
@@ -251,7 +257,7 @@ export async function handleAlerts(request: Request, env: AlertEnv, f: typeof fe
     const { seconds, ...what } = ride;
     const due = now + seconds * SECOND;
     const saved = await db(s, f, 'rpc/save_ride_alert', 'POST', {
-      p: { id: idOf(to.endpoint), ...to, ...what, due_at: iso(due), check_at: iso(ride.goal === 'ARRIVE' ? due : nextLook(ride.kind, due, now)), expires_at: iso(due + 40 * MINUTE) },
+      p: { id: idOf(to.endpoint), ...to, ...what, due_at: iso(due), check_at: iso(ride.kind === 'WALK' ? due : nextLook(ride.kind, due, now)), expires_at: iso(due + 40 * MINUTE) },
     });
     return saved === true ? json({ ok: true }) : json({ error: 'busy' }, 503);
   } catch {

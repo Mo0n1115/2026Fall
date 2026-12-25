@@ -35,7 +35,7 @@ import { alertsOn, useRideAlert } from './hooks/useRideAlert';
 import { remainingSeconds } from './domain/eta';
 import { useBusMatch } from './hooks/useBusMatch';
 import { gpsStop } from './domain/stopProgress';
-import { afterRide, alightRide, ARRIVE, boardRide, nearStop, secondsLeft, type AlertRide } from './domain/rideAlert';
+import { afterRide, alightRide, ARRIVE, boardRide, nearStop, secondsLeft, type AlertRide, isTimed, timedLead, timedRide } from './domain/rideAlert';
 import { RideAlertRow } from './components/RideAlertRow';
 import { useNow } from './hooks/useNow';
 import { useSignals } from './hooks/useSignals';
@@ -191,19 +191,19 @@ export function App() {
       ? signalReasons(askedPoints, { ...signalData, asked: stepCrossings, lights: pathLights, now }, signalData.failed)
       : [];
 
+  // How far along a bus ride the user is.
+  const busAt = rideLeg?.mode === 'BUS' && rideLeg.stopList && geo.active && geo.fix ? gpsStop(rideLeg.stopList, geo.fix, now, -1, undefined, roadOf(guideStep)) : null;
   // The bus the user is on, found by riding along with it. Only when an alert needs it, and not again after it was refused.
   const [busFound, setBusFound] = useState<{ key: string; plate: string } | null>(null);
   const [busRefused, setBusRefused] = useState('');
   const findBus = rideLeg?.mode === 'BUS' && alertsOn() && busLock?.key !== busKey && busRefused !== busKey && alightRide(rideLeg, '0') ? busKey : null;
-  const findingBus = useBusMatch(load.state === 'done' && load.real ? TRANSIT_API : '', guiding, findBus, (rideLeg as TransitLeg | undefined)?.busStop?.routeIds ?? [], geo.active ? geo.fix : null, (bus) => {
+  const findingBus = useBusMatch(load.state === 'done' && load.real ? TRANSIT_API : '', guiding, findBus, rideLeg as TransitLeg | undefined, busAt, roadOf(guideStep), geo.active ? geo.fix : null, (bus) => {
     setBusLock({ key: busKey, vehId: bus.vehId });
     setBusFound({ key: busKey, plate: bus.plate });
   });
 
   // Alerts that also arrive with the screen off: for the vehicle the user is on, or the next one at the stop.
   const vehicle = lockedTrain ?? (rideLeg?.mode === 'BUS' && busLock?.key === busKey ? busLock.vehId : null);
-  // A bus may be chosen halfway: the server has to know how far it still is.
-  const busAt = rideLeg?.mode === 'BUS' && rideLeg.stopList && geo.active && geo.fix ? gpsStop(rideLeg.stopList, geo.fix, now, -1, undefined, roadOf(guideStep)) : null;
   const reached = lockedTrain && tracking.state === 'ok' && 'reached' in tracking.progress ? tracking.progress.reached : (busAt?.reached ?? null);
   const awaited = useRef<{ leg: TransitLeg; ride: AlertRide } | null>(null);
   const before = awaited.current?.leg === boardLeg ? (awaited.current?.ride ?? null) : null;
@@ -211,14 +211,26 @@ export function App() {
   const coming = !boardLeg ? null : arrivals.get(boardAt!) ? boardRide(boardLeg, arrivals.get(boardAt!), before?.vehicle ?? null, now) : before;
   if (boardLeg && coming) awaited.current = { leg: boardLeg, ride: coming };
   const comingAt = coming ? arrivals.get(boardAt!)?.vehicles.find((v) => (v.trainNo ?? v.vehId) === coming.vehicle)?.arrivalAt : undefined;
+  // A vehicle nobody could tell: the time of getting off, from the last stop seen or from when the ride began.
+  const clockRide = useRef({ key: '', reached: null as number | null, off: 0 });
+  if (rideLeg && isTransit(rideLeg) && (clockRide.current.key !== busKey || (reached !== null && clockRide.current.reached !== reached)))
+    clockRide.current = { key: busKey, reached, off: now + secondsLeft(rideLeg, reached) * 1000 };
+  const offIn = Math.round((clockRide.current.off - now) / 1000);
+  const stopsLeft = rideLeg && isTransit(rideLeg) && busAt && rideLeg.stopList ? rideLeg.stopList.length - 1 - busAt.reached : null;
   // On foot to the destination: by the clock on the server, by position here while the page is open.
   const lastWalk = currentStep?.kind === 'walk' && currentStep.legIndex === selected!.legs.length - 1;
   const [arrivedAt, setArrivedAt] = useState<string | null>(null);
   if (lastWalk && hint.arrived && arrivedAt !== selected!.id) setArrivedAt(selected!.id);
   if (!guiding && arrivedAt) setArrivedAt(null);
   const arrived = !!arrivedAt && arrivedAt === selected?.id;
+  const rideAhead = (leg: TransitLeg) => {
+    const next = afterRide(selected!, currentStep!.legIndex);
+    const followed = vehicle ? alightRide(leg, vehicle, next) : null;
+    // One stop before, the phone has said it already.
+    return followed ?? (stopsLeft !== null && stopsLeft <= 1 ? null : timedRide(leg, next.walk));
+  };
   const alertFor =
-    rideLeg && isTransit(rideLeg) ? (vehicle ? alightRide(rideLeg, vehicle, afterRide(selected!, currentStep!.legIndex)) : null)
+    rideLeg && isTransit(rideLeg) ? rideAhead(rideLeg)
     : lastWalk && !arrived ? ARRIVE
     : coming;
   const walkLeft = lastWalk ? remainingSeconds(selected!, { legIndex: currentStep.legIndex, kind: 'walk', left: null, stops: 0, position: geo.fix?.position ?? null, elapsed: 0 }) : null;
@@ -226,8 +238,9 @@ export function App() {
     apiBase: TRANSIT_API,
     ready: load.state === 'done' && load.real,
     ride: alertFor,
-    seconds: walkLeft ? Math.round(walkLeft.seconds) : rideLeg && isTransit(rideLeg) ? secondsLeft(rideLeg, reached) : Math.max(0, Math.round(((comingAt || now) - now) / 1000)),
-    better: reached !== null || !!walkLeft?.byPosition,
+    seconds: walkLeft ? Math.round(walkLeft.seconds) : rideLeg && isTransit(rideLeg) ? (isTimed(alertFor) ? offIn - (busAt ? 30 : timedLead(rideLeg)) : secondsLeft(rideLeg, reached)) : Math.max(0, Math.round(((comingAt || now) - now) / 1000)),
+    away: rideLeg && isTransit(rideLeg) && isTimed(alertFor) ? offIn - timedLead(rideLeg) : undefined,
+    better: (reached !== null && !isTimed(alertFor)) || !!walkLeft?.byPosition,
     arrived,
     hold: !!unfinished,
   });

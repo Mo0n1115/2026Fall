@@ -5,8 +5,19 @@ import type { BusPayload } from '../data/realtime/bus';
 import { busesOnLeg, type BusOnLeg } from '../domain/departed';
 import type { LatLng, TransitLeg } from '../domain/types';
 
+interface Props {
+  apiBase: string;
+  leg: TransitLeg;
+  road?: LatLng[][];
+  /** The rider's bus was not found by itself: this is what to do next. */
+  ask?: boolean;
+  /** Stops the rider has come: buses about as far come first. */
+  near?: number;
+  onPick(vehId: string): void;
+}
+
 /** A bus that already left can still be chosen. Asked only on a tap: one arrivals and one position call per route. */
-export function DepartedBus({ apiBase, leg, road, onPick }: { apiBase: string; leg: TransitLeg; road?: LatLng[][]; onPick(vehId: string): void }) {
+export function DepartedBus({ apiBase, leg, road, ask, near, onPick }: Props) {
   const [list, setList] = useState<(BusOnLeg & { route: string; kind?: string | null })[] | 'loading' | 'failed' | null>(null);
   const stops = leg.stopList;
   const stop = leg.busStop;
@@ -32,7 +43,7 @@ export function DepartedBus({ apiBase, leg, road, onPick }: { apiBase: string; l
       );
       const found = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []));
       if (answers.every((a) => a.status === 'rejected')) throw new Error('bus');
-      setList(found.sort((a, b) => a.at - b.at));
+      setList(found.sort((a, b) => (near === undefined ? a.at - b.at : Math.abs(a.at - near) - Math.abs(b.at - near))));
     } catch {
       setList('failed');
     }
@@ -40,9 +51,15 @@ export function DepartedBus({ apiBase, leg, road, onPick }: { apiBase: string; l
 
   return (
     <div className="picker">
-      <button className="row-button" onClick={load} disabled={list === 'loading'}>
-        <Icon name="history" /> {list === null ? '이미 지나간 버스 고르기' : list === 'loading' ? '찾는 중…' : '지나간 버스 다시 찾기'} <Icon name="chevron" size={16} />
-      </button>
+      {ask && list === null ? (
+        <button className="primary" onClick={load}>
+          탄 버스 고르기
+        </button>
+      ) : (
+        <button className="row-button" onClick={load} disabled={list === 'loading'}>
+          <Icon name="history" /> {list === null ? '이미 지나간 버스 고르기' : list === 'loading' ? '찾는 중…' : ask ? '버스 다시 찾기' : '지나간 버스 다시 찾기'} <Icon name="chevron" size={16} />
+        </button>
+      )}
       {list === 'failed' && <p className="muted">버스 위치를 불러오지 못했습니다</p>}
       {Array.isArray(list) && list.length === 0 && <p className="muted">이 구간에서 지나간 버스를 찾지 못했습니다</p>}
       {Array.isArray(list) &&

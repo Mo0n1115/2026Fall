@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterRide, busMessage, alertSupport, alightRide, boardRide, nearStop, secondsLeft } from './rideAlert';
+import { afterRide, busMessage, alertSupport, alightRide, boardRide, isTimed, nearStop, secondsLeft, timedLead, timedRide } from './rideAlert';
 import type { ArrivalSnapshot, Route, TransitLeg, Vehicle } from './types';
 
 const browser = { userAgent: '', touchPoints: 5, standalone: false, push: true, permission: 'default' as const };
@@ -96,4 +96,10 @@ describe('boardRide', () => {
 it('nearStop needs a good position within 200 m', () => {
   const at = (lat: number, accuracy = 20) => nearStop(bus, { position: [lat, 126.97], accuracy });
   expect([at(37.5515), at(37.553), at(37.55, 500), nearStop(bus, null)]).toEqual([true, false, false, false]);
+});
+
+it('a timed ride names no vehicle and comes a stop and a bit ahead', () => {
+  const leg = { ...bus, duration: 1200, stopList: Array.from({ length: 11 }, () => ({ name: '', position: [0, 0] })) } as unknown as TransitLeg;
+  expect(timedRide(leg, 60)).toMatchObject({ goal: 'ALIGHT', kind: 'WALK', place: '', vehicle: '', walk: 60 });
+  expect([isTimed(timedRide(leg, null)), isTimed(null), timedLead(leg)]).toEqual([true, false, 150]);
 });

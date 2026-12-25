@@ -52,7 +52,9 @@ describe('seeBus', () => {
   const see = (message: string, seconds: number | null, goal: 'BOARD' | 'ALIGHT' = 'ALIGHT') =>
     seeBus({ goal, vehicle: '111', told: false }, [{ vehicles: [{ vehId: '9', message: '곧 도착', seconds: 5 }, { vehId: '111', message, seconds }] } as BusRouteArrival], NOW, due);
   it('reads how far the bus is', () => {
-    expect([see('곧 도착', null), see('3분후[1번째 전]', 180), see('1분50초후[2번째 전]', 110), see('5분후[3번째 전]', 300)].map((s) => s.at)).toEqual(['now', 'ready', 'ready', 'near']);
+    expect([see('곧 도착', null), see('3분후[1번째 전]', 180), see('1분50초후[2번째 전]', 110), see('5분후[3번째 전]', 300)].map((s) => s.at)).toEqual(['ready', 'ready', 'near', 'near']); // by the stops, not the time
+    expect(see('곧 도착', null, 'BOARD').at).toBe('now');
+    expect(seeBus({ goal: 'ALIGHT', vehicle: '111', told: true }, [{ vehicles: [{ vehId: '111', message: '곧 도착', seconds: 20 }] } as BusRouteArrival], NOW, due).at).toBe('now');
     expect(see('12분후[9번째 전]', 720)).toEqual({ at: 'far', dueAt: NOW + 720_000 });
   });
   it('takes a bus that is not listed yet as far from where to get off, but as gone from where to get on', () => {
@@ -108,6 +110,14 @@ describe('decide', () => {
     expect(say({ at: 'far' }).keep?.check_at).toBe(NOW + 300_000);
     expect([nextLook('SUBWAY', NOW + 3600_000, NOW), nextLook('BUS', NOW + 3600_000, NOW), nextLook('BUS', NOW + 20_000, NOW), nextLook('BUS', NOW - 1, NOW)].map((t) => t - NOW)).toEqual([300_000, 150_000, 25_000, 60_000]);
   });
+});
+
+it('goes by the expected time when the vehicle is not known, and says that it does', () => {
+  const row = { goal: 'ALIGHT', kind: 'WALK', stop: '안암역', label: '', after: '', walk: 240, misses: 0, lost: false, told: false, near: 0 } as const;
+  const out = decide(row, { at: 'now' }, NOW, NOW);
+  expect(out.say).toEqual({ title: '곧 하차할 시간입니다', body: '예상 시간 기준입니다. 안암역에 가까워졌는지 확인해 주세요.' });
+  expect(out.keep).toMatchObject({ goal: 'ARRIVE', check_at: NOW + 240_000 + 180_000 });
+  expect(decide({ ...row, walk: null }, { at: 'now' }, NOW, NOW).keep).toBeUndefined();
 });
 
 describe('a whole ride', () => {
@@ -191,6 +201,12 @@ describe('handleAlerts', () => {
     expect(p).not.toHaveProperty('seconds');
     await handleAlerts(ask('DELETE', { subscription }), env, f, NOW);
     expect(calls[1]).toMatchObject({ method: 'DELETE', url: `https://abc.supabase.co/rest/v1/ride_alerts?id=eq.${p.id}` });
+  });
+  it('looks at a timed ride just when it is due', async () => {
+    const { calls, f } = world((c) => (c.url.includes('save_ride_alert') ? Response.json(true) : undefined));
+    const timed = { goal: 'ALIGHT', kind: 'WALK', place: '', vehicle: '', stop: '안암역', label: '', after: '', walk: null, before: [], seconds: 600 };
+    expect((await handleAlerts(ask('POST', { subscription, ride: timed }), env, f, NOW)).status).toBe(200);
+    expect((calls[0]!.body as { p: object }).p).toMatchObject({ goal: 'ALIGHT', kind: 'WALK', stop: '안암역', check_at: new Date(NOW + 600_000).toISOString() });
   });
   it('refuses what it cannot follow', async () => {
     const { calls, f } = world(() => undefined);

@@ -98,7 +98,8 @@ function rideHint(leg: TransitLeg, p: Props) {
   if (followed && (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId)) return leg.mode === 'BUS' && p.busFound !== null ? 'found' : 'alight';
   if (leg.mode === 'SUBWAY') return followed ? 'pick' : 'none';
   if (!leg.stopList) return 'none';
-  return !p.geo.active ? 'noGps' : !followed ? 'gps' : p.findingBus ? 'findBus' : 'pickBus';
+  if (followed) return p.findingBus && p.geo.active ? 'findBus' : 'pickBus';
+  return p.geo.active ? 'gps' : 'noGps';
 }
 
 export function GuidePanel(p: Props) {
@@ -133,6 +134,8 @@ export function GuidePanel(p: Props) {
   }
   const left = stops && at ? stops.length - 1 - at.reached : null;
   const lost = !!stops && !at && seen.current.index >= 0;
+  // Asked for only when it could not be found, and while it still helps.
+  const askBus = s.kind === 'ride' && leg.mode === 'BUS' && !!p.apiBase && !!p.alert?.on && !p.busId && (left === null || left > 1) && rideHint(leg, p) === 'pickBus';
   // On a bus the phone itself sees when to get off; said once for each.
   const busLeft = leg.mode === 'BUS' && left !== null && left <= 1 ? left : null;
   const told = useRef('');
@@ -216,6 +219,7 @@ export function GuidePanel(p: Props) {
         )}
 
       {isTransit(leg) && s.kind === 'ride' && <RideAlertRow alert={p.alert} hint={rideHint(leg, p)} />}
+      {askBus && isTransit(leg) && <DepartedBus ask near={at?.reached} road={p.road} key={rideKey} apiBase={p.apiBase} leg={leg} onPick={p.onPickBus} />}
       {p.nearBoarding ? (
         <RideAlertRow alert={p.alert} hint={p.waitingFor ? 'board' : 'wait'} what={p.waitingFor} />
       ) : (
@@ -316,7 +320,7 @@ export function GuidePanel(p: Props) {
                 <Icon name="history" /> 이미 지나간 열차 고르기 <Icon name="chevron" size={16} />
               </button>
             ))}
-          {leg.mode === 'BUS' && p.apiBase && (s.kind === 'board' || !p.busId) && <DepartedBus road={p.road} key={rideKey} apiBase={p.apiBase} leg={leg} onPick={p.onPickBus} />}
+          {leg.mode === 'BUS' && p.apiBase && (s.kind === 'board' || !p.busId) && !askBus && <DepartedBus road={p.road} key={rideKey} apiBase={p.apiBase} leg={leg} onPick={p.onPickBus} />}
           {leg.mode === 'BUS' && p.apiBase && <BusInfo key={`info:${rideKey}`} apiBase={p.apiBase} leg={leg} />}
           {leg.mode === 'SUBWAY' && p.apiBase && <Timetable key={`${p.route.id}:${s.legIndex}`} apiBase={p.apiBase} leg={leg} now={p.now} />}
           {leg.mode === 'SUBWAY' && p.apiBase && <ExitDoors apiBase={p.apiBase} leg={leg} />}
