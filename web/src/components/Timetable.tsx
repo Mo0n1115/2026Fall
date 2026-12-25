@@ -103,7 +103,7 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
             <thead>
               <tr>
                 <th scope="col">시</th>
-                <th scope="col">분 · 행선지</th>
+                <th scope="col">{list.some((d) => d.end) ? '분 · 행선지' : '분'}</th>
               </tr>
             </thead>
             <tbody>
@@ -114,7 +114,7 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
                     {h.times.map((d, i) => (
                       <span key={i} className={`time ${d.past ? 'past' : ''} ${d.next ? 'next' : ''}`}>
                         <b>{d.time.slice(3)}</b>
-                        <small>{d.end ? d.end.replace(/\(.*?\)/, '') : '미상'}</small>
+                        {d.end && <small>{d.end.replace(/\(.*?\)/, '')}</small>}
                       </span>
                     ))}
                   </td>
@@ -124,6 +124,7 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
           </table>
         </div>
       )}
+      {list && list.length > 0 && !list.some((d) => d.end) && <p className="fine">이 노선은 시간표 자료에 행선지가 없어요 · 열차의 행선 표시를 확인하세요</p>}
       <p className="fine">출처: 국토교통부(TAGO) · 실시간 아님 · 임시공휴일·명절은 탭을 직접 골라 주세요</p>
     </div>
   );
