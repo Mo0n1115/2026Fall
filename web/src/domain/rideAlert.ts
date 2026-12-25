@@ -1,6 +1,6 @@
 import { distanceM } from './geo';
 import { endsShort } from './trainChoice';
-import type { ArrivalSnapshot, LatLng, TransitLeg, Vehicle } from './types';
+import { isTransit, type ArrivalSnapshot, type LatLng, type Route, type TransitLeg, type Vehicle } from './types';
 
 /** How this browser can take a push message; anything but `ready` is explained to the user. */
 export type AlertSupport =
@@ -36,22 +36,37 @@ export function alertSupport(b: Browser): AlertSupport {
 
 /** What the server needs to follow a vehicle, see server/alerts.ts. */
 export interface AlertRide {
-  goal: 'BOARD' | 'ALIGHT';
-  kind: 'SUBWAY' | 'BUS';
+  goal: 'BOARD' | 'ALIGHT' | 'ARRIVE';
+  kind: 'SUBWAY' | 'BUS' | 'WALK';
   place: string;
   vehicle: string;
   stop: string;
   label: string;
+  after: string;
+  walk: number | null;
   before: string[];
 }
 
 /** Null when the ride cannot be followed to its end: a bus from or to a stop outside Seoul, or a line without its stations. */
-export function alightRide(leg: TransitLeg, vehicle: string): AlertRide | null {
-  const ride = { goal: 'ALIGHT', vehicle, stop: leg.to.name.slice(0, 40), label: '' } as const;
+export function alightRide(leg: TransitLeg, vehicle: string, next: Pick<AlertRide, 'after' | 'walk'> = { after: '', walk: null }): AlertRide | null {
+  const ride = { goal: 'ALIGHT', vehicle, stop: leg.to.name.slice(0, 40), label: '', ...next } as const;
   if (leg.mode === 'BUS') return leg.alightArsId && leg.busStop?.arsId ? { ...ride, kind: 'BUS', place: leg.alightArsId, before: [] } : null;
   const names = leg.stopNames ?? [];
   return names.length < 2 ? null : { ...ride, kind: 'SUBWAY', place: leg.line, before: names.slice(-3, -1).reverse() };
 }
+
+/** What comes after getting off, in words that name no searched place: those may not be stored. */
+export function afterRide(route: Route, legIndex: number): Pick<AlertRide, 'after' | 'walk'> {
+  const leg = route.legs[legIndex]!, next = route.legs[legIndex + 1], then = route.legs[legIndex + 2];
+  if (!next) return { after: '', walk: null };
+  if (isTransit(next)) return { after: `이어서 갈아탈 곳은 ${next.line}입니다`, walk: null };
+  const exit = isTransit(leg) && leg.exit ? `${leg.exit}번 출구로 나가 ` : '';
+  const to = route.vias?.includes(next.to) ? '경유지' : !then ? '목적지' : isTransit(then) ? (then.mode === 'SUBWAY' ? `${then.line} 타는 곳` : `${then.from.name} 정류장`) : '다음 장소';
+  return { after: `${exit}${to}까지 걸으세요 · 약 ${Math.max(1, Math.round(next.duration / 60))}분`.slice(0, 80), walk: then ? null : Math.round(next.duration) };
+}
+
+/** The walk to the destination. */
+export const ARRIVE: AlertRide = { goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '', stop: '목적지', label: '', after: '', walk: null, before: [] };
 
 const idOf = (v: Vehicle) => v.trainNo ?? v.vehId;
 /** Below this the vehicle is already in sight of the screen, or cannot be caught. */
@@ -68,7 +83,7 @@ export function boardRide(leg: TransitLeg, arriving: ArrivalSnapshot | null | un
   const v = all.find((x) => idOf(x) === previous) ?? all.find((x) => x.arrivalAt - now > TOO_CLOSE_MS);
   if (!v) return null;
   const label = leg.mode === 'BUS' ? `${v.route ?? leg.line}번 버스` : `${leg.line}${v.terminal ? ` ${v.terminal.replace(/행$/, '')}행` : ''} 열차`;
-  return { goal: 'BOARD', kind: leg.mode, place, vehicle: idOf(v)!, stop: leg.from.name.slice(0, 40), label: label.slice(0, 40), before: [] };
+  return { goal: 'BOARD', kind: leg.mode, place, vehicle: idOf(v)!, stop: leg.from.name.slice(0, 40), label: label.slice(0, 40), after: '', walk: null, before: [] };
 }
 
 /** Close enough to the stop to be told about its next vehicle. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateRoutes } from '../data/demo/demoProvider';
 import { DEMO_PLACES } from '../data/demo/places';
-import { buildSteps, initialTracker, matchFix, trackFix } from './guidance';
+import { buildSteps, initialTracker, matchFix, movesOn, trackFix } from './guidance';
 import type { Route } from './types';
 
 const place = (id: string) => DEMO_PLACES.find((p) => p.id === id)!;
@@ -55,5 +55,37 @@ describe('GPS tracking', () => {
     expect(a.offRoute).toBe(false);
     expect(trackFix(transferRoute, steps, 0, a.tracker, far).offRoute).toBe(true);
     expect(trackFix(transferRoute, steps, 6, initialTracker, { position: place('jamsil').position, accuracy: 10 }).arrived).toBe(true);
+  });
+});
+
+describe('movesOn', () => {
+  const steps = buildSteps(transferRoute);
+  const at = (position: readonly [number, number]) => ({ position, accuracy: 10 }) as const;
+  const alight = transferRoute.legs[1]!.to.position;
+  const move = (from: number, advanceTo: number | undefined, fix = at(alight), route = transferRoute) => movesOn(route, steps, from, { advanceTo, tracker: initialTracker }, fix);
+  it('goes to the next step only', () => {
+    expect(move(0, 1)).toBe(true);
+    expect(move(0, 2)).toBe(false);
+    expect(move(0, undefined)).toBe(false);
+  });
+  it('leaves a vehicle at its stop, not on the road before it', () => {
+    const away = (m: number) => at([alight[0] + m / 111_000, alight[1]]);
+    const bus = { ...transferRoute, legs: transferRoute.legs.map((l) => ({ ...l, mode: l.mode === 'SUBWAY' ? 'BUS' : l.mode })) } as Route;
+    expect([20, 200, 400].map((m) => move(2, 3, away(m)))).toEqual([true, true, false]);
+    expect([20, 200].map((m) => move(2, 3, away(m), bus))).toEqual([true, false]);
+  });
+  it('boards when leaving the stop along the line, not when walking up to it', () => {
+    const along = transferRoute.legs[1]!.path, from = transferRoute.legs[1]!.from.position;
+    const run = (...points: (readonly [number, number])[]) => {
+      let t = initialTracker;
+      return points.map((position) => {
+        const s = trackFix(transferRoute, steps, 1, t, at(position));
+        t = s.tracker;
+        return [s.advanceTo, movesOn(transferRoute, steps, 1, s, at(position))];
+      });
+    };
+    const far = along[Math.floor(along.length / 2)]!;
+    expect(run(from, from, far, far)).toEqual([[undefined, false], [undefined, false], [undefined, false], [2, true]]);
+    expect(run(far, far).at(-1)).toEqual([2, false]); // still a suggestion
   });
 });

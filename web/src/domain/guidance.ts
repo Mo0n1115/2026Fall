@@ -92,6 +92,8 @@ export interface Tracker {
   candidate: number | null;
   hits: number;
   offRoute: number;
+  /** Seen at the stop while waiting there. */
+  atStop?: boolean;
 }
 
 export const initialTracker: Tracker = { candidate: null, hits: 0, offRoute: 0 };
@@ -119,8 +121,15 @@ export function trackFix(route: Route, steps: GuideStep[], current: number, trac
     const next = { candidate: null, hits: 0, offRoute: tracker.offRoute + 1 };
     return { tracker: next, offRoute: next.offRoute >= CONFIRMATIONS };
   }
-  const hits = tracker.candidate === match.legIndex ? tracker.hits + 1 : 1;
-  const next = { candidate: match.legIndex, hits, offRoute: 0 };
+  const waiting = steps[current]?.kind === 'board' ? route.legs[currentLeg]! : null;
+  const fromStop = waiting ? distanceM(fix.position, waiting.from.position) : 0;
+  const atStop = tracker.atStop || (!!waiting && fromStop <= (waiting.mode === 'SUBWAY' ? 250 : Math.max(60, fix.accuracy)));
+  // Waiting at a stop and riding from it are the same leg: only the distance tells them apart.
+  const left = waiting && match.legIndex === currentLeg && fromStop > Math.max(300, fix.accuracy * 2);
+  const candidate = waiting && match.legIndex === currentLeg && !left ? null : match.legIndex;
+  const hits = candidate !== null && tracker.candidate === candidate ? tracker.hits + 1 : 1;
+  const next = { candidate, hits, offRoute: 0, ...(atStop ? { atStop } : {}) };
+  if (left && hits >= CONFIRMATIONS) return { tracker: next, advanceTo: current + 1 };
   if (match.legIndex > currentLeg && hits >= CONFIRMATIONS) {
     const leg = route.legs[match.legIndex]!;
     // Away from the boarding point on a transit leg means the user is already riding.
@@ -129,4 +138,19 @@ export function trackFix(route: Route, steps: GuideStep[], current: number, trac
     if (target > current) return { tracker: next, advanceTo: target };
   }
   return { tracker: next };
+}
+
+/**
+ * Whether to go on as suggested without asking. Only to the very next step; onto a vehicle only when the
+ * user was at its stop before, not still walking there along its road; and off it only at its stop: a walk
+ * often leads back along the road the bus came by. Anything else stays a suggestion.
+ */
+export function movesOn(route: Route, steps: GuideStep[], current: number, { advanceTo, tracker }: Suggestion, fix: Fix): boolean {
+  if (advanceTo !== current + 1) return false;
+  const step = steps[current]!;
+  if (step.kind === 'board') return !!tracker.atStop;
+  if (step.kind !== 'ride') return true;
+  const leg = route.legs[step.legIndex]!;
+  // Trains have no position underground; it is back at an exit, some way from the platform.
+  return distanceM(fix.position, leg.to.position) <= (leg.mode === 'SUBWAY' ? 250 : Math.max(60, fix.accuracy));
 }

@@ -40,6 +40,8 @@ interface Props {
   seating: Map<number, SeatingSnapshot | null>;
   now: number;
   geo: { status: GeoStatus; fix: GeoFix | null; active: boolean };
+  /** The step shown before this one came up by itself. */
+  movedFrom: number | null;
   hint: { advanceTo?: number; offRoute?: boolean; arrived?: boolean };
   /** Boarded-train tracking on the current subway ride, if a train was identified. */
   train: { tracking: Tracking; trainNo: string | null };
@@ -191,7 +193,11 @@ export function GuidePanel(p: Props) {
         )}
 
       {isTransit(leg) && s.kind === 'ride' && <RideAlertRow alert={p.alert} hint={!alightRide(leg, '0') ? 'none' : (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId) ? 'alight' : 'pick'} />}
-      {p.nearBoarding && <RideAlertRow alert={p.alert} hint={p.waitingFor ? 'board' : 'wait'} what={p.waitingFor} />}
+      {p.nearBoarding ? (
+        <RideAlertRow alert={p.alert} hint={p.waitingFor ? 'board' : 'wait'} what={p.waitingFor} />
+      ) : (
+        (s.kind === 'walk' || s.kind === 'transfer') && !p.hint.arrived && <RideAlertRow alert={p.alert} hint={next?.kind === 'arrive' ? 'arrive' : 'walk'} />
+      )}
 
       {s.kind === 'ride' && leg.mode === 'SUBWAY' && p.apiBase && !p.train.trainNo && (
         <TrainPicker apiBase={p.apiBase} leg={leg} arrivals={p.arrivals.get(s.legIndex)} onPick={p.onPickTrain} />
@@ -325,6 +331,15 @@ export function GuidePanel(p: Props) {
           </button>
         </div>
       ) : null}
+
+      {p.movedFrom !== null && !p.hint.arrived && !p.hint.offRoute && p.hint.advanceTo === undefined && (
+        <div className="hint" role="status">
+          위치에 맞춰 이 단계로 넘어왔습니다
+          <button className="small" onClick={() => p.onStep(p.movedFrom!)}>
+            되돌리기
+          </button>
+        </div>
+      )}
 
       {next && (
         <p className="guide-next">

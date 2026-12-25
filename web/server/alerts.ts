@@ -8,22 +8,28 @@ import { linePositions, type TrainPosition } from './subwayPosition.js';
 import { pushKeys, pushRequest, type Address } from './webPush.js';
 
 /**
- * Push messages for getting on and off, so they also arrive with the screen off or another app open.
+ * Push messages along the whole trip, so they also arrive with the screen off or another app open:
+ * the vehicle to get on is near, get off after one more stop, where to walk then, and the arrival.
  * The phone sends the vehicle; from then on the server follows it (table `ride_alerts`, woken by the
- * database every 30 seconds while one is due) and says so once, one stop ahead.
+ * database every 30 seconds while one is due). On foot nobody can be followed: a page has no position
+ * with the screen off, so the arrival goes by the walking time.
  */
 export type AlertEnv = SubwayEnv & BusEnv & StoreEnv;
 
 export interface Ride {
-  /** Waiting for it at `stop`, or riding it to `stop`. */
-  goal: 'BOARD' | 'ALIGHT';
-  kind: 'SUBWAY' | 'BUS';
+  /** Waiting for it at `stop`, riding it to `stop`, or walking to the destination. */
+  goal: 'BOARD' | 'ALIGHT' | 'ARRIVE';
+  kind: 'SUBWAY' | 'BUS' | 'WALK';
   /** What is asked about: the station (getting on) or line (getting off), or the number of a Seoul bus stop. */
   place: string;
   vehicle: string;
   stop: string;
   /** Getting on: the vehicle in words, e.g. "4호선 당고개행 열차". */
   label: string;
+  /** Getting off: where to walk then, as a sentence. */
+  after: string;
+  /** Seconds of that walk, when it leads to the destination. */
+  walk: number | null;
   /** Getting off a train: up to two stations before `stop`, nearest first. */
   before: string[];
 }
@@ -35,6 +41,10 @@ interface Row extends Ride {
   due_at: string;
   misses: number;
   lost: boolean;
+  /** Told to get ready to get off. */
+  told: boolean;
+  /** Looks since it was first seen close to the stop. */
+  near: number;
 }
 export interface Message {
   title: string;
@@ -49,6 +59,8 @@ const SOON = 25 * SECOND;
 const STALE = 3 * MINUTE;
 /** About one stop, where only a time is given. */
 const ONE_STOP = 120 * SECOND;
+/** About four minutes of looks: longer than an express train needs between two of its stops. */
+const PASSED = 9;
 /** Of 1,000 a day, which the arrivals on screen need too. */
 const DAILY = 400;
 
@@ -80,8 +92,9 @@ export function seeArrival(ride: Pick<Ride, 'vehicle'>, trains: SubwayTrain[], n
 }
 
 /** A stop lists only the next two buses of each route: one that is not there yet is far from where the rider gets off. */
-export function seeBus(ride: Pick<Ride, 'goal' | 'vehicle'>, routes: BusRouteArrival[], now: number, dueAt: number): Seen {
+export function seeBus(ride: Pick<Row, 'goal' | 'vehicle' | 'told'>, routes: BusRouteArrival[], now: number, dueAt: number): Seen {
   const bus = routes.flatMap((r) => r.vehicles).find((v) => v.vehId === ride.vehicle);
+  if (!bus && ride.told) return { at: 'gone' };
   if (!bus) return { at: ride.goal === 'ALIGHT' && now < dueAt + 5 * MINUTE ? 'far' : 'miss' };
   if (/곧 도착/.test(bus.message)) return { at: 'now' };
   const stops = Number(bus.message.match(/\[(\d+)번째 전\]/)?.[1] ?? NaN);
@@ -98,33 +111,44 @@ export const nextLook = (kind: Ride['kind'], dueAt: number, now: number) =>
 /** What to say and when to look again; without `keep` it is over and forgotten. */
 export interface Outcome {
   say?: Message;
-  keep?: { lost: boolean; misses: number; check_at: number; due_at?: number };
+  keep?: Partial<Pick<Row, 'goal' | 'kind' | 'place' | 'vehicle' | 'lost' | 'told' | 'near' | 'misses'>> & { check_at: number; due_at?: number };
 }
 
-export function decide(row: Pick<Row, 'goal' | 'kind' | 'stop' | 'label' | 'misses' | 'lost'>, seen: Seen, dueAt: number, now: number): Outcome {
-  const { lost } = row;
+export function decide(row: Pick<Row, 'goal' | 'kind' | 'stop' | 'label' | 'after' | 'walk' | 'misses' | 'lost' | 'told' | 'near'>, seen: Seen, dueAt: number, now: number): Outcome {
+  if (row.goal === 'ARRIVE') return { say: { title: '도착할 시간입니다', body: '목적지에 도착했다면 틈에서 안내를 마쳐 주세요' } };
+  const { lost, near } = row;
   const on = row.goal === 'BOARD';
   const where = row.kind === 'SUBWAY' ? `${row.stop.replace(/역$/, '')}역` : `${row.stop} 정류장`;
+  // Off the last vehicle, only the walk to the destination is left.
+  const walking = (more: number) =>
+    row.walk === null ? {} : { keep: { goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '', check_at: now + row.walk * SECOND + more } as const };
   switch (seen.at) {
     case 'ready':
       if (on) return { say: { title: '곧 도착합니다', body: `${row.label} · ${where}에서 탈 준비를 해 주세요` } };
-      return { say: { title: '곧 내릴 곳입니다', body: `한 정거장 뒤 ${where}에서 내리세요` } };
+      if (row.told) return { keep: { misses: 0, check_at: now + SOON } };
+      return { say: { title: '곧 내릴 곳입니다', body: `한 정거장 뒤 ${where}에서 내리세요` }, keep: { told: true, near: near || 1, misses: 0, check_at: now + SOON } };
     case 'now':
-      return { say: on ? { title: '지금 타세요', body: `${row.label} · ${where}에 도착합니다` } : { title: '지금 내리세요', body: `${where}에 도착합니다` } };
+      if (on) return { say: { title: '지금 타세요', body: `${row.label} · ${where}에 도착합니다` } };
+      return { say: { title: '지금 내리세요', body: row.after ? `${where}에 도착합니다. ${row.after}` : `${where}에 도착합니다` }, ...walking(MINUTE) };
     case 'gone':
+      if (row.told) return { ...(row.after ? { say: { title: '이제 걸으세요', body: row.after } } : {}), ...walking(0) };
       return on ? {} : { say: { title: '내릴 곳을 지났을 수 있습니다', body: `${where}을 지났는지 확인해 주세요` } };
     case 'miss': {
       const misses = row.misses + 1;
-      if (misses < 3) return { keep: { lost, misses, check_at: now + SOON } };
+      if (row.told && misses >= 3) return decide(row, { at: 'gone' }, dueAt, now);
+      if (misses < 3) return { keep: { lost, near, misses, check_at: now + SOON } };
       // Silence would be taken for "not there yet".
       const say = lost ? undefined : { title: '차량 위치를 확인하지 못했습니다', body: on ? '승차 알림이 오지 않을 수 있습니다. 도착 안내판을 확인해 주세요.' : `하차 알림이 오지 않을 수 있습니다. ${where}까지 안내 방송을 확인해 주세요.` };
-      return { say, ...(on || misses >= 20 ? {} : { keep: { lost: true, misses, check_at: now + MINUTE } }) };
+      return { say, ...(on || misses >= 20 ? {} : { keep: { lost: true, near, misses, check_at: now + MINUTE } }) };
     }
     case 'near':
-      return { keep: { lost, misses: 0, check_at: now + SOON } };
+      return { keep: { lost, near: near || 1, misses: 0, check_at: now + SOON } };
     case 'far': {
+      // Close before and not now: between stations it does not stop at, or past the stop while it could not be seen.
+      if (near >= PASSED) return decide(row, { at: 'gone' }, dueAt, now);
+      if (near && row.kind === 'SUBWAY') return { keep: { lost, near: near + 1, misses: 0, check_at: now + SOON } };
       const due = seen.dueAt ?? dueAt;
-      return { keep: { lost, misses: 0, check_at: nextLook(row.kind, due, now), ...(seen.dueAt ? { due_at: due } : {}) } };
+      return { keep: { lost, near, misses: 0, check_at: nextLook(row.kind, due, now), ...(seen.dueAt ? { due_at: due } : {}) } };
     }
   }
 }
@@ -145,8 +169,13 @@ export function readAddress(v: unknown): Address | null {
 function readRide(v: unknown): (Ride & { seconds: number }) | null {
   const r = v as Record<string, unknown> | null;
   const text = (x: unknown, most: number): x is string => typeof x === 'string' && x.trim().length > 0 && x.length <= most && !/[\u0000-\u001f]/.test(x);
-  if (!r || !text(r.stop, 40) || (r.goal !== 'BOARD' && r.goal !== 'ALIGHT') || !Number.isFinite(r.seconds) || (r.seconds as number) < 0 || (r.seconds as number) > 4 * 3600) return null;
+  if (!r || !text(r.stop, 40) || !['BOARD', 'ALIGHT', 'ARRIVE'].includes(r.goal as string) || !Number.isFinite(r.seconds) || (r.seconds as number) < 0 || (r.seconds as number) > 4 * 3600) return null;
+  const seconds = r.seconds as number;
+  if (r.goal === 'ARRIVE') return { goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '', stop: r.stop, label: '', after: '', walk: null, before: [], seconds };
   const board = r.goal === 'BOARD';
+  const walk = r.walk ?? null, after = r.after ?? '';
+  if (after !== '' && !text(after, 80)) return null;
+  if (walk !== null && !(Number.isInteger(walk) && (walk as number) >= 0 && (walk as number) <= 4 * 3600)) return null;
   if (board && !text(r.label, 40)) return null;
   const before = !board && Array.isArray(r.before) ? r.before : [];
   if (before.length > 2 || !before.every((b) => text(b, 40))) return null;
@@ -154,7 +183,7 @@ function readRide(v: unknown): (Ride & { seconds: number }) | null {
     r.kind === 'SUBWAY'
       ? typeof r.place === 'string' && /^[가-힣A-Za-z0-9 ()·.,-]{1,30}$/.test(r.place) && /^[A-Za-z0-9]{1,8}$/.test(String(r.vehicle)) && (board || before.length > 0)
       : r.kind === 'BUS' && /^\d{5}$/.test(String(r.place)) && /^\d{5,12}$/.test(String(r.vehicle));
-  return ok ? { goal: r.goal as Ride['goal'], kind: r.kind as Ride['kind'], place: r.place as string, vehicle: String(r.vehicle), stop: r.stop, label: board ? (r.label as string) : '', before: before as string[], seconds: r.seconds as number } : null;
+  return ok ? { goal: r.goal as Ride['goal'], kind: r.kind as Ride['kind'], place: r.place as string, vehicle: String(r.vehicle), stop: r.stop, label: board ? (r.label as string) : '', after: board ? '' : (after as string), walk: board ? null : (walk as number | null), before: before as string[], seconds } : null;
 }
 
 const SITE = 'https://teum.m0on1115.com';
@@ -214,7 +243,7 @@ export async function handleAlerts(request: Request, env: AlertEnv, f: typeof fe
       return json({ ok: true });
     }
     if (q!.test === true) {
-      const sent = await push(to, { title: '승하차 알림을 켰습니다', body: '타기 전과 내리기 한 정거장 전에 알려 드립니다' }, s.secret, f);
+      const sent = await push(to, { title: '길 안내 알림을 켰습니다', body: '타기 전, 내리기 전, 걸을 때와 도착할 때 알려 드립니다' }, s.secret, f);
       return sent === 'sent' ? json({ ok: true }) : json({ error: 'push-failed' }, 502);
     }
     const ride = readRide(q!.ride);
@@ -222,7 +251,7 @@ export async function handleAlerts(request: Request, env: AlertEnv, f: typeof fe
     const { seconds, ...what } = ride;
     const due = now + seconds * SECOND;
     const saved = await db(s, f, 'rpc/save_ride_alert', 'POST', {
-      p: { id: idOf(to.endpoint), ...to, ...what, due_at: iso(due), check_at: iso(nextLook(ride.kind, due, now)), expires_at: iso(due + 40 * MINUTE) },
+      p: { id: idOf(to.endpoint), ...to, ...what, due_at: iso(due), check_at: iso(ride.goal === 'ARRIVE' ? due : nextLook(ride.kind, due, now)), expires_at: iso(due + 40 * MINUTE) },
     });
     return saved === true ? json({ ok: true }) : json({ error: 'busy' }, 503);
   } catch {
@@ -274,6 +303,7 @@ export async function handleTick(request: Request, env: AlertEnv, f: typeof fetc
 /** Asks the source once; a failure or a used-up share of the daily limit counts as "not seen". */
 async function look(first: Row, env: AlertEnv, s: Settings, f: typeof fetch): Promise<(row: Row, now: number, dueAt: number) => Seen> {
   const miss = (): Seen => ({ at: 'miss' });
+  if (first.kind === 'WALK') return () => ({ at: 'now' }); // its time has come
   const slow: typeof fetch = (url, init) => f(url, { ...init, signal: AbortSignal.timeout(6000) });
   const key = (first.kind === 'SUBWAY' ? env.SEOUL_SUBWAY_API_KEY : env.DATA_GO_KR_API_KEY)?.trim();
   try {

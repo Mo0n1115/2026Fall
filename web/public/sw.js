@@ -11,7 +11,7 @@ self.addEventListener('push', (e) => {
   }
   // Safari stops the messages of a site that stays silent, so something is always shown.
   e.waitUntil(
-    self.registration.showNotification(m.title || '승하차 알림', {
+    self.registration.showNotification(m.title || '길 안내 알림', {
       body: m.body || '틈에서 안내를 확인해 주세요',
       icon: '/icon-192.png',
       tag: 'teum-ride',

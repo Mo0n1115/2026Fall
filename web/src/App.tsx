@@ -24,7 +24,7 @@ import { createDemoProvider } from './data/demo/demoProvider';
 import { createOdsayProvider, TRANSIT_API } from './data/odsay/odsayProvider';
 import { isTransit } from './domain/types';
 import { currentLocationPlace } from './data/provider';
-import { buildSteps, initialTracker, trackFix, type Suggestion, type Tracker } from './domain/guidance';
+import { buildSteps, initialTracker, movesOn, trackFix, type Suggestion, type Tracker } from './domain/guidance';
 import { isLater } from './domain/departure';
 import { recommend } from './domain/recommend';
 import type { Place, Route, TransitLeg } from './domain/types';
@@ -32,7 +32,8 @@ import { useGeolocation } from './hooks/useGeolocation';
 import { diagnoseKakao, loadKakao, searchKakaoPlaces } from './map/kakao';
 import { kakaoTransitLink } from './map/links';
 import { alertsOn, useRideAlert } from './hooks/useRideAlert';
-import { alightRide, boardRide, nearStop, secondsLeft, type AlertRide } from './domain/rideAlert';
+import { remainingSeconds } from './domain/eta';
+import { afterRide, alightRide, ARRIVE, boardRide, nearStop, secondsLeft, type AlertRide } from './domain/rideAlert';
 import { RideAlertRow } from './components/RideAlertRow';
 import { useNow } from './hooks/useNow';
 import { useSignals } from './hooks/useSignals';
@@ -191,13 +192,24 @@ export function App() {
   const coming = !boardLeg ? null : arrivals.get(boardAt!) ? boardRide(boardLeg, arrivals.get(boardAt!), before?.vehicle ?? null, now) : before;
   if (boardLeg && coming) awaited.current = { leg: boardLeg, ride: coming };
   const comingAt = coming ? arrivals.get(boardAt!)?.vehicles.find((v) => (v.trainNo ?? v.vehId) === coming.vehicle)?.arrivalAt : undefined;
-  const alertFor = rideLeg && isTransit(rideLeg) ? (vehicle ? alightRide(rideLeg, vehicle) : null) : coming;
+  // On foot to the destination: by the clock on the server, by position here while the page is open.
+  const lastWalk = currentStep?.kind === 'walk' && currentStep.legIndex === selected!.legs.length - 1;
+  const [arrivedAt, setArrivedAt] = useState<string | null>(null);
+  if (lastWalk && hint.arrived && arrivedAt !== selected!.id) setArrivedAt(selected!.id);
+  if (!guiding && arrivedAt) setArrivedAt(null);
+  const arrived = !!arrivedAt && arrivedAt === selected?.id;
+  const alertFor =
+    rideLeg && isTransit(rideLeg) ? (vehicle ? alightRide(rideLeg, vehicle, afterRide(selected!, currentStep!.legIndex)) : null)
+    : lastWalk && !arrived ? ARRIVE
+    : coming;
+  const walkLeft = lastWalk ? remainingSeconds(selected!, { legIndex: currentStep.legIndex, kind: 'walk', left: null, stops: 0, position: geo.fix?.position ?? null, elapsed: 0 }) : null;
   const rideAlert = useRideAlert({
     apiBase: TRANSIT_API,
     ready: load.state === 'done' && load.real,
     ride: alertFor,
-    seconds: rideLeg && isTransit(rideLeg) ? secondsLeft(rideLeg, reached) : Math.max(0, Math.round(((comingAt || now) - now) / 1000)),
-    better: reached !== null,
+    seconds: walkLeft ? Math.round(walkLeft.seconds) : rideLeg && isTransit(rideLeg) ? secondsLeft(rideLeg, reached) : Math.max(0, Math.round(((comingAt || now) - now) / 1000)),
+    better: reached !== null || !!walkLeft?.byPosition,
+    arrived,
     hold: !!unfinished,
   });
 
@@ -344,7 +356,12 @@ export function App() {
       const same = routes.find((r) => routeKey(r) === back.route);
       if (same) {
         setSelectedId(same.id);
-        return startGuide(Math.min(back.step, buildSteps(same).length - 1));
+        const list = buildSteps(same), step = Math.min(back.step, list.length - 1), { kind, legIndex } = list[step]!;
+        if (kind === 'ride' && typeof back.vehicle === 'string') {
+          if (same.legs[legIndex]!.mode === 'SUBWAY') setTrainLock({ legIndex, trainNo: back.vehicle });
+          else setBusLock({ key: `${same.id}:${legIndex}`, vehId: back.vehicle });
+        }
+        return startGuide(step);
       }
       setUnfinished(null);
       storeUnfinished(null);
@@ -368,8 +385,15 @@ export function App() {
     if (!guiding || !geo.fix || !selected) return;
     const s = trackFix(guideRoute ?? selected, steps, guideStep, tracker.current, geo.fix);
     tracker.current = s.tracker;
+    if (!s.offRoute && !s.arrived && guideStep >= furthest.current && movesOn(selected, steps, guideStep, s, geo.fix)) return moveOn();
     setHint({ advanceTo: s.advanceTo, offRoute: s.offRoute, arrived: s.arrived });
   }, [geo.fix]); // eslint-disable-line
+
+  // Underground the train tells instead: it has left the station to get off at.
+  const trainGone = tracking.state === 'ok' && tracking.progress.kind === 'elsewhere' && !!tracking.progress.passed;
+  useEffect(() => {
+    if (trainGone && rideLeg && guideStep !== null && guideStep >= furthest.current) moveOn();
+  }, [trainGone]); // eslint-disable-line
 
   // Map padding follows the panel so routes are never hidden under it.
   useLayoutEffect(() => {
@@ -408,7 +432,17 @@ export function App() {
     storePanel(use, share);
   });
 
+  // Steps change by themselves only ahead of the furthest one shown: going back by hand stays so.
+  const furthest = useRef(0);
+  const [movedFrom, setMovedFrom] = useState<number | null>(null);
+  const moveOn = () => {
+    goStep(guideStep! + 1);
+    setMovedFrom(guideStep);
+    navigator.vibrate?.(60);
+  };
   const startGuide = (at = 0) => {
+    furthest.current = at;
+    setMovedFrom(null);
     tracker.current = initialTracker;
     setHint({});
     setGuideStep(at);
@@ -430,6 +464,8 @@ export function App() {
   const goStep = (i: number) => {
     const target = Math.max(0, Math.min(steps.length - 1, i));
     setGuideStep(target);
+    furthest.current = Math.max(furthest.current, target);
+    setMovedFrom(null);
     tracker.current = initialTracker;
     setHint({});
     setFollow(false);
@@ -453,10 +489,10 @@ export function App() {
     if (!guiding || !search || !selected) return;
     const places = [search.origin, ...search.vias, search.destination];
     storeUnfinished(
-      { places: places.map(toSaved), preference, route: routeKey(selected), step: guideStep, steps: steps.length, at: Date.now() },
+      { places: places.map(toSaved), preference, route: routeKey(selected), step: guideStep, steps: steps.length, at: Date.now(), ...(vehicle ? { vehicle } : {}) },
       places.find((p) => p.id === 'current')?.position,
     );
-  }, [guiding, search, selected, guideStep, steps, preference]);
+  }, [guiding, search, selected, guideStep, steps, preference, vehicle]);
 
   const showing = load.state === 'done';
   // A new screen or step starts at its top.
@@ -506,7 +542,7 @@ export function App() {
         <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’에서 확인해 주세요.</li>
         <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
         <li>좌석은 노약자석과 임산부석을 뺀 일반석 기준입니다. 앉을 수 있다고 보장하지는 않습니다.</li>
-        <li>현재 위치에서 출발하면, 끊긴 안내를 이어갈 수 있도록 출발한 위치를 안내하는 동안에만 이 탭에 보관합니다. 안내를 끝내거나 탭을 닫으면 지웁니다. 그 밖의 위치는 저장하지 않습니다. 4호선 칸 추천(베타)은 추천이 한 칸에 몰리지 않도록, 타는 역과 방향, 10분 단위 시각별로 칸마다 안내한 횟수만 서버에 기록합니다. 누가 어디로 가는지는 저장하지 않고, 기록한 횟수는 탑승 시각 한 시간 뒤부터 지웁니다. 승하차 알림을 켜면 알림을 받을 브라우저 주소와 탈 차량 또는 탄 차량, 타거나 내릴 정류장 이름을 서버에 저장하고, 알림을 보내거나 안내를 마치면 지웁니다. 알림은 Google, Apple, Mozilla, Microsoft의 알림 서비스를 거쳐 암호화해 보냅니다. 최근 검색과 하던 안내(검색어, 장소 ID, 단계)는 이 기기에만 저장합니다. ‘모두 지우기’와 ‘안내 종료’로 지울 수 있습니다. 최근 검색과 저장한 경로의 장소 이름은 저장하지 않아서, 화면에 보일 때 검색어로 다시 찾습니다. 회원가입하면 아이디와 비밀번호(복원할 수 없게 변환한 값), 연결한 카카오 회원번호와 Google 계정 번호를 저장합니다. 비밀번호 찾기용 이메일을 넣으면 그 주소도 저장하고, 메일은 Resend를 통해 보냅니다. 경로를 저장하면 경로 이름과 장소 검색어, 장소 ID를 저장합니다. 모두 ‘계정 삭제’로 지울 수 있습니다. 경로와 보행 길을 찾을 때는 출발지와 도착지 좌표를, 안내 중 걷는 단계에서는 신호를 조회하려고 앞쪽 횡단보도 좌표를 서버로 보냅니다. 지도와 장소 검색을 쓰면 보이는 영역과 검색 기준점이 카카오에 전달됩니다. 카카오맵을 쓸 수 없을 때는 OpenStreetMap에 전달됩니다.</li>
+        <li>현재 위치에서 출발하면, 끊긴 안내를 이어갈 수 있도록 출발한 위치를 안내하는 동안에만 이 탭에 보관합니다. 안내를 끝내거나 탭을 닫으면 지웁니다. 그 밖의 위치는 저장하지 않습니다. 4호선 칸 추천(베타)은 추천이 한 칸에 몰리지 않도록, 타는 역과 방향, 10분 단위 시각별로 칸마다 안내한 횟수만 서버에 기록합니다. 누가 어디로 가는지는 저장하지 않고, 기록한 횟수는 탑승 시각 한 시간 뒤부터 지웁니다. 길 안내 알림을 켜면 알림을 받을 브라우저 주소와 탈 차량 또는 탄 차량, 타거나 내릴 정류장 이름, 내린 뒤 걸을 방향을 서버에 저장하고, 알림을 보내거나 안내를 마치면 지웁니다. 알림은 Google, Apple, Mozilla, Microsoft의 알림 서비스를 거쳐 암호화해 보냅니다. 최근 검색과 하던 안내(검색어, 장소 ID, 단계)는 이 기기에만 저장합니다. ‘모두 지우기’와 ‘안내 종료’로 지울 수 있습니다. 최근 검색과 저장한 경로의 장소 이름은 저장하지 않아서, 화면에 보일 때 검색어로 다시 찾습니다. 회원가입하면 아이디와 비밀번호(복원할 수 없게 변환한 값), 연결한 카카오 회원번호와 Google 계정 번호를 저장합니다. 비밀번호 찾기용 이메일을 넣으면 그 주소도 저장하고, 메일은 Resend를 통해 보냅니다. 경로를 저장하면 경로 이름과 장소 검색어, 장소 ID를 저장합니다. 모두 ‘계정 삭제’로 지울 수 있습니다. 경로와 보행 길을 찾을 때는 출발지와 도착지 좌표를, 안내 중 걷는 단계에서는 신호를 조회하려고 앞쪽 횡단보도 좌표를 서버로 보냅니다. 지도와 장소 검색을 쓰면 보이는 영역과 검색 기준점이 카카오에 전달됩니다. 카카오맵을 쓸 수 없을 때는 OpenStreetMap에 전달됩니다.</li>
       </ul>
     </details>
   );
@@ -646,6 +682,7 @@ export function App() {
                 if (currentStep.kind === 'board') goStep(guideStep! + 1);
               }}
               onStep={goStep}
+              movedFrom={movedFrom}
               alert={realRoutes ? rideAlert : null}
               waitingFor={coming?.label ?? null}
               nearBoarding={boardAt !== null}

@@ -56,6 +56,8 @@ interface Options {
   seconds: number;
   /** `seconds` now comes from the vehicle's own position. */
   better: boolean;
+  /** The phone's position shows that the user is there. */
+  arrived: boolean;
   /** A guidance was cut off, so its ride is not over yet. */
   hold: boolean;
 }
@@ -64,7 +66,7 @@ interface Options {
  * The alerts of this device: asks for permission, and tells the server which train or bus to follow
  * while `ride` is set. Without a server that can send them there is nothing.
  */
-export function useRideAlert({ apiBase, ready, ride, seconds, better, hold }: Options): RideAlert | null {
+export function useRideAlert({ apiBase, ready, ride, seconds, better, arrived, hold }: Options): RideAlert | null {
   const [state, setState] = useState<AlertSupport>(support);
   const [on, setOn] = useState(() => stored(ON) && support() === 'ready' && Notification.permission === 'granted');
   const [key, setKey] = useState<Uint8Array | null>(null);
@@ -154,6 +156,11 @@ export function useRideAlert({ apiBase, ready, ride, seconds, better, hold }: Op
 
   // Sent once when a vehicle is chosen, and once more when its position gives a better estimate.
   const id = on && ride ? JSON.stringify(ride) : null;
+  // A position lost again must not send the ride once more with a worse estimate.
+  const known = useRef<string | null>(null);
+  if (known.current !== id) known.current = null;
+  if (id && better) known.current = id;
+  const placed = known.current !== null;
   const left = useRef(seconds);
   left.current = seconds;
   useEffect(() => {
@@ -188,7 +195,16 @@ export function useRideAlert({ apiBase, ready, ride, seconds, better, hold }: Op
     return () => {
       live = false;
     };
-  }, [apiBase, id, better, hold, next, send]);
+  }, [apiBase, id, placed, hold, next, send]);
+
+  // Seen by the phone itself, so said at once and without the server.
+  useEffect(() => {
+    if (!on || !arrived) return;
+    void navigator.serviceWorker
+      .getRegistration('/sw.js')
+      .then((r) => r?.showNotification('목적지에 도착했습니다', { body: '틈에서 안내를 마쳐 주세요', icon: '/icon-192.png', tag: 'teum-ride', lang: 'ko' }))
+      .catch(() => {});
+  }, [on, arrived]);
 
   // Without a key the server has no alerts, and nothing is offered.
   return key ? { support: state, on, following: !!id && following === id, busy, problem, turnOn: () => void turnOn(), turnOff } : null;
