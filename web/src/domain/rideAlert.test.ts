@@ -45,6 +45,10 @@ describe('alightRide', () => {
     expect(alightRide({ ...bus, alightArsId: undefined }, '111')).toBeNull();
   });
   it('counts the time left by the stations still to go', () => expect([secondsLeft(subway, null), secondsLeft(subway, 3)]).toEqual([600, 150]));
+  it('counts it by the stops of a bus, which has no list of names', () => {
+    const stop = { name: 's', position: [37.5, 127] as [number, number] };
+    expect(secondsLeft({ ...subway, mode: 'BUS', stopNames: undefined, stopList: Array(5).fill(stop) }, 3)).toBe(150);
+  });
 });
 
 it('says when to get off a bus by the stops left', () => {

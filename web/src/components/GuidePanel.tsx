@@ -61,6 +61,9 @@ interface Props {
   busId: string | null;
   onPickBus(vehId: string): void;
   onForgetBus(): void;
+  /** Number plate of the bus, when it was found by position. */
+  busFound: string | null;
+  findingBus: boolean;
   onStep(i: number): void;
   onToggleGps(): void;
   alert: RideAlert | null;
@@ -89,10 +92,10 @@ function GpsLine({ geo, now }: { geo: Props['geo']; now: number }) {
 
 function rideHint(leg: TransitLeg, p: Props) {
   const followed = !!alightRide(leg, '0');
-  if (followed && (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId)) return 'alight';
+  if (followed && (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId)) return leg.mode === 'BUS' && p.busFound !== null ? 'found' : 'alight';
   if (leg.mode === 'SUBWAY') return followed ? 'pick' : 'none';
   if (!leg.stopList) return 'none';
-  return !p.geo.active ? 'noGps' : followed ? 'pickBus' : 'gps';
+  return !p.geo.active ? 'noGps' : !followed ? 'gps' : p.findingBus ? 'findBus' : 'pickBus';
 }
 
 export function GuidePanel(p: Props) {
@@ -222,6 +225,7 @@ export function GuidePanel(p: Props) {
 
       {stops && leg.mode === 'BUS' && p.busId && (
         <p className="fine">
+          {p.busFound !== null && <b>탄 버스를 찾았습니다{p.busFound && ` · ${p.busFound}`}<br /></b>}
           {byBus ? '고른 버스의 위치로 안내하고 있습니다' : at ? '휴대폰 위치로 안내하고 있습니다' : '고른 버스의 위치를 아직 받지 못했습니다'}{' '}
           <button className="ghost small" onClick={p.onForgetBus}>
             버스 선택 취소

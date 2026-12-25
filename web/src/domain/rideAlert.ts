@@ -104,6 +104,7 @@ export const nearStop = (leg: TransitLeg, at: { position: LatLng; accuracy: numb
 
 /** Seconds left of the ride, by the stops still to go when they are known. */
 export const secondsLeft = (leg: TransitLeg, reached: number | null) => {
-  const all = (leg.stopNames?.length ?? 0) - 1;
+  // Station names are kept for subways only; buses have the list with positions.
+  const all = (leg.stopNames?.length ?? leg.stopList?.length ?? 0) - 1;
   return Math.round(reached === null || all < 1 ? leg.duration : (leg.duration * Math.max(0, all - reached)) / all);
 };

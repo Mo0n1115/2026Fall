@@ -33,6 +33,8 @@ import { diagnoseKakao, loadKakao, searchKakaoPlaces } from './map/kakao';
 import { kakaoTransitLink } from './map/links';
 import { alertsOn, useRideAlert } from './hooks/useRideAlert';
 import { remainingSeconds } from './domain/eta';
+import { useBusMatch } from './hooks/useBusMatch';
+import { gpsStop } from './domain/stopProgress';
 import { afterRide, alightRide, ARRIVE, boardRide, nearStop, secondsLeft, type AlertRide } from './domain/rideAlert';
 import { RideAlertRow } from './components/RideAlertRow';
 import { useNow } from './hooks/useNow';
@@ -183,9 +185,20 @@ export function App() {
       ? signalReasons(askedPoints, { ...signalData, asked: stepCrossings, lights: pathLights, now }, signalData.failed)
       : [];
 
+  // The bus the user is on, found by riding along with it. Only when an alert needs it, and not again after it was refused.
+  const [busFound, setBusFound] = useState<{ key: string; plate: string } | null>(null);
+  const [busRefused, setBusRefused] = useState('');
+  const findBus = rideLeg?.mode === 'BUS' && alertsOn() && busLock?.key !== busKey && busRefused !== busKey && alightRide(rideLeg, '0') ? busKey : null;
+  const findingBus = useBusMatch(load.state === 'done' && load.real ? TRANSIT_API : '', findBus, (rideLeg as TransitLeg | undefined)?.busStop?.routeIds ?? [], geo.active ? geo.fix : null, (bus) => {
+    setBusLock({ key: busKey, vehId: bus.vehId });
+    setBusFound({ key: busKey, plate: bus.plate });
+  });
+
   // Alerts that also arrive with the screen off: for the vehicle the user is on, or the next one at the stop.
   const vehicle = lockedTrain ?? (rideLeg?.mode === 'BUS' && busLock?.key === busKey ? busLock.vehId : null);
-  const reached = lockedTrain && tracking.state === 'ok' && 'reached' in tracking.progress ? tracking.progress.reached : null;
+  // A bus may be chosen halfway: the server has to know how far it still is.
+  const busAt = rideLeg?.mode === 'BUS' && rideLeg.stopList && geo.active && geo.fix ? gpsStop(rideLeg.stopList, geo.fix, now) : null;
+  const reached = lockedTrain && tracking.state === 'ok' && 'reached' in tracking.progress ? tracking.progress.reached : (busAt?.reached ?? null);
   const awaited = useRef<{ leg: TransitLeg; ride: AlertRide } | null>(null);
   const before = awaited.current?.leg === boardLeg ? (awaited.current?.ride ?? null) : null;
   // A failed refresh says nothing about the vehicle: it is still awaited.
@@ -458,6 +471,8 @@ export function App() {
     setGuideStep(null);
     setTrainLock(null);
     setBusLock(null);
+    setBusFound(null);
+    setBusRefused('');
     setHint({});
     setFollow(false);
     geo.stop();
@@ -676,9 +691,15 @@ export function App() {
               }}
               onForgetTrain={() => setTrainLock(null)}
               busId={busLock?.key === busKey ? busLock.vehId : null}
-              onForgetBus={() => setBusLock(null)}
+              onForgetBus={() => {
+                setBusLock(null);
+                setBusRefused(busKey);
+              }}
+              busFound={busFound?.key === busKey ? busFound.plate : null}
+              findingBus={findingBus}
               onPickBus={(vehId) => {
                 if (!currentStep) return;
+                setBusFound(null);
                 setBusLock({ key: busKey, vehId });
                 if (currentStep.kind === 'board') goStep(guideStep! + 1);
               }}
