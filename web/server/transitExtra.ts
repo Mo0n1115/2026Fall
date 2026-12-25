@@ -70,7 +70,7 @@ async function seoulTimes(env: StoreEnv, line: string, name: string, day: string
   const [row] = res?.ok ? ((await res.json()) as { times: string }[]) : [];
   return (row?.times.split(';') ?? []).map((entry) => {
     const [time, end, express] = entry.split(',');
-    return { depTime: `${time}00`, endSubwayStationNm: express ? `${end} 급행` : end };
+    return { depTime: `${time}00`, endSubwayStationNm: express ? `급행 ${end}` : end };
   });
 }
 

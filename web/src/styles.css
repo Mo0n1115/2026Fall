@@ -414,6 +414,9 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .times.grid tbody th { width: auto; }
 .times.grid th, .times.grid td { padding: 5px 3px; }
 .times.grid .today { background: var(--fast-soft); }
-.times.grid td .time { display: flex; align-items: baseline; justify-content: flex-start; gap: 3px; min-width: 0; padding: 1px 3px; }
+.times.grid td .time { display: inline-grid; vertical-align: top; justify-items: center; min-width: 30px; max-width: 100%; padding: 1px 2px; }
 .times.grid td .time b { font-size: 14px; }
-.times.grid td .time small { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.times.grid td .time small { font-size: 9px; line-height: 1.2; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.times td .time.express:not(.next) b, .express-mark { color: #c4151c; }
+.times td .time.next.express { background: #c4151c; }
+.times.grid tbody th { position: sticky; top: 30px; background: var(--surface); }

@@ -91,3 +91,13 @@ export function byHourAndDay(lists: Departure[][], today: number, minute: number
   const hours = [...new Set(days.flatMap((d) => d.map((r) => r.hour)))].sort((a, b) => a - b);
   return hours.map((hour) => ({ hour, days: days.map((d) => d.find((r) => r.hour === hour)?.times ?? []) }));
 }
+
+/** A departure's destination apart from the express mark and TAGO's subtitle. */
+export const endName = (d: Departure) => d.end.replace(/^급행 /, '').replace(/\(.*?\)/, '');
+
+/** Where most trains of a table go: named once under it instead of on every departure. */
+export function usualEnd(list: Departure[]): string {
+  const count = new Map<string, number>();
+  for (const d of list) if (d.end) count.set(endName(d), (count.get(endName(d)) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}

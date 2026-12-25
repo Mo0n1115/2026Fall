@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { byHourAndDay, departures, findStationId, searchName, serviceNow, type DayKind, type Departure } from '../domain/timetable';
+import { byHourAndDay, departures, endName, findStationId, usualEnd, searchName, serviceNow, type DayKind, type Departure } from '../domain/timetable';
 import type { TransitLeg } from '../domain/types';
 
 const DAYS: [DayKind, string, string][] = [['weekday', '01', '평일'], ['saturday', '02', '토'], ['holiday', '03', '일·공휴일']];
@@ -20,30 +20,41 @@ async function rows(url: string): Promise<Record<string, unknown>[]> {
   return hit as Promise<Record<string, unknown>[]>;
 }
 
-async function load(apiBase: string, leg: TransitLeg, day: string, way: string): Promise<Departure[] | 'no-station'> {
+/** `own` collects whether Seoul Metro's table answered, for the source line. */
+async function load(apiBase: string, leg: TransitLeg, day: string, way: string, sources: Set<string>): Promise<Departure[] | 'no-station'> {
   // Lines 1–9 come from Seoul Metro's own table, which names every destination; others from TAGO.
   const seoul = /^(?:수도권\s*)?([1-9])호선/.exec(leg.line)?.[1];
   if (seoul) {
     const own = await rows(`${apiBase}/timetable?line=${seoul}&name=${encodeURIComponent(searchName(leg.from.name))}&day=${day}&dir=${way}`).catch(() => []);
-    if (own.length) return departures(own);
+    if (own.length) {
+      sources.add('서울교통공사(2026-09-01 기준)');
+      return departures(own);
+    }
   }
   const found = await rows(`${apiBase}/timetable?station=${encodeURIComponent(searchName(leg.from.name))}`);
   const id = findStationId(found, leg.from.name, leg.line);
-  if (id) return departures(await rows(`${apiBase}/timetable?stationId=${id}&day=${day}&dir=${way}`));
+  if (id) {
+    sources.add('국토교통부(TAGO)');
+    return departures(await rows(`${apiBase}/timetable?stationId=${id}&day=${day}&dir=${way}`));
+  }
   return 'no-station';
 }
 
 /** Opens the table at the next departure, without moving the panel around it. */
 const showNext = (box: HTMLDivElement | null) => {
   const next = box?.querySelector<HTMLElement>('.time.next');
-  if (box && next) box.scrollTop = next.closest('tr')!.offsetTop - 30;
+  if (!box || !next) return;
+  // To the top of the hour, so the three days start level; to the departure itself only if that hides it.
+  const row = next.closest('tr')!.getBoundingClientRect().top;
+  const at = next.getBoundingClientRect().top;
+  box.scrollTop += (at - row < 200 ? row : at) - box.getBoundingClientRect().top - 30;
 };
 
 /** The boarding station's timetable, fetched only when opened: hours down, days across. */
 export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: TransitLeg; now: number }) {
   const [open, setOpen] = useState(false);
   const [way, setWay] = useState<'U' | 'D'>(leg.wayCode === 2 ? 'D' : 'U');
-  const [state, setState] = useState<{ key: string; lists?: Departure[][] | 'no-station' | 'failed' }>({ key: '' });
+  const [state, setState] = useState<{ key: string; lists?: Departure[][] | 'no-station' | 'failed'; source?: string }>({ key: '' });
   const today = serviceNow(now);
   const keyOf = (w: string) => `${leg.line}:${leg.from.name}:${w}`;
 
@@ -52,10 +63,11 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
     setOpen(true);
     setWay(w);
     setState({ key: k });
-    Promise.all(DAYS.map(([, code]) => load(apiBase, leg, code, w)))
+    const sources = new Set<string>();
+    Promise.all(DAYS.map(([, code]) => load(apiBase, leg, code, w, sources)))
       .then((all) => (all.some((l) => l === 'no-station') ? ('no-station' as const) : (all as Departure[][])))
       .catch(() => 'failed' as const)
-      .then((lists) => setState((s) => (s.key === k ? { key: k, lists } : s)));
+      .then((lists) => setState((s) => (s.key === k ? { key: k, lists, source: [...sources].join(', ') } : s)));
   };
 
   if (!open || state.key !== keyOf(way))
@@ -67,6 +79,7 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
   const lists = Array.isArray(state.lists) ? state.lists : null;
   const todayColumn = DAYS.findIndex(([k]) => k === today.day);
   const unnamed = !!lists && lists.some((l) => l.length > 0) && !lists.flat().some((d) => d.end);
+  const usual = usualEnd(lists?.flat() ?? []);
   return (
     <div className="timetable">
       <p className="timetable-head">
@@ -117,9 +130,13 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
                   {row.days.map((times, column) => (
                     <td key={column} className={column === todayColumn ? 'today' : ''}>
                       {times.map((d, i) => (
-                        <span key={i} className={`time ${d.past ? 'past' : ''} ${d.next ? 'next' : ''}`}>
+                        <span key={i} className={`time ${d.past ? 'past' : ''} ${d.next ? 'next' : ''} ${d.end.startsWith('급행 ') ? 'express' : ''}`}>
                           <b>{d.time.slice(3)}</b>
-                          {d.end && <small>{d.end.replace(/\(.*?\)/, '')}</small>}
+                          {d.end && endName(d) !== usual && <small>{endName(d)}</small>}
+                          <span className="sr-only">
+                            {d.end.startsWith('급행 ') ? ' 급행' : ''}
+                            {d.end && endName(d) === usual ? ` ${usual}행` : ''}
+                          </span>
                         </span>
                       ))}
                     </td>
@@ -130,8 +147,13 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
           </table>
         </div>
       )}
+      {usual && (
+        <p className="fine">
+          행선지 표시가 없으면 <b>{usual}</b>행{lists!.flat().some((d) => d.end.startsWith('급행 ')) && <> · <b className="express-mark">빨간 숫자</b>는 급행</>}
+        </p>
+      )}
       {unnamed && <p className="fine">이 노선은 시간표 자료에 행선지가 없어요 · 열차의 행선 표시를 확인하세요</p>}
-      <p className="fine">출처: 1~9호선 서울교통공사(2026-09-01 기준), 그 밖 국토교통부(TAGO) · 실시간 아님 · 임시공휴일·명절은 일·공휴일 열을 보세요</p>
+      <p className="fine">{state.source && `출처: ${state.source} · `}실시간 아님 · 임시공휴일·명절은 일·공휴일 열을 보세요</p>
     </div>
   );
 }

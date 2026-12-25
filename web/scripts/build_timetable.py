@@ -19,8 +19,8 @@ def main(source, out):
     stations = collections.defaultdict(list)
     for r in csv.DictReader(open(source, encoding='cp949')):
         time, start, end, name = r['열차출발시간'], r['출발역'], r['도착역'], r['역사명']
-        # No departure, or a train that ends here.
-        if time in ('', '00:00:00') or (key(end) == key(name) and key(start) != key(name)):
+        # No departure, a train that ends here, or one passing without stopping (arrival 00:00:00).
+        if time in ('', '00:00:00') or r['열차도착시간'] == '00:00:00' or (key(end) == key(name) and key(start) != key(name)):
             continue
         entry = time[:2] + time[3:5] + ',' + end + (',1' if r['급행여부'] == '1' else '')
         stations[(r['호선'], key(name), DAYS[r['주중주말']], DIRS[r['방향']])].append(entry)

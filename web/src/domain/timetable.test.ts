@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import rows from './timetable.fixture.json';
-import { byHour, byHourAndDay, departures, findStationId, searchName, serviceNow } from './timetable';
+import { byHour, byHourAndDay, departures, findStationId, searchName, serviceNow, usualEnd } from './timetable';
 
 describe('timetable', () => {
   it('reads real rows, keeping after-midnight trains at the end', () => {
@@ -61,5 +61,12 @@ describe('byHourAndDay', () => {
     expect(grid[0]!.days[2]![0]!.past).toBe(true);
     expect(grid[1]!.days[2]![0]!.next).toBe(true);
     expect(grid[0]!.days[0]![0]!.past).toBe(false);
+  });
+});
+
+describe('usualEnd', () => {
+  it('counts express and local trains to the same place together', () => {
+    const to = (end: string) => ({ time: 't', minute: 0, end });
+    expect(usualEnd([to('급행 개화'), to('개화'), to('김포공항'), to('')])).toBe('개화');
   });
 });
