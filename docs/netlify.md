@@ -1,61 +1,86 @@
-# Netlify 배포
+# 배포 안내
 
-틈은 Netlify에서 정적 사이트와 서버 함수(`web/netlify/functions/`)를 함께 배포한다. ODsay 키는 Netlify 환경변수에만 있고 브라우저·저장소·빌드 결과에 나오지 않는다. 빌드 설정은 저장소 루트의 `netlify.toml`에 있다.
+틈은 [Netlify](https://www.netlify.com/)에서 웹 화면과 서버 함수를 함께 배포합니다. `main`에 올리면 자동으로 배포되고, 빌드 설정은 저장소 루트의 [`netlify.toml`](../netlify.toml)에 있습니다.
 
-```
-브라우저 → https://<사이트>.netlify.app            (web/dist)
-        → https://<사이트>.netlify.app/api/route  (route.mts → ODsay)
-        → https://<사이트>.netlify.app/api/arrivals/subway?station=강남 (subway.mts → 서울시 실시간 도착)
-        → https://<사이트>.netlify.app/api/position/subway?line=2호선 (position.mts → 서울시 실시간 열차위치)
-        → https://<사이트>.netlify.app/api/arrivals/bus?arsId=02145 (bus.mts → 서울 버스 정류소 도착정보)
-        → https://<사이트>.netlify.app/api/arrivals/bus?stationId=202000208 (bus.mts → 경기 2…, 인천 3…)
-        → https://<사이트>.netlify.app/api/signals?lat=37.5232&lng=126.9714 (signals.mts → 신호등 실시간 정보, 참고용)
-        → https://<사이트>.netlify.app/api/walk?loc=sx,sy,ex,ey (walk.mts → ODsay 도보 길찾기, ODSAY_API_KEY 공용)
-        → https://<사이트>.netlify.app/api/health (키 설정 여부)
+```text
+브라우저 → https://teum.m0on1115.com        웹 화면 (web/dist)
+        → https://teum.m0on1115.com/api/…  서버 함수 (web/netlify/functions) → 외부 API, 데이터베이스
 ```
 
-## 최초 설정
+외부 API의 비밀 키는 Netlify 환경변수에만 넣습니다. 브라우저, 저장소, 빌드 결과에는 나오지 않습니다. 서버 함수 목록은 [개발 안내](../web/README.md#4-서버-api)에 있습니다.
 
-1. https://app.netlify.com 에 GitHub 계정으로 가입한다.
-2. **Add new project → Import an existing project → GitHub** → `Mo0n1115/2026Fall` 저장소를 고른다(Netlify 앱에 저장소 접근 허용).
-3. 배포 브랜치는 `main`. 빌드 설정은 `netlify.toml`이 채우므로(Base `web`, Build `npm run build`, Publish `dist`, Functions `netlify/functions`) 그대로 둔다.
-4. **Environment variables** 추가:
-   - `VITE_KAKAO_MAP_KEY` — 카카오 JavaScript 키. 공개용이므로 *Contains secret values* 를 **체크하지 않는다**(체크하면 빌드 결과에 포함된다는 이유로 빌드가 실패한다).
-   - `ODSAY_API_KEY` — ODsay 키. *Contains secret values* 를 **체크**하고, 적용 범위(Scopes)에 **Functions** 가 포함되게 한다.
-   - `SEOUL_SUBWAY_API_KEY` — 서울 열린데이터광장 **실시간 지하철** 인증키(도착정보·열차위치 공용). ODsay 키와 같은 방식(secret, Functions).
-   - `DATA_GO_KR_API_KEY` — 공공데이터포털 **일반 인증키(Decoding)**. '서울특별시_정류소정보조회 서비스'와 '(전국 통합데이터) 교통안전 신호등 실시간 정보', '경기도_버스도착정보 조회', '인천광역시_도착정보 조회', '서울교통공사_빠른하차정보' 활용 승인 필요. 같은 방식(secret, Functions).
-   - `TDATA_API_KEY` — 서울 T-Data(t-data.seoul.go.kr) 인증키, '(실시간) 신호제어기 신호정보 및 잔여시간 현시 정보 서비스' 활용 신청 필요. 서울 신호등용. 같은 방식(secret, Functions).
-   - 각 값은 *Same value for all deploy contexts* 로 한 번만 넣으면 된다. Local development 칸에는 비밀 키를 넣지 않는다.
-5. **Deploy**. 사이트 주소(예: `teum-xxxx.netlify.app`)를 확인한다. Site configuration → Change site name 으로 이름을 바꿀 수 있다(이름을 바꾸면 아래 등록도 새 주소로).
-6. 도메인 등록:
-   - 카카오 개발자 콘솔 → 플랫폼 키 → JavaScript SDK 도메인에 `https://<사이트>.netlify.app` 추가
-   - ODsay 앱 URI에 `<사이트>.netlify.app` 추가 (프로토콜 없이)
-7. `https://<사이트>.netlify.app/api/health` 가 `{"ok":true,"hasKey":true}` 인지 확인한다.
+---
 
-환경변수를 바꾼 뒤에는 Deploys → **Trigger deploy** 로 다시 배포해야 반영된다.
+## 1. 데이터베이스 만들기
 
-## 동작
+로그인, 경로 저장, 1~9호선 시간표, 공지, 알림에 [Supabase](https://supabase.com/)를 씁니다. 없어도 길찾기는 동작합니다.
 
-- `main` 푸시는 본 사이트, 다른 브랜치·PR은 별도 미리보기 주소로 배포될 수 있다. 미리보기 주소는 카카오·ODsay에 등록되지 않았으므로 대체 동작(OSM·예시 경로)으로 보일 수 있다.
-- `/api/route` 는 같은 사이트에서 온 브라우저 요청만 받는다(`Sec-Fetch-Site`). 브라우저 밖에서는 헤더를 위조할 수 있다.
-- ODsay 응답은 기본적으로 저장하지 않는다. 이용약관 확인 후 환경변수 `ODSAY_CACHE_SECONDS` 로 같은 검색 재사용을 켤 수 있다.
-- ODsay를 부르는 `/api/route`·`/api/walk`·`/api/lane`은 호출당 요금이 나갈 수 있어, 주소창에 직접 입력한 요청은 거부한다(틈 화면에서 보낸 요청만 허용). 헤더를 흉내 낸 호출까지 막지는 못한다.
-- 서버 함수에는 고정 IP가 없어 ODsay URI 키를 쓰고, 요청에 사이트 주소를 Referer로 붙인다. ODsay가 거부하면 화면에 "경로 서버 오류" 와 함께 예시 경로가 표시된다.
-- 무료 요금제는 크레딧 방식이다. 빌드·함수 호출·전송량이 크레딧을 쓰므로 사용량을 가끔 확인한다.
+1. Supabase에서 새 프로젝트를 만듭니다. 지역은 서울을 권장합니다.
+2. SQL Editor에서 [`web/supabase/schema.sql`](../web/supabase/schema.sql)을 한 번 실행합니다.
+3. 다른 주소로 배포한다면 `schema.sql`에서 알림을 확인하는 주소(`/api/alerts/tick`)를 배포할 주소로 바꿔서 실행합니다.
+4. 1~9호선 시간표는 [`web/scripts/build_timetable.py`](../web/scripts/build_timetable.py)로 변환해 `subway_times` 표에 올립니다.
 
-## 로컬 개발
+## 2. Netlify에 연결하기
 
-`web/.env.local` (커밋되지 않음):
+1. [Netlify](https://app.netlify.com)에 GitHub 계정으로 가입합니다.
+2. **Add new project → Import an existing project → GitHub**에서 저장소를 고릅니다.
+3. 배포 브랜치는 `main`으로 두고, 빌드 설정은 `netlify.toml`이 채우므로 바꾸지 않습니다.
+4. 아래 환경변수를 넣고 배포합니다.
 
-```
-VITE_KAKAO_MAP_KEY=...
-ODSAY_API_KEY=...
-SEOUL_SUBWAY_API_KEY=...
-DATA_GO_KR_API_KEY=...
-```
+## 3. 환경변수
 
-`npm run dev` 가 같은 `/api/route` 를 제공한다(Netlify CLI 불필요). 카카오·ODsay에 `localhost:5173` 이 등록돼 있어야 한다.
+| 이름 | 값 | 없으면 |
+|---|---|---|
+| `VITE_KAKAO_MAP_KEY` | 카카오 JavaScript 키 (공개용) | OpenStreetMap 지도와 예시 장소 사용 |
+| `ODSAY_API_KEY` | ODsay URI 키 | 경로를 찾을 수 없음 |
+| `SEOUL_SUBWAY_API_KEY` | 서울 열린데이터광장의 실시간 지하철 인증키 | 지하철 실시간 정보 없음 |
+| `DATA_GO_KR_API_KEY` | 공공데이터포털 일반 인증키 (Decoding) | 버스, 신호, 빠른하차 정보 없음 |
+| `TDATA_API_KEY` | 서울 T-Data 인증키 | 보행 신호 없음 |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Supabase 프로젝트 주소와 서버 키 | 로그인, 저장, 공지, 알림 없음 |
+| `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET` | 카카오 로그인 | 카카오 로그인 없음 |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google 로그인 | Google 로그인 없음 |
+| `RESEND_API_KEY` | [Resend](https://resend.com/) 키 | 이메일 확인과 비밀번호 재설정 없음 |
+| `MAIL_FROM` (선택) | 보내는 메일 주소 | 틈의 기본 주소 사용 |
 
-## GitHub Pages
+- 비밀 키는 **Contains secret values**를 체크하고, 적용 범위(Scopes)에 **Functions**를 포함합니다.
+- `VITE_KAKAO_MAP_KEY`는 공개용이므로 체크하지 않습니다. 체크하면 빌드가 실패합니다.
+- 환경변수를 바꾸면 **Deploys → Trigger deploy**로 다시 배포해야 반영됩니다.
 
-`.github/workflows/pages.yml` 은 서버 함수가 없는 정적 빌드(`VITE_TRANSIT_API=''`, 예시 경로)를 계속 배포한다. Netlify가 안정되면 워크플로를 삭제하고 Pages를 끌 수 있다.
+공공데이터포털에서는 아래 서비스의 활용신청이 필요합니다. 인증키는 모두 같습니다.
+
+| 제공처 | 서비스 |
+|---|---|
+| 서울특별시 | 정류소정보조회, 버스위치정보조회 |
+| 경기도 | 버스도착정보 조회 |
+| 인천광역시 | 도착정보 조회 (API 오류로 현재 사용하지 않음) |
+| 행정안전부 | (전국 통합데이터) 교통안전 신호등 실시간 정보 |
+| 국토교통부 (TAGO) | 지하철정보 |
+| 서울교통공사 | 빠른하차정보 |
+
+## 4. 주소 등록하기
+
+배포한 주소를 각 서비스에 등록합니다. 주소를 바꾸면 다시 등록해야 합니다.
+
+| 서비스 | 등록할 곳 | 값 |
+|---|---|---|
+| 카카오맵 | 플랫폼 키 → JavaScript SDK 도메인 | `https://<주소>` |
+| 카카오 로그인 | Redirect URI | `https://<주소>/api/auth/callback` |
+| Google 로그인 | 승인된 리디렉션 URI | `https://<주소>/api/auth/google-callback` |
+| ODsay | 앱 URI | `<주소>` (`https://` 없이) |
+| Resend | 도메인 | 메일을 보낼 도메인 |
+
+메일의 링크와 서울 버스 재조회는 [`web/server/mail.ts`](../web/server/mail.ts)의 `SITE` 주소를 씁니다. 다른 주소로 배포한다면 이 값도 바꿉니다.
+
+## 5. 확인하기
+
+- `https://<주소>/api/health`가 `{"ok":true,"hasKey":true}`를 돌려주면 ODsay 키가 들어간 것입니다.
+- 틈에서 경로를 찾고, 실시간 도착 정보와 지도가 나오는지 확인합니다.
+
+## 알아 둘 점
+
+- 다른 브랜치의 미리보기 주소는 카카오와 ODsay에 등록되어 있지 않아 지도와 경로가 나오지 않을 수 있습니다.
+- 서버 API는 틈 화면에서 보낸 요청만 받습니다. 헤더를 흉내 낸 호출까지 막지는 못합니다.
+- Netlify 무료 요금제는 배포와 함수 호출에 크레딧을 씁니다. 사용량을 가끔 확인합니다.
+- 서버 함수는 고정된 인터넷 주소가 없습니다. 일부 서버가 서울 버스 서버에 연결되지 않으면 `/api/seoul-bus`를 거쳐 한 번 더 조회합니다.
+
+예시 데이터로만 동작하는 GitHub Pages 배포는 [별도 문서](github-pages.md)에 있습니다.

@@ -1,33 +1,15 @@
-# GitHub Pages 테스트 사이트
+# GitHub Pages 예시 버전
 
-> 실제 경로(ODsay)는 서버 함수가 필요해 [Netlify 배포](netlify.md)에서만 동작한다. 이 사이트는 예시 경로로 동작한다.
+> 실제 서비스는 [teum.m0on1115.com](https://teum.m0on1115.com/)입니다. 이 문서는 서버 없이 화면만 보여 주는 예시 버전을 다룹니다.
 
-태블릿에서도 설치 없이 HTTPS 주소로 시제품을 열기 위한 배포 설정이다. 실제 API나 키는 포함하지 않는다. 워크플로가 `web/`에서 `npm ci` → 테스트 → 타입 검사·빌드를 거쳐 `web/dist`만 사이트로 배포한다. 조사 문서·소스·테스트 파일은 사이트 산출물에 포함되지 않는다.
+GitHub Pages에는 서버 함수가 없어 실제 경로, 실시간 정보, 로그인, 알림이 동작하지 않습니다. 예시 장소와 예시 경로로 화면 흐름만 확인할 수 있습니다.
 
-## 최초 설정
+`main`에 `web/` 변경을 올리면 [`pages.yml`](../.github/workflows/pages.yml)이 테스트와 빌드를 거쳐 자동으로 배포합니다.
 
-1. 저장소의 Settings → Pages에서 Build and deployment의 Source를 **GitHub Actions**로 선택한다. 설정 권한이 필요하다.
-2. 사용자 승인 후 `main`에 웹앱과 `.github/workflows/pages.yml`을 푸시한다.
-3. Actions의 `Deploy Teum prototype to GitHub Pages` 실행에서 테스트·배포 성공을 확인한다.
-4. `deploy` 작업에 반환된 실제 배포 주소를 연다. 실패한 실행을 게시 성공으로 취급하지 않는다.
+## 설정
 
-예상 기본 주소는 `https://mo0n1115.github.io/2026Fall/`이다. 배포 전에는 접속 가능하다고 보장할 수 없으며 실제 주소는 성공한 배포 결과를 기준으로 안내한다. Pages 설정을 나중에 켰다면 Actions에서 이 워크플로를 수동 실행할 수 있다.
+1. 저장소의 **Settings → Pages**에서 Source를 **GitHub Actions**로 고릅니다.
+2. 카카오맵을 쓰려면 **Settings → Secrets and variables → Actions → Variables**에 `KAKAO_MAP_KEY`(카카오 JavaScript 키)를 넣고, 카카오 개발자 콘솔의 JavaScript SDK 도메인에 `https://<GitHub 아이디>.github.io`를 등록합니다. 넣지 않으면 OpenStreetMap 지도로 배포됩니다.
+3. **Actions** 탭에서 워크플로가 성공했는지 확인합니다. 변수만 바꿨다면 워크플로를 직접 다시 실행합니다.
 
-## 카카오맵 키
-
-저장소 Settings → Secrets and variables → Actions → Variables에 `KAKAO_MAP_KEY`(카카오 JavaScript 키)를 등록하고, 카카오 개발자 콘솔의 JavaScript SDK 도메인에 `https://mo0n1115.github.io`를 등록한다. 앱 설정의 카카오맵 사용 설정도 켜야 한다(꺼져 있으면 SDK 로드 실패). 변수가 없으면 OpenStreetMap 지도로 배포된다. 변수를 바꾼 뒤에는 Actions에서 워크플로를 다시 실행해야 반영된다.
-
-## 이후 변경
-
-`main`에 `web/` 또는 배포 워크플로 변경을 푸시하면 테스트·빌드 후 재배포한다. 각 푸시 전에 사용자 승인을 받는다. 테스트는 실제 교통 API 연동 검증을 대신하지 않는다.
-
-## 태블릿 확인
-
-- HTTPS 사이트에서 지도 타일 표시·확대·이동 확인.
-- 내 위치 버튼을 누르고 브라우저 위치 권한 허용.
-- 현재 위치 마커·정확도와 이동에 따른 위치 갱신 확인.
-- 지도 수동 이동 시 따라가기 해제, 내 위치 버튼으로 복귀 확인.
-- 위치 거부·추적 중단·화면 전환 후 상태 확인.
-- 경로 비교·단계 안내·칸별 좌석은 합성 예시임을 확인. 안내 중 위치에 따른 단계 이동·경로 이탈 제안이 뜨는지 확인. 실제 길찾기나 하차 알림은 미연동.
-
-지도 타일은 OpenStreetMap 외부 서버에서 받는다. 클라우드에서 차단됐더라도 사용자 기기에서는 별도로 검증해야 한다. 공개 테스트 사이트에 정밀 위치를 저장하거나 키를 넣지 않는다. 공개 서비스 규모로 확장할 때는 지도 타일 제공 정책과 적절한 공급자를 재검토한다.
+비밀 키는 이곳에 넣지 않습니다. 저장소 변수는 빌드 결과에 그대로 나옵니다.
