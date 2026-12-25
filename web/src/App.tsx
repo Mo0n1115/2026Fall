@@ -6,11 +6,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Icon } from './components/Icon';
 import { GuidePanel } from './components/GuidePanel';
 import { Notice } from './components/Notice';
+import { TripBar } from './components/TripBar';
 import { MapView, type MapEngine } from './components/MapView';
 import type { Insets } from './components/mapTypes';
 import { RouteDetail } from './components/RouteDetail';
 import { RouteList } from './components/RouteList';
-import { SearchForm, type Preference } from './components/SearchForm';
+import type { Preference } from './components/PreferenceToggle';
+import { SearchForm } from './components/SearchForm';
 import { SavedRoutes, type Tab } from './components/SavedRoutes';
 import { findSaved, toSaved } from './domain/savedRoute';
 import { loadRecent, loadStart, loadUnfinished, placesKey, placesLabel, routeKey, storeRecent, storeUnfinished, withRecent, type Recent, type Unfinished } from './domain/recent';
@@ -38,11 +40,12 @@ import { lightsNear, litCrossings } from './domain/crosswalkSignal';
 import { useLaneShapes } from './hooks/useLaneShapes';
 import { signalPoints, withWalkPaths } from './domain/walk';
 
-type Search = { origin: Place; destination: Place; vias: Place[]; departAt: number };
+type Search = { origin: Place; destination: Place; vias: Place[]; departAt: number; /** The departure was chosen, not "now". */ planned?: boolean };
 const NO_VIAS: Place[] = [];
 type Load =
   | { state: 'idle' }
-  | { state: 'loading' }
+  /** `here`: the search waits for the current location. */
+  | { state: 'loading'; here?: boolean }
   /** `here`: the current location could not be read, so there is no new search to repeat. */
   | { state: 'error'; message: string; here?: boolean }
   | { state: 'done'; routes: Route[]; real: boolean; notice?: string };
@@ -55,6 +58,7 @@ const NO_ROUTES: Route[] = [];
 
 const TABS: [Tab, string, string][] = [
   ['route', '길찾기', 'M12 21s-6-5.7-6-10.5a6 6 0 0 1 12 0C18 15.3 12 21 12 21zM12 12.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
+  ['result', '경로', 'M6 20.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 7.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18.500h6.500a3.250 3.250 0 0 0 0-6.500h-5a3.250 3.250 0 0 1 0-6.500H16'],
   ['saved', '저장', 'M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z'],
   ['account', '로그인', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0'],
 ];
@@ -84,8 +88,6 @@ export function App() {
   const [wantOrigin, setWantOrigin] = useState(false);
   const [origin, setOrigin] = useState<Place | null>(null);
   const sheet = useRef<HTMLElement>(null);
-  /** The search fields are open although a search is on show. */
-  const [editing, setEditing] = useState(false);
   const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
   const [recent, setRecent] = useState(loadRecent);
   const [unfinished, setUnfinished] = useState(() => loadUnfinished(Date.now()));
@@ -247,9 +249,8 @@ export function App() {
     const n = ++started.current;
     cancel.current();
     setDetent('mid');
-    setEditing(false);
     setOpenError(null);
-    setLoad({ state: 'loading' });
+    setLoad({ state: 'loading', here: true });
     const places = [o, ...vias, d];
     locating.current = true;
     const at = places.some((p) => !p || p.id === 'current') ? await here() : null;
@@ -260,7 +261,8 @@ export function App() {
     if (found.some((p) => !p)) return setLoad({ state: 'error', here: true, message: '현재 위치를 확인하지 못했어요 · 위치 권한을 켜거나 출발지를 골라 주세요' });
     const all = found as Place[];
     setOrigin(all[0]!);
-    setSearch({ origin: all[0]!, destination: all.at(-1)!, vias: all.slice(1, -1), departAt: Math.max(leaveAt ?? 0, Date.now()) });
+    setTab((t) => (t === 'route' ? 'result' : t)); // unless another tab was opened while locating
+    setSearch({ origin: all[0]!, destination: all.at(-1)!, vias: all.slice(1, -1), departAt: Math.max(leaveAt ?? 0, Date.now()), planned: !!leaveAt && leaveAt > Date.now() });
   };
 
   /** `resume` goes back into that guidance once its route is found again. */
@@ -289,10 +291,10 @@ export function App() {
     setLoad({ state: 'loading' });
     setPreference(saved.preference);
     setDetent('mid');
-    setEditing(false);
+    setTab('result');
     setOpenError(null);
     setOrigin(o);
-    setSearch({ origin: o, destination: places.at(-1)!, vias: places.slice(1, -1), departAt: at0 ?? Date.now() });
+    setSearch({ origin: o, destination: places.at(-1)!, vias: places.slice(1, -1), departAt: at0 ?? Date.now(), planned: !!at0 });
     return null;
   };
   const searchedPlaces = useMemo(() => (search ? [search.origin, ...search.vias, search.destination] : null), [search]);
@@ -391,7 +393,7 @@ export function App() {
     const here = currentLocationPlace(geo.fix.position);
     endGuide();
     setLeaveAt(null);
-    setEditing(false);
+    setTab('result');
     setOrigin(here);
     // Waypoints already passed are not searched again.
     const at = currentStep?.legIndex ?? 0;
@@ -410,17 +412,16 @@ export function App() {
     );
   }, [guiding, search, selected, guideStep, steps, preference]);
 
-  const compact = !editing && (load.state === 'loading' || load.state === 'done');
-  /** Results are shown only with their own summary, never under fields that may say something else. */
-  const showing = compact && load.state === 'done';
+  const showing = load.state === 'done';
   // A new screen or step starts at its top.
   useEffect(() => {
     sheet.current?.querySelector('.sheet-body')?.scrollTo(0, 0);
-  }, [guideStep, compact, search, tab]);
-  useBackLevel(guiding ? 2 : tab !== 'route' || compact ? 1 : 0, () => {
+  }, [guideStep, search, tab]);
+  // Back: guidance → results → search; the other tabs → results when there are some.
+  const other = tab === 'saved' || tab === 'account';
+  useBackLevel(guiding || (other && search) ? 2 : tab !== 'route' ? 1 : 0, () => {
     if (guiding) endGuide();
-    else if (tab !== 'route') setTab('route');
-    else setEditing(true);
+    else setTab(other && search ? 'result' : 'route');
   });
   const goOnAt = stopped && stopped.id === selected?.id ? stopped.step : 0;
   const openRecent = async (r: Recent, resume?: Unfinished) => {
@@ -434,6 +435,31 @@ export function App() {
   const focusLeg = guiding ? steps[guideStep]?.legIndex ?? null : null;
   const departAt = search?.departAt ?? now;
   const realRoutes = load.state === 'done' && load.real;
+
+  const about = (
+      <details className="about">
+      <summary>데이터 안내</summary>
+      <ul>
+        <li>
+          {load.state !== 'done'
+            ? '경로를 검색하면 어떤 데이터가 실제이고 예시인지 여기에 표시합니다.'
+            : realRoutes
+            ? '경로: ODsay 실제 데이터(예상 시간). 도착: 서울시 지하철, 서울·경기 버스 실시간. 혼잡도: 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34% ≈ 좌석 만석), 곧 탈 버스는 실시간. 정보 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 혼잡도: 4호선 진접~사당은 서울교통공사가 2026년 8~10월에 잰 값의 구간·평일/주말·시간대 평균이며, 다른 노선은 공개된 칸별 자료가 없어 표시하지 않습니다. 하차역의 계단·에스컬레이터·엘리베이터 앞 문(1~8호선): 서울교통공사 빠른하차정보. 지하철 시간표: 1~9호선은 서울교통공사(2026-09-01 기준), 나머지와 여기에 없는 역은 국토교통부(TAGO), 조회한 역만 저장해 다시 씁니다. 버스 첫차·막차·배차: 서울특별시. 서울의 신호 있는 횡단보도 점·보행등 유무: 서울특별시 자치구 횡단보도 정보(2026-03-20). 버스 도착: 서울특별시·경기도(인천은 제공하지 않습니다). 도착 정보를 받지 못하면 "정보 없음"으로 표시합니다.'
+            : '경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.'}
+        </li>
+        <li>
+          {engine.kind === 'kakao'
+            ? '지도·장소 검색: 카카오맵 (실제 데이터)'
+            : `지도: OpenStreetMap · 장소 검색: 예시 역 19곳 (카카오맵 미연결${engine.kind === 'fallback' ? `: ${engine.reason}` : ''})`}
+        </li>
+        <li>지도의 도보 점선은 선택한 경로만 표시합니다. ODsay 보행 경로를 받아 실제 길을 그리고, 횡단보도 구간은 지도의 횡단보도가 보이도록 선을 비웁니다. 받지 못한 구간은 직선 표시입니다.</li>
+        <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
+        <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
+        <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>
+        <li>현재 위치에서 출발해 안내하는 동안에만, 끊긴 안내를 이어가도록 출발한 위치를 이 탭에 두고 안내를 끝내거나 탭을 닫으면 지웁니다. 그 밖의 위치는 저장하지 않습니다. 4호선 칸 추천(베타)은 추천이 한 칸에 몰리지 않도록 타는 역·방향·10분 단위 시각별로 칸마다 안내한 횟수만 서버에 세고, 누가 어디로 가는지는 저장하지 않으며 탑승 시각 한 시간 뒤부터 지웁니다. 최근 검색과 하던 안내(검색어, 장소 ID, 단계)는 이 기기에만 저장하며 ‘모두 지우기’와 ‘안내 종료’로 지웁니다. 로그인하면 카카오 회원번호·Google 계정 번호 또는 아이디와 비밀번호(복원할 수 없게 변환한 값)를(비밀번호 찾기용 이메일을 넣으면 그 주소도, 메일은 Resend를 통해 발송), 경로를 저장하면 경로 이름, 장소 검색어와 장소 ID를 저장하며 ‘계정 삭제’로 모두 지울 수 있습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 앞쪽 횡단보도 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
+      </ul>
+    </details>
+  );
 
   const flag = load.state === 'done' && !realRoutes && (
     <span className="demo-flag" title="경로·혼잡도·도착·좌석은 모두 합성 예시입니다">
@@ -459,13 +485,17 @@ export function App() {
         fix={geo.fix}
         follow={follow}
         insets={insets}
-        onSelect={(id) => !guiding && setSelectedId(id)}
+        onSelect={(id) => {
+          if (guiding) return;
+          setSelectedId(id);
+          setTab('result');
+        }}
         signals={stepCrossings ? { ...signalData, asked: stepCrossings, lights: pathLights, now } : undefined}
         onFollowChange={setFollow}
       />
 
       <div ref={setTopSlot} className="top-slot" />
-      {TRANSIT_API && !guiding && <Notice apiBase={TRANSIT_API} />}
+      {TRANSIT_API && <Notice apiBase={TRANSIT_API} hidden={guiding || tab !== 'route'} />}
 
       <button
         className={`locate ${follow ? 'on' : ''}`}
@@ -507,7 +537,7 @@ export function App() {
         >
           <span aria-hidden="true" />
           <span className="sr-only">{collapsed ? '패널 펼치기' : '패널 접기'}</span>
-          {collapsed && !guiding && selected && (
+          {collapsed && !guiding && tab === 'result' && selected && (
             <span className="collapsed-summary">
               {mins(selected.duration)}분 · {roles.get(selected.id) === 'fast' ? '가장 빠르게' : roles.get(selected.id) === 'comfort' ? '편하게' : '다른 경로'}
             </span>
@@ -569,7 +599,7 @@ export function App() {
               {/* Hidden, not removed: what was typed stays while another tab is open. */}
               <div className="tab-pane" hidden={tab !== 'route'}>
               {/* It stays until the guidance is back, so a failed try can be repeated. */}
-              {unfinished && !compact && (
+              {unfinished && (
                 <section className="unfinished" aria-label="하던 안내">
                   <p>
                     <strong>안내가 중간에 끊겼어요</strong>
@@ -597,24 +627,11 @@ export function App() {
                 </section>
               )}
               <SearchForm
-                compact={compact}
-                onEdit={() => setEditing(true)}
-                onBack={
-                  editing && load.state === 'done' && search
-                    ? () => {
-                        setOrigin(search.origin);
-                        setLeaveAt(isLater(search.departAt, Date.now()) ? search.departAt : null);
-                        setEditing(false);
-                      }
-                    : undefined
-                }
-                aside={<span ref={setSaveSlot} className="trip-aside" />}
                 search={searchPlaces}
                 origin={origin}
                 destination={search?.destination ?? defaultTo}
                 vias={search?.vias ?? NO_VIAS}
                 preference={preference}
-                extraMinutes={extraMinutes}
                 leaveAt={leaveAt}
                 onLeaveAt={setLeaveAt}
                 locating={wantOrigin}
@@ -630,13 +647,12 @@ export function App() {
                   geo.start();
                 }}
                 onPreference={setPreference}
-                onExtraMinutes={setExtraMinutes}
               />
               {(geo.status === 'denied' || geo.status === 'unsupported') && (
                 <p className="note">위치를 쓸 수 없어요 · 출발지를 직접 골라 주세요</p>
               )}
               {openError && <p className="error" role="alert">{openError}</p>}
-              {!compact && recent.length > 0 && (
+              {recent.length > 0 && (
                 <section className="recent" aria-label="최근 검색">
                   <header>
                     <h2>최근 검색</h2>
@@ -657,7 +673,32 @@ export function App() {
                 </section>
               )}
               {load.state === 'idle' && !recent.length && <p className="note">목적지만 넣으면 현재 위치에서 편한 길과 빠른 길을 비교해요</p>}
-              {load.state === 'loading' && <p className="loading">경로를 찾는 중…</p>}
+              {/* Still here only while the current location is read, or when it was not found. */}
+              {load.state === 'loading' && load.here && <p className="loading">현재 위치를 확인하는 중…</p>}
+              {load.state === 'error' && load.here && <p className="error" role="alert">{load.message}</p>}
+              {about}
+              </div>
+              <div className="tab-pane" hidden={tab !== 'result'}>
+              {search && searchedPlaces ? (
+                <TripBar
+                  places={searchedPlaces}
+                  leaveAt={search.planned ? search.departAt : null}
+                  preference={preference}
+                  extraMinutes={extraMinutes}
+                  asideRef={setSaveSlot}
+                  onEdit={() => setTab('route')}
+                  onPreference={setPreference}
+                  onExtraMinutes={setExtraMinutes}
+                />
+              ) : (
+                <section className="no-result">
+                  <p>아직 찾은 경로가 없어요</p>
+                  <button type="button" className="primary" onClick={() => setTab('route')}>
+                    길찾기로 가기
+                  </button>
+                </section>
+              )}
+              {search && load.state === 'loading' && <p className="loading">경로를 찾는 중…</p>}
               {load.state === 'error' && (
                 <p className="error" role="alert">
                   {load.message}
@@ -711,29 +752,8 @@ export function App() {
                   </a>
                 </p>
               )}
-              <details className="about">
-                <summary>데이터 안내</summary>
-                <ul>
-                  <li>
-                    {load.state !== 'done'
-                      ? '경로를 검색하면 어떤 데이터가 실제이고 예시인지 여기에 표시합니다.'
-                      : realRoutes
-                      ? '경로: ODsay 실제 데이터(예상 시간). 도착: 서울시 지하철, 서울·경기 버스 실시간. 혼잡도: 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34% ≈ 좌석 만석), 곧 탈 버스는 실시간. 정보 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 혼잡도: 4호선 진접~사당은 서울교통공사가 2026년 8~10월에 잰 값의 구간·평일/주말·시간대 평균이며, 다른 노선은 공개된 칸별 자료가 없어 표시하지 않습니다. 하차역의 계단·에스컬레이터·엘리베이터 앞 문(1~8호선): 서울교통공사 빠른하차정보. 지하철 시간표: 1~9호선은 서울교통공사(2026-09-01 기준), 나머지와 여기에 없는 역은 국토교통부(TAGO), 조회한 역만 저장해 다시 씁니다. 버스 첫차·막차·배차: 서울특별시. 서울의 신호 있는 횡단보도 점·보행등 유무: 서울특별시 자치구 횡단보도 정보(2026-03-20). 버스 도착: 서울특별시·경기도(인천은 제공하지 않습니다). 도착 정보를 받지 못하면 "정보 없음"으로 표시합니다.'
-                      : '경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.'}
-                  </li>
-                  <li>
-                    {engine.kind === 'kakao'
-                      ? '지도·장소 검색: 카카오맵 (실제 데이터)'
-                      : `지도: OpenStreetMap · 장소 검색: 예시 역 19곳 (카카오맵 미연결${engine.kind === 'fallback' ? `: ${engine.reason}` : ''})`}
-                  </li>
-                  <li>지도의 도보 점선은 선택한 경로만 표시합니다. ODsay 보행 경로를 받아 실제 길을 그리고, 횡단보도 구간은 지도의 횡단보도가 보이도록 선을 비웁니다. 받지 못한 구간은 직선 표시입니다.</li>
-                  <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
-                  <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
-                  <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>
-                  <li>현재 위치에서 출발해 안내하는 동안에만, 끊긴 안내를 이어가도록 출발한 위치를 이 탭에 두고 안내를 끝내거나 탭을 닫으면 지웁니다. 그 밖의 위치는 저장하지 않습니다. 4호선 칸 추천(베타)은 추천이 한 칸에 몰리지 않도록 타는 역·방향·10분 단위 시각별로 칸마다 안내한 횟수만 서버에 세고, 누가 어디로 가는지는 저장하지 않으며 탑승 시각 한 시간 뒤부터 지웁니다. 최근 검색과 하던 안내(검색어, 장소 ID, 단계)는 이 기기에만 저장하며 ‘모두 지우기’와 ‘안내 종료’로 지웁니다. 로그인하면 카카오 회원번호·Google 계정 번호 또는 아이디와 비밀번호(복원할 수 없게 변환한 값)를(비밀번호 찾기용 이메일을 넣으면 그 주소도, 메일은 Resend를 통해 발송), 경로를 저장하면 경로 이름, 장소 검색어와 장소 ID를 저장하며 ‘계정 삭제’로 모두 지울 수 있습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 앞쪽 횡단보도 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
-                </ul>
-              </details>
-              {selected && showing && (
+              {about}
+              {tab === 'result' && selected && showing && (
                 <div className="start-bar">
                   <button className="primary wide" onClick={() => startGuide(goOnAt)}>
                     {goOnAt > 0 ? `안내 이어가기 · ${goOnAt + 1}단계부터` : `${mins(selected.duration)}분 경로로 안내 시작`}
@@ -744,9 +764,9 @@ export function App() {
             </>
           )}
         </div>
-        {TRANSIT_API && !guiding && (
+        {!guiding && (
           <nav className="sheet-tabs" aria-label="메뉴">
-            {TABS.map(([id, label, icon]) => (
+            {TABS.filter(([id]) => TRANSIT_API || id === 'route' || id === 'result').map(([id, label, icon]) => (
               <button
                 key={id}
                 type="button"

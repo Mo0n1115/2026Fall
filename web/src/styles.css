@@ -551,3 +551,6 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .exit-doors dt { flex: none; width: 92px; color: var(--muted); }
 .exit-doors dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .shared-car span { padding: 1px 6px; border-radius: 6px; background: var(--surface-2); font-weight: 700; }
+
+/* The results tab before anything was searched */
+.no-result { display: grid; gap: 14px; justify-items: center; padding: 28px 16px; text-align: center; color: var(--muted); font-weight: 600; }

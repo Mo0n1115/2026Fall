@@ -206,6 +206,7 @@ repo for ENGL437-00
 |---|---|
 | `src/App.tsx` | 검색, 결과, 안내, 하단 탭 전환 |
 | `src/components/SearchForm.tsx` | 출발지·목적지·경유지 입력 |
+| `src/components/TripBar.tsx` | 경로 탭의 검색 요약과 정렬 기준 |
 | `src/components/RouteList.tsx` | 경로 비교 카드 |
 | `src/components/GuidePanel.tsx` | 단계별 안내 화면 |
 | `src/components/KakaoMapView.tsx` | 지도, 경로선, 횡단보도 표시 |
@@ -364,6 +365,7 @@ repo for ENGL437-00
 ## 14. 패치노트
 
 ### v0.14 — 칸 추천과 출발 시각
+- 찾은 경로를 '경로' 탭으로 분리 (길찾기 · 경로 · 저장 · 로그인)
 - 4호선 칸별 통계로 덜 붐비는 칸과 승차 문 추천, 칸별 혼잡도 막대
 - (베타) 같은 승강장·시간대에 추천이 한 칸에 몰리면 덜 붐비는 다른 칸으로 나눠 안내
 - 하차역의 계단·에스컬레이터·엘리베이터 앞 문 안내 (1~8호선)

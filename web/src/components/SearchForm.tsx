@@ -1,37 +1,27 @@
 import { Icon } from './Icon';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Place } from '../domain/types';
 import { currentLocationPlace } from '../data/provider';
-import { departureLabel, fromInput, suggested, toInput } from '../domain/departure';
+import { fromInput, suggested, toInput } from '../domain/departure';
 import { MAX_VIAS } from '../domain/waypoints';
 import { PlaceInput } from './PlaceInput';
-
-export type Preference = 'comfort' | 'fast';
+import { PreferenceToggle, type Preference } from './PreferenceToggle';
 
 interface Props {
   origin: Place | null;
   destination: Place | null;
   vias: Place[];
   preference: Preference;
-  extraMinutes: number;
   /** Chosen departure (epoch ms); null leaves now. */
   leaveAt: number | null;
   onLeaveAt(at: number | null): void;
   locating: boolean;
   search(query: string): Promise<Place[]>;
-  /** A search is on show: only its summary, so the results are not pushed off the screen. */
-  compact: boolean;
-  onEdit(): void;
-  /** Back to the results of the last search, dropping what was changed; absent when there are none. */
-  onBack?(): void;
-  /** Beside the summary. */
-  aside?: ReactNode;
   /** No origin means the current location. */
   onSearch(origin: Place | null, destination: Place, vias: Place[]): void;
   onUseLocation(): void;
   onPreference(p: Preference): void;
-  onExtraMinutes(m: number): void;
 }
 
 export function SearchForm(props: Props) {
@@ -62,20 +52,8 @@ export function SearchForm(props: Props) {
   };
 
   return (
-    <div className={`search ${props.compact ? 'compact' : ''}`}>
-      {props.compact && (
-        <div className="trip">
-          <button type="button" className="trip-edit" onClick={props.onEdit} aria-label="출발지와 목적지 수정">
-            <span className="trip-names">
-              {props.leaveAt !== null && <small>{departureLabel(props.leaveAt, Date.now())} 출발</small>}
-              {[from, ...vias.map((v) => v.place), to].map((p) => p?.name ?? '현재 위치').join(' → ')}
-            </span>
-            <span className="trip-change">수정</span>
-          </button>
-          {props.aside}
-        </div>
-      )}
-      <form ref={form} id="search-form" hidden={props.compact} className="search-fields" onSubmit={submit} noValidate>
+    <div className="search">
+      <form ref={form} id="search-form" className="search-fields" onSubmit={submit} noValidate>
         <PlaceInput
           label="출발지"
           name="from"
@@ -155,7 +133,7 @@ export function SearchForm(props: Props) {
           }
         />
       </form>
-      {!props.compact && (vias.length < MAX_VIAS || props.onBack || props.leaveAt === null) && (
+      {(vias.length < MAX_VIAS || props.leaveAt === null) && (
         <div className="form-links">
           {vias.length < MAX_VIAS && (
             <button type="button" className="add-via" onClick={() => setVias((list) => [...list, row(null)])}>
@@ -167,24 +145,9 @@ export function SearchForm(props: Props) {
               <Icon name="clock" size={16} /> 출발 시각 지정
             </button>
           )}
-          {props.onBack && (
-            <button
-              type="button"
-              className="add-via back"
-              onClick={() => {
-                setFrom(props.origin);
-                setTo(props.destination);
-                setVias(props.vias.map(row));
-                setError(null);
-                props.onBack!();
-              }}
-            >
-              검색 결과로 돌아가기
-            </button>
-          )}
         </div>
       )}
-      {!props.compact && props.leaveAt !== null && (
+      {props.leaveAt !== null && (
         <div className="leave">
           <Icon name="clock" />
           <input
@@ -204,38 +167,10 @@ export function SearchForm(props: Props) {
         </div>
       )}
       <div className="search-row">
-        <div className="segmented" role="radiogroup" aria-label="이동 성향">
-          {(['comfort', 'fast'] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              role="radio"
-              aria-checked={props.preference === p}
-              className={props.preference === p ? `on ${p}` : ''}
-              onClick={() => props.onPreference(p)}
-            >
-              {p === 'comfort' ? '편하게' : '빠르게'}
-            </button>
-          ))}
-        </div>
-        {/* Reorders results, so it is there once there are some. */}
-        {props.compact && (
-          <label className="extra">
-            <span>추가 허용 시간</span>
-            <select value={props.extraMinutes} onChange={(e) => props.onExtraMinutes(Number(e.target.value))}>
-              {[0, 5, 10, 15, 20, 30].map((m) => (
-                <option key={m} value={m}>
-                  {m ? `+${m}분` : '없음'}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!props.compact && (
-          <button type="submit" form="search-form" className="primary">
-            경로 찾기
-          </button>
-        )}
+        <PreferenceToggle value={props.preference} onChange={props.onPreference} />
+        <button type="submit" form="search-form" className="primary">
+          경로 찾기
+        </button>
       </div>
       {error && (
         <p className="error" role="alert">

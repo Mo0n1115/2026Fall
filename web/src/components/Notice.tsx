@@ -23,7 +23,7 @@ const closedIds = (): string[] => {
  * A small window over the map with the notices kept in Supabase (table `notices`). Once closed they
  * stay closed on this device, by id. Shows nothing when they cannot be loaded.
  */
-export function Notice({ apiBase }: { apiBase: string }) {
+export function Notice({ apiBase, hidden }: { apiBase: string; hidden: boolean }) {
   const [rows, setRows] = useState<NoticeRow[]>([]);
   useEffect(() => {
     let live = true;
@@ -38,7 +38,7 @@ export function Notice({ apiBase }: { apiBase: string }) {
       live = false;
     };
   }, [apiBase]);
-  if (!rows.length) return null;
+  if (hidden || !rows.length) return null;
   const close = () => {
     try {
       localStorage.setItem(KEY, [...closedIds(), ...rows.map((n) => String(n.id))].slice(-50).join(','));

@@ -5,11 +5,11 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { defaultName, toSaved, type SavedRoute } from '../domain/savedRoute';
 import { placesKey } from '../domain/recent';
 import type { Place } from '../domain/types';
-import type { Preference } from './SearchForm';
+import type { Preference } from './PreferenceToggle';
 import { LinkAction, type MailedLink } from './EmailForms';
 import { Methods, SignIn, type Me } from './SignIn';
 
-export type Tab = 'route' | 'saved' | 'account';
+export type Tab = 'route' | 'result' | 'saved' | 'account';
 
 interface Props {
   apiBase: string;
@@ -119,7 +119,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
     setNotice(null);
   };
 
-  if (tab === 'route') {
+  if (tab === 'route' || tab === 'result') {
     if (!saveSlot || !places || !me?.configured) return null;
     const saved = routes.some((r) => placesKey(r.places) === placesKey(places.map(toSaved)));
     return createPortal(
@@ -239,7 +239,6 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
                   const failed = await onOpen(r).catch(() => '장소를 다시 찾지 못했어요');
                   setMessage(failed);
                   setOpening('');
-                  if (!failed) onTab('route');
                 }}
               >
                 <strong>{r.name}</strong>
