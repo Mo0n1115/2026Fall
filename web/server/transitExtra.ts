@@ -5,11 +5,11 @@
 import { normalizeBus, type BusEnv } from './busArrivals.js';
 import { isAllowedCaller, json } from './odsayProxy.js';
 import { readPage } from './signals.js';
+import { seoulBus, type SeoulBusOp } from './seoulBus.js';
 import { stored, type Row, type StoreEnv } from './store.js';
 
 const TAGO = 'https://apis.data.go.kr/1613000/SubwayInfo';
 const EXITS = 'https://apis.data.go.kr/B553766/inout/getFstExit';
-const BUS_POS = 'http://ws.bus.go.kr/api/rest/buspos/getBusPosByVehId';
 
 export interface LastStop { order: number; stopped: boolean }
 type Fetched = { rows: Row[]; error?: string };
@@ -17,12 +17,13 @@ type Fetched = { rows: Row[]; error?: string };
 const MONTH = 30 * 24 * 3600_000;
 const DAY = 24 * 3600_000;
 const WEEK = 7 * DAY;
-const BUS_STOP = 'http://ws.bus.go.kr/api/rest/stationinfo/getStationByUid';
-const BUS_ROUTE = 'http://ws.bus.go.kr/api/rest/buspos/getBusPosByRtid';
 
-async function call(url: string, key: string, f: typeof fetch): Promise<{ body?: unknown; error?: string }> {
+const call = (url: string, key: string, f: typeof fetch) => read(() => f(url), key);
+const seoul = (op: SeoulBusOp, id: string, key: string, f: typeof fetch) => read(() => seoulBus(op, id, key, f), key);
+
+async function read(ask: () => Promise<Response>, key: string): Promise<{ body?: unknown; error?: string }> {
   try {
-    const res = await f(url);
+    const res = await ask();
     const text = (await res.text()).split(key).join('***').split(encodeURIComponent(key)).join('***');
     try {
       return { body: JSON.parse(text) };
@@ -56,7 +57,7 @@ export function readBusPos(body: unknown): Fetched {
 
 /** The last stop one Seoul bus came to, in its route's order; null when unknown or not from the last minutes. */
 export async function lastStop(vehId: string, key: string, now: number, f: typeof fetch): Promise<LastStop | null> {
-  const { body } = await call(`${BUS_POS}?serviceKey=${encodeURIComponent(key)}&vehId=${vehId}&resultType=json`, key, f);
+  const { body } = await seoul('bus', vehId, key, f);
   const r = readBusPos(body).rows[0];
   const t = String(r?.dataTm ?? '').match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/);
   const at = t ? Date.parse(`${t[1]}-${t[2]}-${t[3]}T${t[4]}:${t[5]}:${t[6]}+09:00`) : NaN;
@@ -100,7 +101,7 @@ export async function handleTimetable(request: Request, env: BusEnv & StoreEnv, 
   if (arsId) {
     if (!/^\d{5}$/.test(arsId)) return json({ error: 'bad-arsId' }, 400);
     const load = async () => {
-      const { body, error } = await call(`${BUS_STOP}?serviceKey=${encodeURIComponent(key)}&arsId=${arsId}&resultType=json`, key, upstream);
+      const { body, error } = await seoul('station', arsId, key, upstream);
       const { routes, error: refused } = normalizeBus(body);
       const rows = routes.map(({ routeId, routeName, kind, first, last, interval }) => ({ routeId, routeName, kind, first, last, interval }));
       return { rows, ...(error || refused ? { error: error ?? refused } : {}) };
@@ -154,11 +155,11 @@ export async function handleBusPosition(request: Request, env: BusEnv, upstream:
   const routeId = q.get('routeId') ?? '';
   if (routeId) {
     if (!/^\d{6,12}$/.test(routeId)) return json({ error: 'bad-routeId' }, 400);
-    const all = await call(`${BUS_ROUTE}?serviceKey=${encodeURIComponent(key)}&busRouteId=${routeId}&resultType=json`, key, upstream);
+    const all = await seoul('route', routeId, key, upstream);
     return answer(all.error ? { rows: [], error: all.error } : readBusPos(all.body));
   }
   const vehId = q.get('vehId') ?? '';
   if (!/^\d{5,12}$/.test(vehId)) return json({ error: 'bad-vehId' }, 400);
-  const { body, error } = await call(`${BUS_POS}?serviceKey=${encodeURIComponent(key)}&vehId=${vehId}&resultType=json`, key, upstream);
+  const { body, error } = await seoul('bus', vehId, key, upstream);
   return answer(error ? { rows: [], error } : readBusPos(body));
 }

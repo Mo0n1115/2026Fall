@@ -279,11 +279,12 @@ describe('handleTick', () => {
   describe('a bus that its stop does not list', () => {
     const bus = (more: object = {}) => row('a', { kind: 'BUS', place: '09005', vehicle: '109042031', stop: '수유시장', before: ['100100021'], ...more });
     const stop = { msgHeader: { headerCd: '0' }, msgBody: { itemList: [{ busRouteId: '100100020', staOrd: '40' }, { busRouteId: '100100021', staOrd: '15', arrmsg1: '14분후[7번째 전]', traTime1: '840', vehId1: '109042251' }] } };
-    const run = (stOrd: string, more: object = {}, dataTm = '20261225115950') => {
+    const run = (stOrd: string, more: object = {}, dataTm = '20261225115950', cutOff = false) => {
       const w = world((c) =>
         c.url.includes('claim_ride_alerts') ? Response.json([bus(more)])
-        : c.url.includes('getStationByUid') ? Response.json(stop)
-        : c.url.includes('getBusPosByVehId') ? Response.json({ msgHeader: { headerCd: '0' }, msgBody: { itemList: [{ vehId: '109042031', stOrd, stopFlag: '0', dataTm }] } })
+        : cutOff && c.url.includes('ws.bus.go.kr') ? new Response(new ReadableStream({ start: (s) => s.error(new TypeError('fetch failed')) }))
+        : c.url.includes('getStationByUid') || c.url.includes('op=station') ? Response.json(stop)
+        : c.url.includes('getBusPosByVehId') || c.url.includes('op=bus') ? Response.json({ msgHeader: { headerCd: '0' }, msgBody: { itemList: [{ vehId: '109042031', stOrd, stopFlag: '0', dataTm }] } })
         : c.url === endpoint ? new Response(null, { status: 201 })
         : undefined);
       return handleTick(new Request('https://x.test/api/alerts/tick', { method: 'POST' }), env, w.f, () => NOW).then(() => w.calls);
@@ -291,6 +292,12 @@ describe('handleTick', () => {
     it('is known to have passed it, and the rider is told', async () => {
       const calls = await run('16');
       expect([of(calls, 'getBusPosByVehId').length, of(calls, endpoint).length, calls.at(-1)!.method]).toEqual([1, 1, 'DELETE']);
+    });
+    it('is found the other way too, when Seoul cannot be reached from here', async () => {
+      const [calls, plain] = [await run('16', {}, undefined, true), await run('16')];
+      expect([of(calls, '/api/seoul-bus?op=station').length, of(calls, '/api/seoul-bus?op=bus').length, of(calls, endpoint).length, calls.at(-1)!.method]).toEqual([1, 1, 1, 'DELETE']);
+      // One look counts once towards the day's share, whichever way it went.
+      expect(of(calls, 'use_alert_call').length).toBe(of(plain, 'use_alert_call').length);
     });
     it('is known to be on its way, and announced in time', async () => {
       const far = await run('5');

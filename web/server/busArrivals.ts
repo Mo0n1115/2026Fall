@@ -7,6 +7,7 @@
  * `?stationId=` asks for a stop in Gyeonggi or Incheon instead (regionBus.ts).
  */
 import { isAllowedCaller, json, type ProxyEnv } from './odsayProxy.js';
+import { seoulBus } from './seoulBus.js';
 import { regionArrivals } from './regionBus.js';
 
 export interface BusEnv extends ProxyEnv {
@@ -97,14 +98,10 @@ export function normalizeBus(body: unknown): { routes: BusRouteArrival[]; error?
   };
 }
 
-const UPSTREAM = 'http://ws.bus.go.kr/api/rest/stationinfo/getStationByUid';
-
 /** Buses on their way to a Seoul stop; `down` when the source could not be reached. */
 export async function stopArrivals(arsId: string, key: string, upstreamFetch: typeof fetch): Promise<{ routes: BusRouteArrival[]; error?: string; down?: true }> {
   try {
-    // The decoding (plain) key from data.go.kr; encode it here exactly once.
-    const res = await upstreamFetch(`${UPSTREAM}?serviceKey=${encodeURIComponent(key)}&arsId=${arsId}&resultType=json`);
-    const text = (await res.text()).split(key).join('***');
+    const text = await (await seoulBus('station', arsId, key, upstreamFetch)).text();
     try {
       return normalizeBus(JSON.parse(text));
     } catch {

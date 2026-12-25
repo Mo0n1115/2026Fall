@@ -332,7 +332,7 @@ async function look(list: Row[], env: AlertEnv, s: Settings, f: typeof fetch, cl
   const first = list[0]!;
   const miss = (): Seen => ({ at: 'miss' });
   if (first.kind === 'WALK') return () => ({ at: 'now' }); // its time has come
-  const slow: typeof fetch = (url, init) => f(url, { ...init, signal: AbortSignal.timeout(6000) });
+  const slow: typeof fetch = (url, init) => f(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(6000) });
   const key = (first.kind === 'SUBWAY' ? env.SEOUL_SUBWAY_API_KEY : env.DATA_GO_KR_API_KEY)?.trim();
   try {
     const allowed = async () => (await db(s, f, 'rpc/use_alert_call', 'POST', { p_source: first.kind, p_limit: DAILY })) === true;
