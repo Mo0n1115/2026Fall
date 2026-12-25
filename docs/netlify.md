@@ -16,8 +16,8 @@
 로그인, 경로 저장, 1~9호선 시간표, 공지, 알림에 [Supabase](https://supabase.com/)를 씁니다. 없어도 길찾기는 동작합니다.
 
 1. Supabase에서 새 프로젝트를 만듭니다. 지역은 서울을 권장합니다.
-2. SQL Editor에서 [`web/supabase/schema.sql`](../web/supabase/schema.sql)을 한 번 실행합니다.
-3. 다른 주소로 배포한다면 `schema.sql`에서 알림을 확인하는 주소(`/api/alerts/tick`)를 배포할 주소로 바꿔서 실행합니다.
+2. 다른 주소로 배포한다면 먼저 [`web/supabase/schema.sql`](../web/supabase/schema.sql)에서 알림을 확인하는 주소(`/api/alerts/tick`)를 배포할 주소로 바꿉니다.
+3. SQL Editor에서 `schema.sql`을 한 번 실행합니다.
 4. 1~9호선 시간표는 [`web/scripts/build_timetable.py`](../web/scripts/build_timetable.py)로 변환해 `subway_times` 표에 올립니다.
 
 ## 2. Netlify에 연결하기
@@ -79,7 +79,7 @@
 ## 알아 둘 점
 
 - 다른 브랜치의 미리보기 주소는 카카오와 ODsay에 등록되어 있지 않아 지도와 경로가 나오지 않을 수 있습니다.
-- 서버 API는 틈 화면에서 보낸 요청만 받습니다. 헤더를 흉내 낸 호출까지 막지는 못합니다.
+- 경로, 보행 길, 노선 모양, 저장, 알림 API는 틈 화면에서 보낸 요청만 받고, 주소창에 직접 입력한 요청은 거부합니다. 헤더를 흉내 낸 호출까지 막지는 못합니다.
 - Netlify 무료 요금제는 배포와 함수 호출에 크레딧을 씁니다. 사용량을 가끔 확인합니다.
 - 서버 함수는 고정된 인터넷 주소가 없습니다. 일부 서버가 서울 버스 서버에 연결되지 않으면 `/api/seoul-bus`를 거쳐 한 번 더 조회합니다.
 
