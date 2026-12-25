@@ -45,8 +45,8 @@ export function SearchForm(props: Props) {
     const through = vias.flatMap((v) => (v.place ? [{ ...v.place, stay: v.stay * 60 || undefined }] : []));
     if (through.length < vias.length) return setError('경유지를 검색 결과에서 골라 주세요');
     const stops = [from, ...through, to];
-    if (stops.some((s, i) => i && (s?.id ?? 'current') === (stops[i - 1]?.id ?? 'current'))) return setError('이어지는 두 장소가 같아요');
-    if (props.leaveAt !== null && props.leaveAt < Date.now() - 60_000) return setError('출발 시각이 이미 지났어요');
+    if (stops.some((s, i) => i && (s?.id ?? 'current') === (stops[i - 1]?.id ?? 'current'))) return setError('이어지는 두 장소가 같습니다. 다른 장소를 골라 주세요.');
+    if (props.leaveAt !== null && props.leaveAt < Date.now() - 60_000) return setError('출발 시각이 이미 지났습니다. 다시 골라 주세요.');
     setError(null);
     props.onSearch(from, to, through);
   };
@@ -109,7 +109,7 @@ export function SearchForm(props: Props) {
         </AnimatePresence>
         <PlaceInput
           label="목적지"
-          placeholder="어디로 갈까요?"
+          placeholder="목적지를 입력해 주세요"
           dot="to"
           value={to}
           onChange={setTo}

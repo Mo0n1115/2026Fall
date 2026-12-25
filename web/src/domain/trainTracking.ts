@@ -32,15 +32,15 @@ export function trainProgress(leg: TransitLeg, fix: TrainFix): TrainProgress {
   const last = names.length - 1;
   const at = names.indexOf(stationKey(fix.station));
   const alight = leg.to.name.replace(/역$/, '');
-  if (at < 0) return { kind: 'elsewhere', text: `현재 ${fix.station} · 이번 구간 밖 (승차역 도착 전일 수 있어요)` };
+  if (at < 0) return { kind: 'elsewhere', text: `현재 ${fix.station} · 아직 승차역에 도착하지 않았을 수 있습니다` };
   // Still on its way into the boarding station: nothing has been passed.
   if (at === 0 && (fix.status === '0' || fix.status === '3')) return { kind: 'elsewhere', text: `승차역 도착 전 · 현재 ${fix.station} ${STATUS[fix.status]}` };
   const next = fix.status === '2' ? at + 1 : at; // the next station the train will stop at
-  if (at === last && (fix.status === '0' || fix.status === '1')) return { kind: 'alight-now', text: `${alight} 도착 · 지금 내리세요`, reached: last, stopped: true };
-  if (next > last) return { kind: 'elsewhere', text: `하차역(${alight})을 지났어요` };
+  if (at === last && (fix.status === '0' || fix.status === '1')) return { kind: 'alight-now', text: `${alight}역입니다. 지금 내리세요.`, reached: last, stopped: true };
+  if (next > last) return { kind: 'elsewhere', text: `하차역(${alight})을 지났습니다` };
   // Approaching a station ('0', '3') is not being there yet.
   const where = { reached: fix.status === '0' || fix.status === '3' ? at - 1 : at, stopped: fix.status === '1' };
-  if (next === last) return { kind: 'alight-next', text: `다음 역 ${alight}에서 내리세요`, ...where };
+  if (next === last) return { kind: 'alight-next', text: `다음 역인 ${alight}에서 내리세요`, ...where };
   const state = STATUS[fix.status] ? ` ${STATUS[fix.status]}` : '';
   const remaining = last - where.reached;
   return { kind: 'riding', remaining, text: `${fix.station}${state} · 하차까지 ${remaining}정거장`, ...where };

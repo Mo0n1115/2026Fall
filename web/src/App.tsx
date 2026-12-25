@@ -218,7 +218,7 @@ export function App() {
       // With a real route source, a failure is shown as a failure: made-up routes look real.
       if (!routeProvider) return { routes: await demo(), real: false };
       const routes = await routeProvider.findRoutes(origin, destination, departAt, vias);
-      if (!routes.length) throw new Error('이 구간의 대중교통 경로를 찾지 못했어요');
+      if (!routes.length) throw new Error('이 구간의 대중교통 경로를 찾지 못했습니다');
       return { routes, real: true };
     })()
       .then((r) => {
@@ -226,7 +226,7 @@ export function App() {
         setLoad({ state: 'done', ...r });
         setRecent((list) => withRecent(list, { places: [origin, ...vias, destination].map(toSaved), preference: preferred.current }));
       })
-      .catch((e) => live && setLoad({ state: 'error', message: e instanceof Error ? e.message : '경로를 불러오지 못했어요' }));
+      .catch((e) => live && setLoad({ state: 'error', message: e instanceof Error ? e.message : '경로를 불러오지 못했습니다' }));
     return () => {
       live = false;
     };
@@ -260,7 +260,7 @@ export function App() {
     locating.current = false;
     const found = places.map((p) => (!p || p.id === 'current' ? at && { ...at, ...(p?.stay ? { stay: p.stay } : {}) } : p));
     // The earlier search stays: the form would otherwise lose what was typed.
-    if (found.some((p) => !p)) return setLoad({ state: 'error', here: true, message: '현재 위치를 확인하지 못했어요 · 위치 권한을 켜거나 출발지를 골라 주세요' });
+    if (found.some((p) => !p)) return setLoad({ state: 'error', here: true, message: '현재 위치를 확인하지 못했습니다. 위치 권한을 켜거나 출발지를 골라 주세요.' });
     const all = found as Place[];
     setOrigin(all[0]!);
     setTab((t) => (t === 'route' ? 'result' : t)); // unless another tab was opened while locating
@@ -280,8 +280,8 @@ export function App() {
     const at = from ? () => Promise.resolve(currentLocationPlace(from)) : here;
     const found = await Promise.all(saved.places.map((p) => findSaved(p, searchPlaces, at)));
     if (n !== started.current) return null;
-    if (found.some((p, i) => !p && 'current' in saved.places[i]!)) return '현재 위치를 확인하지 못했어요 · 위치 권한을 켜거나 출발지를 골라 주세요';
-    if (found.some((p) => !p)) return '찾지 못한 장소가 있어요 · 다시 검색해 주세요';
+    if (found.some((p, i) => !p && 'current' in saved.places[i]!)) return '현재 위치를 확인하지 못했습니다. 위치 권한을 켜거나 출발지를 골라 주세요.';
+    if (found.some((p) => !p)) return '찾지 못한 장소가 있습니다. 다시 검색해 주세요.';
     const places = found as Place[];
     const o = places[0]!;
     // A trip opened from a list, or gone on with, leaves now unless the time chosen is still to come.
@@ -313,7 +313,7 @@ export function App() {
       }
       setUnfinished(null);
       storeUnfinished(null);
-      setLoad((l) => (l.state === 'done' ? { ...l, notice: '안내하던 경로가 지금은 없어 새로 찾은 경로를 보여드려요' } : l));
+      setLoad((l) => (l.state === 'done' ? { ...l, notice: '안내하던 경로가 지금은 없어 새로 찾은 경로를 표시합니다' } : l));
     }
     const pick = preference === 'fast' ? rec.fastest : rec.comfortable ?? rec.fastest;
     setSelectedId(pick?.id ?? null);
@@ -433,7 +433,7 @@ export function App() {
   const openRecent = async (r: Recent, resume?: Unfinished) => {
     setOpenError(null);
     setOpening(placesKey(r.places));
-    const failed = await openSaved(r, resume).catch(() => '장소를 다시 찾지 못했어요');
+    const failed = await openSaved(r, resume).catch(() => '장소를 찾지 못했습니다. 다시 검색해 주세요.');
     setOpening('');
     if (failed) setOpenError(failed);
   };
@@ -450,25 +450,25 @@ export function App() {
           {load.state !== 'done'
             ? '경로를 검색하면 어떤 데이터가 실제이고 예시인지 여기에 표시합니다.'
             : realRoutes
-            ? '경로: ODsay 실제 데이터(예상 시간). 도착: 서울시 지하철, 서울·경기 버스 실시간. 혼잡도: 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34% ≈ 좌석 만석), 곧 탈 버스는 실시간. 정보 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 혼잡도: 4호선 진접~사당은 서울교통공사가 2026년 8~10월에 잰 값의 구간·평일/주말·시간대 평균이며, 다른 노선은 공개된 칸별 자료가 없어 표시하지 않습니다. 하차역의 계단·에스컬레이터·엘리베이터 앞 문(1~8호선): 서울교통공사 빠른하차정보. 지하철 시간표: 1~9호선은 서울교통공사(2026-09-01 기준), 나머지와 여기에 없는 역은 국토교통부(TAGO), 조회한 역만 저장해 다시 씁니다. 버스 첫차·막차·배차: 서울특별시. 서울의 신호 있는 횡단보도 점·보행등 유무: 서울특별시 자치구 횡단보도 정보(2026-03-20). 버스 도착: 서울특별시·경기도(인천은 제공하지 않습니다). 도착 정보를 받지 못하면 "정보 없음"으로 표시합니다.'
-            : '경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.'}
+            ? '경로는 ODsay의 실제 데이터이고, 걸리는 시간은 예상입니다. 도착 정보는 서울시 지하철과 서울·경기 버스의 실시간 정보입니다. 혼잡도는 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34%면 좌석이 거의 다 참), 곧 탈 버스는 실시간 정보입니다. 정보가 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 혼잡도는 서울교통공사가 2026년 8~10월에 4호선 진접~사당에서 잰 값의 구간별, 평일/주말별, 시간대별 평균입니다. 다른 노선은 공개된 칸별 자료가 없어 표시하지 않습니다. 하차역의 계단, 에스컬레이터, 엘리베이터 앞 문(1~8호선)은 서울교통공사 빠른하차정보를 씁니다. 지하철 시간표는 1~9호선은 서울교통공사(2026-09-01 기준), 나머지 노선과 여기에 없는 역은 국토교통부(TAGO) 자료입니다. 조회한 역만 저장해 다시 씁니다. 버스 첫차, 막차, 배차 간격은 서울특별시 자료입니다. 서울의 신호 있는 횡단보도 위치와 보행등 유무는 서울특별시 자치구 횡단보도 정보(2026-03-20)를 씁니다. 버스 도착 정보는 서울특별시와 경기도 자료이고, 인천은 제공하지 않습니다. 도착 정보를 받지 못하면 "정보 없음"으로 표시합니다.'
+            : '경로, 혼잡도, 도착, 칸별 좌석은 모두 만들어 낸 예시이고 실제 노선이 아닙니다.'}
         </li>
         <li>
           {engine.kind === 'kakao'
-            ? '지도·장소 검색: 카카오맵 (실제 데이터)'
-            : `지도: OpenStreetMap · 장소 검색: 예시 역 19곳 (카카오맵 미연결${engine.kind === 'fallback' ? `: ${engine.reason}` : ''})`}
+            ? '지도와 장소 검색은 카카오맵의 실제 데이터입니다.'
+            : `지도는 OpenStreetMap을 쓰고, 장소 검색은 예시 역 19곳만 지원합니다. (카카오맵 ${engine.kind === 'fallback' ? `연결 실패: ${engine.reason}` : '미연결'})`}
         </li>
-        <li>지도의 도보 점선은 선택한 경로만 표시합니다. ODsay 보행 경로를 받아 실제 길을 그리고, 횡단보도 구간은 지도의 횡단보도가 보이도록 선을 비웁니다. 받지 못한 구간은 직선 표시입니다.</li>
-        <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’로 확인하세요.</li>
+        <li>지도의 도보 점선은 고른 경로만 표시합니다. ODsay 보행 경로로 실제 길을 그리고, 횡단보도 구간은 지도의 횡단보도가 보이게 선을 비웁니다. 받지 못한 구간은 직선으로 그립니다.</li>
+        <li>실제 대중교통 경로는 ‘카카오맵에서 실제 경로 보기’에서 확인해 주세요.</li>
         <li>혼잡도 정보가 없는 경로는 ‘편하게’ 추천에서 빠집니다.</li>
-        <li>좌석은 일반석 기준이며 노약자석·임산부석은 제외합니다. 착석을 보장하지 않습니다.</li>
-        <li>현재 위치에서 출발해 안내하는 동안에만, 끊긴 안내를 이어가도록 출발한 위치를 이 탭에 두고 안내를 끝내거나 탭을 닫으면 지웁니다. 그 밖의 위치는 저장하지 않습니다. 4호선 칸 추천(베타)은 추천이 한 칸에 몰리지 않도록 타는 역·방향·10분 단위 시각별로 칸마다 안내한 횟수만 서버에 세고, 누가 어디로 가는지는 저장하지 않으며 탑승 시각 한 시간 뒤부터 지웁니다. 최근 검색과 하던 안내(검색어, 장소 ID, 단계)는 이 기기에만 저장하며 ‘모두 지우기’와 ‘안내 종료’로 지웁니다. 최근 검색과 저장한 경로의 장소 이름은 저장하지 않아, 화면에 보일 때 검색어로 다시 찾습니다. 회원가입하면 아이디와 비밀번호(복원할 수 없게 변환한 값), 연결한 카카오 회원번호·Google 계정 번호를(비밀번호 찾기용 이메일을 넣으면 그 주소도, 메일은 Resend를 통해 발송), 경로를 저장하면 경로 이름, 장소 검색어와 장소 ID를 저장하며 ‘계정 삭제’로 모두 지울 수 있습니다. 경로·보행 길 검색에는 출발·도착 좌표가, 안내 중 걷기 단계에는 앞쪽 횡단보도 좌표가 신호 조회를 위해 서버로 전송됩니다. 지도·장소 검색에는 보이는 영역과 검색 기준점이 카카오(대체 시 OpenStreetMap)에 전달됩니다.</li>
+        <li>좌석은 노약자석과 임산부석을 뺀 일반석 기준입니다. 앉을 수 있다고 보장하지는 않습니다.</li>
+        <li>현재 위치에서 출발하면, 끊긴 안내를 이어갈 수 있도록 출발한 위치를 안내하는 동안에만 이 탭에 보관합니다. 안내를 끝내거나 탭을 닫으면 지웁니다. 그 밖의 위치는 저장하지 않습니다. 4호선 칸 추천(베타)은 추천이 한 칸에 몰리지 않도록, 타는 역과 방향, 10분 단위 시각별로 칸마다 안내한 횟수만 서버에 기록합니다. 누가 어디로 가는지는 저장하지 않고, 기록한 횟수는 탑승 시각 한 시간 뒤부터 지웁니다. 최근 검색과 하던 안내(검색어, 장소 ID, 단계)는 이 기기에만 저장합니다. ‘모두 지우기’와 ‘안내 종료’로 지울 수 있습니다. 최근 검색과 저장한 경로의 장소 이름은 저장하지 않아서, 화면에 보일 때 검색어로 다시 찾습니다. 회원가입하면 아이디와 비밀번호(복원할 수 없게 변환한 값), 연결한 카카오 회원번호와 Google 계정 번호를 저장합니다. 비밀번호 찾기용 이메일을 넣으면 그 주소도 저장하고, 메일은 Resend를 통해 보냅니다. 경로를 저장하면 경로 이름과 장소 검색어, 장소 ID를 저장합니다. 모두 ‘계정 삭제’로 지울 수 있습니다. 경로와 보행 길을 찾을 때는 출발지와 도착지 좌표를, 안내 중 걷는 단계에서는 신호를 조회하려고 앞쪽 횡단보도 좌표를 서버로 보냅니다. 지도와 장소 검색을 쓰면 보이는 영역과 검색 기준점이 카카오에 전달됩니다. 카카오맵을 쓸 수 없을 때는 OpenStreetMap에 전달됩니다.</li>
       </ul>
     </details>
   );
 
   const flag = load.state === 'done' && !realRoutes && (
-    <span className="demo-flag" title="경로·혼잡도·도착·좌석은 모두 합성 예시입니다">
+    <span className="demo-flag" title="경로, 혼잡도, 도착, 좌석은 모두 만들어 낸 예시입니다">
       예시 데이터
     </span>
   );
@@ -608,7 +608,7 @@ export function App() {
               {unfinished && (
                 <section className="unfinished" aria-label="하던 안내">
                   <p>
-                    <strong>안내가 중간에 끊겼어요</strong>
+                    <strong>안내가 중간에 끊겼습니다</strong>
                     <small>
                       {placesLabel(unfinished.places, names)} · {unfinished.step + 1}/{unfinished.steps}단계
                     </small>
@@ -655,7 +655,7 @@ export function App() {
                 onPreference={setPreference}
               />
               {(geo.status === 'denied' || geo.status === 'unsupported') && (
-                <p className="note">위치를 쓸 수 없어요 · 출발지를 직접 골라 주세요</p>
+                <p className="note">현재 위치를 쓸 수 없습니다. 출발지를 직접 골라 주세요.</p>
               )}
               {openError && <p className="error" role="alert">{openError}</p>}
               {recent.length > 0 && (
@@ -678,7 +678,7 @@ export function App() {
                   </ul>
                 </section>
               )}
-              {load.state === 'idle' && !recent.length && <p className="note">목적지만 넣으면 현재 위치에서 편한 길과 빠른 길을 비교해요</p>}
+              {load.state === 'idle' && !recent.length && <p className="note">목적지만 넣으면 현재 위치에서 편한 길과 빠른 길을 비교합니다</p>}
               {/* Still here only while the current location is read, or when it was not found. */}
               {load.state === 'loading' && load.here && <p className="loading">현재 위치를 확인하는 중…</p>}
               {load.state === 'error' && load.here && <p className="error" role="alert">{load.message}</p>}
@@ -698,7 +698,7 @@ export function App() {
                 />
               ) : (
                 <section className="no-result">
-                  <p>아직 찾은 경로가 없어요</p>
+                  <p>아직 찾은 경로가 없습니다</p>
                   <button type="button" className="primary" onClick={() => setTab('route')}>
                     길찾기로 가기
                   </button>
@@ -710,7 +710,7 @@ export function App() {
                   {load.message}
                   {search && !load.here && (
                     <>
-                      {' · '}
+                      <br />
                       <button type="button" className="link-small" onClick={() => setSearch({ ...search, departAt: Math.max(search.departAt, Date.now()) })}>
                         다시 시도
                       </button>
@@ -722,7 +722,7 @@ export function App() {
                   )}
                 </p>
               )}
-              {showing && later && <p className="note">고른 시각의 통계와 평소 배차 간격으로 계산했어요 · 첫차·막차는 안내의 시간표에서 확인하세요</p>}
+              {showing && later && <p className="note">고른 시각의 통계와 평소 배차 간격으로 계산했습니다. 첫차와 막차는 안내의 시간표에서 확인해 주세요.</p>}
               {showing && load.notice && <p className="note">{load.notice}</p>}
               {showing && (
                 <RouteList
@@ -737,7 +737,7 @@ export function App() {
                 />
               )}
               {selected && showing && walk.missing && (
-                <p className="note"><Icon name="alert" size={16} /> 도보 경로를 일부 받지 못해 점선이 직선으로 표시돼요 · 길과 횡단보도를 이용하세요</p>
+                <p className="note"><Icon name="alert" size={16} /> 도보 경로 일부를 받지 못해 점선을 직선으로 그렸습니다. 실제 길과 횡단보도로 걸어 주세요.</p>
               )}
               {selected && showing && (
                 <RouteDetail

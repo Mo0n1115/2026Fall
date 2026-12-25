@@ -41,13 +41,13 @@ export function DepartedBus({ apiBase, leg, onPick }: { apiBase: string; leg: Tr
       <button className="row-button" onClick={load} disabled={list === 'loading'}>
         <Icon name="history" /> {list === null ? '이미 지나간 버스 고르기' : list === 'loading' ? '찾는 중…' : '지나간 버스 다시 찾기'} <Icon name="chevron" size={16} />
       </button>
-      {list === 'failed' && <p className="muted">버스 위치를 불러오지 못했어요</p>}
-      {Array.isArray(list) && list.length === 0 && <p className="muted">이 구간에서 지나간 버스를 찾지 못했어요</p>}
+      {list === 'failed' && <p className="muted">버스 위치를 불러오지 못했습니다</p>}
+      {Array.isArray(list) && list.length === 0 && <p className="muted">이 구간에서 지나간 버스를 찾지 못했습니다</p>}
       {Array.isArray(list) &&
         list.map((b) => (
           <button key={b.vehId} className="ghost" onClick={() => onPick(b.vehId)}>
             <span>
-              <BusName route={b.route} kind={b.kind} lowFloor={b.lowFloor} /> 탔어요 <small className="muted">{b.plate}</small>
+              <BusName route={b.route} kind={b.kind} lowFloor={b.lowFloor} /> 탑승 <small className="muted">{b.plate}</small>
             </span>
             <span className="muted">
               {stops[b.at]!.name} {b.stopped ? '부근' : '지남'}

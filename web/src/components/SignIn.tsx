@@ -11,17 +11,17 @@ export interface Me {
 }
 
 const ERRORS: Record<string, string> = {
-  'bad-username': '아이디는 영문 소문자·숫자·_ 4~20자예요',
-  'bad-password': '비밀번호는 8자 이상이에요',
-  taken: '이미 있는 아이디예요',
-  'signup-limit': '지금은 가입이 몰려 새 아이디를 만들 수 없어요 · 나중에 다시 시도해 주세요',
+  'bad-username': '아이디는 영문 소문자, 숫자, 밑줄(_)로 4~20자를 입력해 주세요',
+  'bad-password': '비밀번호는 8자 이상 입력해 주세요',
+  taken: '이미 있는 아이디입니다. 다른 아이디를 입력해 주세요.',
+  'signup-limit': '지금은 가입이 몰려 새 아이디를 만들 수 없습니다. 나중에 다시 시도해 주세요.',
   'bad-email': '이메일 주소를 확인해 주세요',
-  'wrong-login': '아이디 또는 비밀번호가 맞지 않아요 · 5번 틀리면 15분 뒤에 다시 시도할 수 있어요',
+  'wrong-login': '아이디 또는 비밀번호가 맞지 않습니다. 5번 틀리면 15분 뒤에 다시 시도할 수 있습니다.',
   'login-required': '다시 로그인해 주세요',
-  'join-expired': '연결하지 못했어요 · 취소하고 카카오나 Google 로그인을 다시 눌러 주세요',
+  'join-expired': '연결하지 못했습니다. 취소한 뒤 카카오나 Google 로그인을 다시 눌러 주세요.',
 };
 export const NAMES: Record<Provider, string> = { kakao: '카카오', google: 'Google', local: '아이디' };
-const MERGE = '연결할 계정에 저장한 경로는 지금 계정으로 옮겨지고, 되돌릴 수 없어요.';
+const MERGE = '연결할 계정에 저장한 경로는 지금 계정으로 옮겨집니다. 연결은 되돌릴 수 없습니다.';
 
 /**
  * User name and password: sign in or sign up. `link` adds it to the signed-in account; `join` connects
@@ -40,7 +40,7 @@ function PasswordForm({ apiBase, mode, mail, onDone }: { apiBase: string; mode: 
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (signup && password !== again) return setError('비밀번호가 서로 달라요');
+    if (signup && password !== again) return setError('비밀번호가 서로 다릅니다. 다시 입력해 주세요.');
     setBusy(true);
     setError(null);
     const res = await fetch(`${apiBase}/auth/${signup ? 'signup' : 'password'}`, {
@@ -51,10 +51,10 @@ function PasswordForm({ apiBase, mode, mail, onDone }: { apiBase: string; mode: 
     setBusy(false);
     if (res?.ok) {
       const { mail: sent } = (await res.json().catch(() => ({}))) as { mail?: string };
-      return onDone(sent === 'sent' ? '확인 메일을 보냈어요 · 링크를 열고 확인 버튼을 눌러 주세요' : sent === 'failed' ? '가입은 됐지만 확인 메일을 보내지 못했어요 · 로그인 탭에서 이메일을 다시 등록해 주세요' : undefined);
+      return onDone(sent === 'sent' ? '확인 메일을 보냈습니다. 30분 안에 링크를 열고 확인 버튼을 눌러 주세요.' : sent === 'failed' ? '가입은 됐지만 확인 메일을 보내지 못했습니다. 로그인 탭에서 이메일을 다시 등록해 주세요.' : undefined);
     }
     const code = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
-    setError(ERRORS[code ?? ''] ?? '처리하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
+    setError(ERRORS[code ?? ''] ?? '처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
   };
 
   const make = link ? '새 아이디 만들기' : join ? '아이디 만들기' : '회원가입';
@@ -73,9 +73,9 @@ function PasswordForm({ apiBase, mode, mail, onDone }: { apiBase: string; mode: 
       <input aria-label="비밀번호" placeholder="비밀번호 (8자 이상)" type="password" autoComplete={signup ? 'new-password' : 'current-password'} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
       {signup && <input aria-label="비밀번호 확인" placeholder="비밀번호 확인" type="password" autoComplete="new-password" maxLength={128} value={again} onChange={(e) => setAgain(e.target.value)} />}
       {signup && mail && <input aria-label="이메일 (선택)" placeholder="이메일 (선택 · 비밀번호 찾기용)" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
-      {signup && <p className="fine">{mail ? '이메일을 확인해 두면 비밀번호를 잊어도 재설정할 수 있어요. 넣지 않아도 가입할 수 있어요.' : '비밀번호를 찾아드릴 수 없어요. 로그인한 뒤 카카오나 Google을 연결해 두면 그쪽으로 들어올 수 있어요.'}</p>}
+      {signup && <p className="fine">{mail ? '이메일을 확인해 두면 비밀번호를 잊어도 재설정할 수 있습니다. 넣지 않아도 가입할 수 있습니다.' : '비밀번호를 잊으면 찾을 수 없습니다. 카카오나 Google을 연결해 두면 그 계정으로 로그인할 수 있습니다.'}</p>}
       {link && !signup && <p className="fine">{MERGE}</p>}
-      {join && !signup && <p className="fine">그 아이디로 로그인하면서 바로 연결해요. 되돌릴 수 없어요.</p>}
+      {join && !signup && <p className="fine">로그인하면 바로 연결됩니다. 연결은 되돌릴 수 없습니다.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <button type="submit" className="primary wide" disabled={busy || !username || !password}>
         {busy ? '확인 중…' : go}
@@ -115,13 +115,13 @@ export function SignIn({ apiBase, me, onDone, onCancel }: { apiBase: string; me:
   const [forgot, setForgot] = useState(false);
   if (me.joining && !forgot) {
     const who = NAMES[me.joining.provider];
-    const done = (n?: string) => onDone([`${who} 계정을 연결했어요 · 다음부터 ${who}로도 로그인할 수 있어요`, n].filter(Boolean).join(' · '));
+    const done = (n?: string) => onDone([`${who} 계정을 연결했습니다. 다음부터 ${who}로도 로그인할 수 있습니다.`, n].filter(Boolean).join(' '));
     return (
       <>
         <h2>아이디 만들기</h2>
         {/* The name, because on a shared device it may be someone else who stopped halfway. */}
         <p className="muted">
-          {who} 계정 <strong>{me.joining.name}</strong>에 아직 아이디가 없어요. 아이디를 만들면 자동으로 연결돼요.
+          {who} 계정 <strong>{me.joining.name}</strong>에 아직 아이디가 없습니다. 아이디를 만들면 자동으로 연결됩니다.
         </p>
         <PasswordForm key="join" apiBase={apiBase} mode="join" mail={!!me.methods.email} onDone={done} />
         <div className="join-links">
@@ -131,7 +131,7 @@ export function SignIn({ apiBase, me, onDone, onCancel }: { apiBase: string; me:
             </button>
           )}
           <button type="button" className="link-small" onClick={onCancel}>
-            내 계정이 아니에요 · 취소
+            내 계정이 아닙니다 · 취소
           </button>
         </div>
       </>
@@ -147,9 +147,9 @@ export function SignIn({ apiBase, me, onDone, onCancel }: { apiBase: string; me:
       )}
       {(me.methods.kakao || me.methods.google) && <p className="or">또는</p>}
       <OAuthButtons apiBase={apiBase} me={me} />
-      {(me.methods.kakao || me.methods.google) && <p className="fine">처음이면 아이디를 먼저 만들고, 그 아이디에 자동으로 연결돼요.</p>}
+      {(me.methods.kakao || me.methods.google) && <p className="fine">처음이라면 아이디를 먼저 만듭니다. 만든 뒤에는 자동으로 연결됩니다.</p>}
       <p className="fine">
-        자주 가는 경로를 저장할 수 있어요. 아이디와 비밀번호(복원할 수 없게 변환한 값), 연결한 카카오 회원번호·Google 계정 번호,{me.methods.email && ' 이메일(선택, 메일 발송 서비스 Resend에 전달),'} 장소 검색어·ID만 저장하고, 위치 좌표와 경로 결과는 저장하지 않아요.
+        로그인하면 자주 가는 경로를 저장할 수 있습니다. 아이디와 비밀번호(복원할 수 없게 변환한 값), 연결한 카카오 회원번호와 Google 계정 번호,{me.methods.email && ' 이메일(선택, 메일 발송 서비스 Resend에 전달),'} 장소 검색어와 ID만 저장합니다. 위치 좌표와 경로 결과는 저장하지 않습니다.
       </p>
     </>
   );
@@ -183,7 +183,7 @@ export function Methods({ apiBase, me, onDone }: { apiBase: string; me: Me; onDo
           </li>
         ))}
       </ul>
-      {has.length < rows.length && <p className="fine">연결하면 어느 쪽으로 로그인해도 같은 계정이에요. {MERGE}</p>}
+      {has.length < rows.length && <p className="fine">연결하면 어느 쪽으로 로그인해도 같은 계정입니다. {MERGE}</p>}
       {adding && !has.includes('local') && <PasswordForm apiBase={apiBase} mode="link" mail={!!me.methods.email} onDone={onDone} />}
       {me.methods.email && !!me.user!.local?.length && (
         <>

@@ -62,7 +62,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
   const load = useCallback(async () => {
     const res = await fetch(`${apiBase}/saved`);
     if (res.status === 401) return setMe((m) => m && { ...m, user: null });
-    if (!res.ok) return setMessage('저장한 경로를 불러오지 못했어요');
+    if (!res.ok) return setMessage('저장한 경로를 불러오지 못했습니다');
     setRoutes(((await res.json()) as { routes: SavedRoute[] }).routes);
   }, [apiBase]);
 
@@ -90,15 +90,15 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
       window.history.replaceState(null, '', url);
     }
     void refresh().then(() => {
-      if (login === 'linked') setNotice('로그인 방법을 연결했어요');
+      if (login === 'linked') setNotice('로그인 방법을 연결했습니다');
       else if (login === 'relogin') setMessage('다시 로그인한 뒤 연결해 주세요');
-      else if (login && login !== 'done' && login !== 'join') setMessage('로그인하지 못했어요 · 다시 시도해 주세요');
+      else if (login && login !== 'done' && login !== 'join') setMessage('로그인하지 못했습니다. 다시 시도해 주세요.');
     });
   }, [refresh, onTab]);
 
   const send = async (path: string, init: RequestInit) => {
     const res = await fetch(`${apiBase}${path}`, init).catch(() => null);
-    if (!res?.ok) setMessage(res?.status === 409 ? '저장은 20개까지예요 · 하나를 지워 주세요' : res?.status === 401 ? '다시 로그인해 주세요' : '처리하지 못했어요');
+    if (!res?.ok) setMessage(res?.status === 409 ? '경로는 20개까지 저장할 수 있습니다. 하나를 지운 뒤 다시 저장해 주세요.' : res?.status === 401 ? '다시 로그인해 주세요' : '처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
     else setMessage(null);
     return !!res?.ok;
   };
@@ -154,14 +154,14 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
         <LinkAction apiBase={apiBase} link={mailed} onDone={() => void refresh()} onClose={() => setMailed(null)} />
       </section>
     );
-  if (!me?.configured) return <p className="note">{me ? '지금은 로그인을 쓸 수 없어요' : '불러오는 중…'}</p>;
+  if (!me?.configured) return <p className="note">{me ? '지금은 로그인을 쓸 수 없습니다' : '불러오는 중…'}</p>;
   if (!me.user)
     return (
       <section className="saved" aria-label={tab === 'saved' ? '저장한 경로' : '로그인'}>
         {tab === 'saved' ? (
           <>
             <h2>저장한 경로</h2>
-            <p className="muted">로그인하면 자주 가는 경로를 저장할 수 있어요</p>
+            <p className="muted">로그인하면 자주 가는 경로를 저장할 수 있습니다</p>
             <button type="button" className="primary wide" onClick={() => onTab('account')}>
               로그인하러 가기
             </button>
@@ -185,11 +185,11 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
           </button>
         </header>
         {notice && <p className="fine" role="status">{notice}</p>}
-        <Methods apiBase={apiBase} me={me} onDone={(n) => void refresh().then(() => setNotice(n ?? '로그인 방법을 연결했어요'))} />
+        <Methods apiBase={apiBase} me={me} onDone={(n) => void refresh().then(() => setNotice(n ?? '로그인 방법을 연결했습니다'))} />
         {message && <p className="error" role="alert">{message}</p>}
         {leaving ? (
           <p className="undo">
-            계정과 연결한 로그인 방법, 저장한 경로를 모두 지울까요?
+            계정을 삭제하시겠습니까? 연결한 로그인 방법과 저장한 경로도 모두 지워집니다.
             <button className="ghost small danger" onClick={() => signOut('/saved?all=1', 'DELETE')}>
               계정 삭제
             </button>
@@ -242,7 +242,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
                 disabled={opening === r.id}
                 onClick={async () => {
                   setOpening(r.id);
-                  const failed = await onOpen(r).catch(() => '장소를 다시 찾지 못했어요');
+                  const failed = await onOpen(r).catch(() => '장소를 찾지 못했습니다. 다시 검색해 주세요.');
                   setMessage(failed);
                   setOpening('');
                 }}
@@ -259,7 +259,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
       </ul>
       {removed && (
         <p className="undo" role="status">
-          ‘{title(removed)}’ 삭제함
+          ‘{title(removed)}’ 경로를 지웠습니다
           <button
             className="ghost small"
             onClick={async () => {

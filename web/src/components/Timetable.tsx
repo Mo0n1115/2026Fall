@@ -98,17 +98,17 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
       </p>
       {state.lists === 'failed' ? (
         <p className="muted">
-          시간표를 불러오지 못했어요{' '}
+          시간표를 불러오지 못했습니다{' '}
           <button className="ghost small" onClick={() => show(way)}>
             다시
           </button>
         </p>
       ) : state.lists === 'no-station' ? (
-        <p className="muted">이 역의 시간표는 제공되지 않아요</p>
+        <p className="muted">이 역의 시간표는 제공되지 않습니다</p>
       ) : !lists ? (
         <p className="muted">불러오는 중…</p>
       ) : lists.every((l) => l.length === 0) ? (
-        <p className="muted">운행하는 열차가 없어요</p>
+        <p className="muted">운행하는 열차가 없습니다</p>
       ) : (
         <div className="times-scroll" ref={showNext}>
           <table className="times grid">
@@ -150,11 +150,11 @@ export function Timetable({ apiBase, leg, now }: { apiBase: string; leg: Transit
       )}
       {usual && (
         <p className="fine">
-          행선지 표시가 없으면 <b>{usual}</b>행{lists!.flat().some((d) => d.end.startsWith('급행 ')) && <> · <b className="express-mark">빨간 숫자</b>는 급행</>}
+          행선지 표시가 없으면 <b>{usual}</b>행입니다{lists!.flat().some((d) => d.end.startsWith('급행 ')) && <>. <b className="express-mark">빨간 숫자</b>는 급행입니다.</>}
         </p>
       )}
-      {unnamed && <p className="fine">이 노선은 시간표 자료에 행선지가 없어요 · 열차의 행선 표시를 확인하세요</p>}
-      <p className="fine">{state.source && `출처: ${state.source} · `}실시간 아님 · 임시공휴일·명절은 일·공휴일 열을 보세요</p>
+      {unnamed && <p className="fine">이 노선은 시간표에 행선지가 없습니다. 열차의 행선지 표시를 확인해 주세요.</p>}
+      <p className="fine">실시간 정보가 아닙니다. 임시공휴일과 명절에는 일·공휴일 칸을 봐 주세요.{state.source && ` (출처: ${state.source})`}</p>
     </div>
   );
 }

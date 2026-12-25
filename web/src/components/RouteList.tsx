@@ -20,7 +20,7 @@ const waiting = (r: Route) => r.legs.reduce((s, l) => s + (isTransit(l) ? l.wait
 
 export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals, now, onSelect, later }: Props) {
   const rec = recommend(routes, extraMinutes);
-  if (!rec.fastest) return <p className="empty">예시 경로를 만들 수 없는 구간이에요 (200m~60km).</p>;
+  if (!rec.fastest) return <p className="empty">이 구간은 예시 경로를 만들 수 없습니다. 200m~60km 거리로 골라 주세요.</p>;
   const fastest = rec.fastest;
   const tags = (r: Route) => [
     ...(r.id === rec.comfortable?.id ? [['comfort', '편하게'] as const] : []),
@@ -70,7 +70,7 @@ export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals
   return (
     <div className="routes">
       {rec.comfortMiss === 'no-congestion-data' && (
-        <p className="note">+{extraMinutes}분 안에서 혼잡도를 비교할 수 있는 경로가 없어요. 추가 허용 시간을 늘려 보세요.</p>
+        <p className="note">+{extraMinutes}분 안에서 혼잡도를 비교할 수 있는 경로가 없습니다. 추가 허용 시간을 늘려 보세요.</p>
       )}
       <ul className="route-list">{featured.map(card)}</ul>
       {others.length > 0 && (

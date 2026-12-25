@@ -25,7 +25,7 @@ export function TrainPicker({ apiBase, leg, arrivals, onPick }: { apiBase: strin
       <div className="picker-head">
         <p>
           <b>탄 열차를 골라 주세요</b>
-          <small className="muted">고르면 현재 역을 표시해요</small>
+          <small className="muted">고르면 현재 역을 표시합니다</small>
         </p>
         <button className="icon-button" aria-label="열차 목록 새로고침" onClick={() => setAsked((n) => n + 1)}>
           <Icon name="refresh" />
@@ -35,12 +35,12 @@ export function TrainPicker({ apiBase, leg, arrivals, onPick }: { apiBase: strin
         <button key={c.trainNo} className="ghost" onClick={() => onPick(c.trainNo)}>
           <span>
             {c.terminal ? `${c.terminal.replace(/행$/, '')}행` : '열차'} <small className="muted">{c.trainNo}</small>
-            {c.short && <em> · {leg.to.name} 전에 끝나요</em>}
+            {c.short && <em> · {leg.to.name} 전에 운행이 끝납니다</em>}
           </span>
           <span className="muted">{c.where}</span>
         </button>
       ))}
-      {choices.length === 0 && <p className="muted">지금 고를 수 있는 열차 정보가 없어요</p>}
+      {choices.length === 0 && <p className="muted">지금 고를 수 있는 열차 정보가 없습니다</p>}
     </div>
   );
 }

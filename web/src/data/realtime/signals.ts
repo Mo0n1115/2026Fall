@@ -142,21 +142,21 @@ export function signalMarkers(signals: LiveSignals | undefined, crossings: LatLn
  */
 export function signalReasons(points: LatLng[], signals: LiveSignals, failed: string | null): string[] {
   const { intersections, junctions, lights, receivedAt, now } = signals;
-  if (!receivedAt) return points.length ? [failed ? `신호 서버에서 받지 못했어요 (${failed})` : '신호를 조회하는 중이에요'] : [];
+  if (!receivedAt) return points.length ? [failed ? `신호 정보를 불러오지 못했습니다 (${failed})` : '신호 정보를 불러오고 있습니다'] : [];
   const usable = new Map(intersections.map((i) => [i.id, i]));
   const known = junctions.map((j) => ({ ...j, signals: usable.get(j.id)?.signals ?? [] }));
   const why = points.flatMap((point) => {
     const near = junctions.filter((j) => distanceM(point, [j.lat, j.lng]) <= 50);
-    if (!near.length) return ['이 횡단보도는 신호 데이터를 제공하지 않는 곳이에요'];
-    if (near.length > 1) return ['신호 교차로 두 곳이 가까워 어느 신호인지 알 수 없어요'];
+    if (!near.length) return ['이 횡단보도는 신호 정보가 제공되지 않습니다'];
+    if (near.length > 1) return ['신호 교차로 두 곳이 가까워 어느 신호인지 알 수 없습니다'];
     const i = usable.get(near[0]!.id);
-    if (!i) return [`${near[0]!.name ?? '이 교차로'}의 신호 데이터가 지금 들어오지 않아요`];
+    if (!i) return [`${near[0]!.name ?? '이 교차로'}의 신호 정보가 지금 들어오지 않습니다`];
     // A middle point has no walking direction, so match on the line actually walked.
     const line = signals.asked.find((l) => l.length && distanceM(middle(l), point) < 2);
     const [real] = line ? confirmByLights(matchCrossings([line], known, lights), known, lights) : [];
-    if (!real) return [`${i.name}: 이 횡단보도가 어느 보행 신호인지 확실하지 않아요`];
+    if (!real) return [`${i.name}: 이 횡단보도가 어느 보행 신호인지 확실하지 않습니다`];
     const s = i.signals.find((x) => x.dir === real.dir)!;
-    return chip(s, i.ageMs, receivedAt, now).seconds === null ? [`${i.name}: 신호가 바뀌는 중이거나 데이터가 늦어요`] : [];
+    return chip(s, i.ageMs, receivedAt, now).seconds === null ? [`${i.name}: 신호가 바뀌는 중이거나 정보가 늦게 들어오고 있습니다`] : [];
   });
   return [...new Set(why)];
 }

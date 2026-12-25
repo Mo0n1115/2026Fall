@@ -154,6 +154,8 @@ repo for ENGL437-00
 ![Vite](https://img.shields.io/badge/Vite%207-646CFF?logo=vite&logoColor=white)
 ![Kakao Maps](https://img.shields.io/badge/Kakao%20Maps-FEE500?logo=kakao&logoColor=000000)
 
+글꼴은 [Pretendard](https://github.com/orioncactus/pretendard)를 씁니다 (SIL Open Font License 1.1, [라이선스 전문](web/public/fonts/Pretendard-LICENSE.txt)).
+
 ### Backend
 
 ![Netlify](https://img.shields.io/badge/Netlify-Functions-00C7B7?logo=netlify&logoColor=white)
@@ -365,6 +367,7 @@ repo for ENGL437-00
 ## 14. 패치노트
 
 ### v0.14 — 칸 추천과 출발 시각
+- 모든 안내 문장을 합니다체로 통일하고 글꼴을 Pretendard로 변경
 - 아이디를 기본 로그인으로 변경: 아이디가 없는 카카오·Google 계정은 아이디를 만들면 자동 연결
 - 찾은 경로를 '경로' 탭으로 분리 (길찾기 · 경로 · 저장 · 로그인)
 - 4호선 칸별 통계로 덜 붐비는 칸과 승차 문 추천, 칸별 혼잡도 막대

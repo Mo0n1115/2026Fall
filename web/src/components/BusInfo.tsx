@@ -35,7 +35,7 @@ export function BusInfo({ apiBase, leg }: { apiBase: string; leg: TransitLeg }) 
   if (lines === 'failed' || !lines.length)
     return (
       <p className="muted">
-        운행 시간을 불러오지 못했어요{' '}
+        운행 시간을 불러오지 못했습니다{' '}
         <button className="ghost small" onClick={load}>
           다시
         </button>
@@ -67,7 +67,7 @@ export function BusInfo({ apiBase, leg }: { apiBase: string; leg: TransitLeg }) 
           ))}
         </tbody>
       </table>
-      <p className="fine">출처: 서울특별시 · 서울시 버스만 제공 · 정류장별 전체 시간표는 공개되지 않아요</p>
+      <p className="fine">서울시 버스만 볼 수 있습니다. 정류장별 전체 시간표는 공개되지 않습니다. (출처: 서울특별시)</p>
     </div>
   );
 }

@@ -13,3 +13,9 @@
 
 [functions]
   node_bundler = "esbuild"
+
+# File names in /assets carry a content hash, so a visitor needs each (the font files above all) once.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

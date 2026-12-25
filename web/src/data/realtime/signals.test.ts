@@ -76,8 +76,8 @@ describe('signalReasons', () => {
     signalReasons([point], { intersections, junctions, asked: [line], lights: null, receivedAt, now: 1 }, 'HTTP 502').join();
   it('names the cause, and says nothing when there is a time', () => {
     expect(why([j], [j])).toBe('');
-    expect(why([], [])).toContain('제공하지 않는');
-    expect(why([], [j])).toContain('들어오지 않아요');
+    expect(why([], [])).toContain('제공되지 않습니다');
+    expect(why([], [j])).toContain('들어오지 않습니다');
     expect(why([j], [j, { id: 'k', lat: 37.5, lng: 126.9994 }])).toContain('두 곳');
     expect(why([{ ...j, signals: [{ ...j.signals[0]!, dir: 'et' }] }], [j])).toContain('확실하지');
     expect(why([], [], 0)).toContain('HTTP 502');

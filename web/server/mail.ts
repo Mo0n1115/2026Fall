@@ -20,7 +20,7 @@ export function mailHtml(text: string, link: string, button: string): string {
         : `<p>${escape(part).replace(/\n/g, '<br>')}</p>`,
     )
     .join('');
-  return `<div lang="ko" style="max-width:480px;margin:0 auto;padding:32px 24px;font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:15px;line-height:1.6;color:#1d1d1f"><img src="${SITE}/icon-192.png" width="56" height="56" alt="틈" style="display:block;border-radius:13px;margin-bottom:20px">${body}<p style="margin-top:32px;font-size:12px;color:#636368">버튼이 열리지 않으면 이 주소를 붙여 넣으세요<br>${escape(link)}</p></div>`;
+  return `<div lang="ko" style="max-width:480px;margin:0 auto;padding:32px 24px;font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:15px;line-height:1.6;color:#1d1d1f"><img src="${SITE}/icon-192.png" width="56" height="56" alt="틈" style="display:block;border-radius:13px;margin-bottom:20px">${body}<p style="margin-top:32px;font-size:12px;color:#636368">버튼이 열리지 않으면 아래 주소를 브라우저에 붙여 넣어 주세요.<br>${escape(link)}</p></div>`;
 }
 
 export async function sendMail(env: MailEnv, to: string, subject: string, text: string, html: string, f: typeof fetch): Promise<boolean> {

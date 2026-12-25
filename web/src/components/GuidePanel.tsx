@@ -65,9 +65,9 @@ interface Props {
 const kindLabel = { walk: '걷기', transfer: '환승', board: '승차', ride: '탑승 중', arrive: '도착' } as const;
 
 function GpsLine({ geo, now }: { geo: Props['geo']; now: number }) {
-  if (geo.status === 'denied') return <>위치 권한 거부됨 · 단계를 직접 넘겨 주세요</>;
-  if (geo.status === 'unsupported') return <>이 브라우저는 위치를 지원하지 않아요</>;
-  if (geo.status === 'off') return <>위치 꺼짐 · 수동 안내</>;
+  if (geo.status === 'denied') return <>위치 권한이 꺼져 있습니다. 단계를 직접 넘겨 주세요.</>;
+  if (geo.status === 'unsupported') return <>이 브라우저는 위치를 지원하지 않습니다. 단계를 직접 넘겨 주세요.</>;
+  if (geo.status === 'off') return <>위치가 꺼져 있습니다. 단계를 직접 넘겨 주세요.</>;
   if (geo.status === 'requesting' || !geo.fix) return <>위치 확인 중…</>;
   const age = Math.max(0, Math.round((now - geo.fix.timestamp) / 1000));
   return (
@@ -188,11 +188,11 @@ export function GuidePanel(p: Props) {
 
       {stops && leg.mode === 'BUS' && p.busId && (
         <p className="fine">
-          {byBus ? '선택한 버스의 위치 기준이에요' : at ? '휴대폰 위치 기준이에요' : '선택한 버스의 위치를 아직 못 받았어요'}{' '}
+          {byBus ? '고른 버스의 위치로 안내하고 있습니다' : at ? '휴대폰 위치로 안내하고 있습니다' : '고른 버스의 위치를 아직 받지 못했습니다'}{' '}
           <button className="ghost small" onClick={p.onForgetBus}>
             버스 선택 취소
           </button>{' '}
-          (이전 단계에서 다시 고를 수 있어요)
+          이전 단계에서 다시 고를 수 있습니다
         </p>
       )}
 
@@ -204,11 +204,11 @@ export function GuidePanel(p: Props) {
           hint={
             leg.mode === 'SUBWAY'
               ? p.train.trainNo
-                ? '열차 위치를 확인할 수 없어요'
+                ? '열차 위치를 확인하지 못했습니다'
                 : '' // the picker above asks
               : p.geo.active
-                ? '지금 위치를 확인할 수 없어요'
-                : '위치를 켜면 현재 정류장을 표시해요'
+                ? '현재 위치를 확인하지 못했습니다'
+                : '위치를 켜면 현재 정류장을 표시합니다'
           }
         />
       )}
@@ -240,7 +240,7 @@ export function GuidePanel(p: Props) {
                 (v, i) =>
                   v.vehId && (
                     <button key={v.vehId} className="ghost" onClick={() => p.onPickBus(v.vehId!)}>
-                      <span>{v.route ? <><BusName route={v.route} kind={v.kind} lowFloor={v.lowFloor} /> 탔어요</> : '이 버스 탔어요'}</span>
+                      <span>{v.route ? <><BusName route={v.route} kind={v.kind} lowFloor={v.lowFloor} /> 탑승</> : '이 버스 탑승'}</span>
                       <span className="muted">
                         <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} bare />
                       </span>
@@ -256,8 +256,8 @@ export function GuidePanel(p: Props) {
                   v.trainNo && (
                     <button key={v.trainNo} className="ghost" onClick={() => p.onPickTrain(v.trainNo!)}>
                       <span>
-                        이 열차 탔어요 <small className="muted">{v.terminal ? `${v.terminal}행` : v.trainNo}</small>
-                        {endsShort(leg, v.terminal ?? '') && <em> · {leg.to.name} 전에 끝나요</em>}
+                        이 열차 탑승 <small className="muted">{v.terminal ? `${v.terminal}행` : v.trainNo}</small>
+                        {endsShort(leg, v.terminal ?? '') && <em> · {leg.to.name} 전에 운행이 끝납니다</em>}
                       </span>
                       <span className="muted">
                         <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} bare />
@@ -284,8 +284,8 @@ export function GuidePanel(p: Props) {
 
       {s.kind === 'ride' && leg.mode === 'SUBWAY' && <TrainBox {...p} />}
       {(s.kind === 'walk' || s.kind === 'transfer') && <WalkNote {...p} />}
-      {p.signalsShown && <p className="signal-note"><Icon name="light" size={16} /> 지도 위 신호 잔여시간은 참고용이에요 · 건널 때는 실제 신호를 보세요</p>}
-      {p.signalsLimited && <p className="signal-note"><Icon name="light" size={16} /> 신호 조회 한도를 다 써서 지금은 남은 시간을 보여줄 수 없어요</p>}
+      {p.signalsShown && <p className="signal-note"><Icon name="light" size={16} /> 지도에 나온 신호 시간은 참고용입니다. 건널 때는 실제 신호를 확인해 주세요.</p>}
+      {p.signalsLimited && <p className="signal-note"><Icon name="light" size={16} /> 신호 조회 한도를 다 써서 지금은 남은 시간을 볼 수 없습니다</p>}
       {p.signalWhy?.map((why) => (
         <p key={why} className="signal-note">
           <Icon name="light" size={16} /> 남은 시간 '–': {why}
@@ -294,21 +294,21 @@ export function GuidePanel(p: Props) {
 
       {p.hint.arrived ? (
         <div className="hint ok" role="status">
-          목적지 근처예요
+          목적지 근처입니다
           <button className="small" onClick={p.onEnd}>
             안내 종료
           </button>
         </div>
       ) : p.hint.offRoute ? (
         <div className="hint warn" role="alert">
-          경로에서 벗어난 것 같아요
+          경로에서 벗어난 것 같습니다
           <button className="small" onClick={p.onReroute}>
             여기서 다시 찾기
           </button>
         </div>
       ) : p.hint.advanceTo !== undefined ? (
         <div className="hint" role="status">
-          위치상 ‘{p.steps[p.hint.advanceTo]!.title}’ 단계예요
+          지금 위치는 ‘{p.steps[p.hint.advanceTo]!.title}’ 단계입니다
           <button className="small" onClick={() => p.onStep(p.hint.advanceTo!)}>
             이동
           </button>
@@ -353,7 +353,7 @@ function TrainBox(p: Props) {
         : tracking.state === 'not-found'
           ? '열차 위치 정보 없음'
           : tracking.state === 'error'
-            ? '열차 위치를 불러오지 못했어요'
+            ? '열차 위치를 불러오지 못했습니다'
             : '';
   const kind = tracking.state === 'ok' ? tracking.progress.kind : 'unknown';
   const last = p.step === p.steps.length - 1;
@@ -367,7 +367,7 @@ function TrainBox(p: Props) {
         </button>
         {kind === 'alight-now' && !last && (
           <button className="primary small" onClick={() => p.onStep(p.step + 1)}>
-            내렸어요
+            하차 완료
           </button>
         )}
       </p>
@@ -379,13 +379,13 @@ function TrainBox(p: Props) {
 function WalkNote(p: Props) {
   const i = p.steps[p.step]!.legIndex;
   if (p.route.legs[i - 1]?.mode === 'SUBWAY' && p.route.legs[i + 1]?.mode === 'SUBWAY')
-    return <p className="signal-note">역 안 환승 · 지도 선 대신 환승 표지판을 따라가세요</p>;
+    return <p className="signal-note">역 안에서 환승합니다. 지도의 선 대신 환승 표지판을 따라가세요.</p>;
   if (p.walk.path)
     return (
       <p className="signal-note">
-        점선을 따라 걸으세요{p.walk.path.crossings.length > 0 && ` · 선이 끊긴 ${p.walk.path.crossings.length}곳은 횡단보도로 건너세요`}
+        점선을 따라 걸으세요{p.walk.path.crossings.length > 0 && `. 선이 끊긴 ${p.walk.path.crossings.length}곳은 횡단보도로 건너세요.`}
       </p>
     );
   if (p.walk.loading) return <p className="signal-note">보행 경로를 불러오는 중…</p>;
-  return <p className="note"><Icon name="alert" size={16} /> 점선은 직선 표시예요 · 길과 횡단보도를 이용하세요</p>;
+  return <p className="note"><Icon name="alert" size={16} /> 보행 경로를 받지 못해 점선을 직선으로 그렸습니다. 실제 길과 횡단보도로 걸어 주세요.</p>;
 }

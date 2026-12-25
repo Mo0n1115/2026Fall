@@ -24,7 +24,7 @@
   --card-shadow: 0 1px 8px rgb(0 0 0 / 0.1);
   --radius: 16px;
   color-scheme: light;
-  font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  font-family: 'Pretendard Variable', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
   color: var(--text);
   line-height: 1.45;
   -webkit-text-size-adjust: 100%;
@@ -446,7 +446,7 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .search.compact .search-row { grid-template-columns: minmax(0, 1fr) auto; }
 .search.compact .extra { gap: 2px; padding-left: 12px; font-size: 13px; }
 
-.recent { display: grid; gap: 4px; }
+.recent { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .recent header { display: flex; align-items: center; justify-content: space-between; }
 .recent h2 { margin: 0; font-size: 15px; }
 .recent ul { list-style: none; margin: 0; padding: 0; background: var(--surface); border-radius: 16px; }

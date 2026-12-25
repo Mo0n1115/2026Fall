@@ -53,16 +53,16 @@ const clean = (s: string | undefined) => (s && s !== 'null' ? s.trim() : undefin
 
 /** Error codes from the official ODsay guide (대중교통 길찾기 v1.8). */
 const ODSAY_ERRORS: Record<string, string> = {
-  '-98': '출발지와 목적지가 너무 가까워요 (700m 이내) · 걸어가세요',
-  '-99': '대중교통 경로를 찾지 못했어요',
-  '3': '출발지 근처에 정류장이 없어요',
-  '4': '목적지 근처에 정류장이 없어요',
-  '5': '출발지·목적지 근처에 정류장이 없어요',
-  '6': '대중교통 길찾기를 지원하지 않는 지역이에요',
-  '-8': '경로 검색 요청 형식 오류',
-  '-9': '경로 검색 요청 값 누락',
-  '500': '경로 서버 내부 오류',
-  '429': '오늘 경로 검색 한도를 다 썼어요 · 내일 다시 검색해 주세요',
+  '-98': '출발지와 목적지가 700m 이내로 가깝습니다. 걸어서 이동해 주세요.',
+  '-99': '이 구간의 대중교통 경로를 찾지 못했습니다',
+  '3': '출발지 근처에 정류장이 없습니다',
+  '4': '목적지 근처에 정류장이 없습니다',
+  '5': '출발지와 목적지 근처에 정류장이 없습니다',
+  '6': '대중교통 길찾기를 지원하지 않는 지역입니다',
+  '-8': '경로를 검색하지 못했습니다. 장소를 다시 골라 주세요.',
+  '-9': '경로를 검색하지 못했습니다. 장소를 다시 골라 주세요.',
+  '500': '경로 서버에 문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요.',
+  '429': '오늘 경로 검색 한도를 다 썼습니다. 내일 다시 검색해 주세요.',
 };
 
 export class OdsayError extends Error {
@@ -77,7 +77,7 @@ export function odsayRoutes(res: OdsayResponse, origin: Place, destination: Plac
     const e = Array.isArray(res.error) ? res.error[0] : res.error;
     const code = String(e?.code ?? 'unknown');
     const detail = e as { msg?: string; message?: string } | undefined;
-    const msg = detail?.msg || detail?.message || '경로 검색 오류';
+    const msg = detail?.msg || detail?.message || '경로를 검색하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
     throw new OdsayError(code, ODSAY_ERRORS[code] ?? msg);
   }
   const paths = res.result?.path ?? [];

@@ -104,7 +104,7 @@ export function PlaceInput({ label, name, placeholder = label, dot, value, onCha
       {trailing}
       {open && (items.length > 0 || busy || (!!answered && answered === text.trim())) && (
         <ul id={`${id}-list`} role="listbox" className="suggestions" aria-label={`${label} 검색 결과`}>
-          {!items.length && <li className="muted">{busy ? '검색 중…' : '검색 결과가 없어요'}</li>}
+          {!items.length && <li className="muted">{busy ? '검색 중…' : '검색 결과가 없습니다'}</li>}
           {items.map((p, i) => (
             <li
               key={p.id}

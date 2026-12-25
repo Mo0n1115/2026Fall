@@ -48,7 +48,7 @@ export function RouteDetail({ route, arrivals, seating, now, realRouteLink, late
                       {(leg.congestion || later || arrivals.get(s.legIndex)?.vehicles.length !== 0) && <LiveCongestion snapshot={arrivals.get(s.legIndex)} fallback={leg.congestion} />}
                     </p>
                     {s.legIndex !== firstRide && arrivals.get(s.legIndex)?.source === 'realtime' && !!arrivals.get(s.legIndex)?.vehicles.length && (
-                      <p className="fine">지금 기준 도착 정보 · 환승할 때는 다시 확인</p>
+                      <p className="fine">지금 기준의 도착 정보입니다. 환승할 때 다시 확인해 주세요.</p>
                     )}
                     {leg.mode === 'BUS' && arrivals.get(s.legIndex)?.service?.map((line) => <p key={line} className="fine">{line}</p>)}
                     {leg.mode === 'SUBWAY' && <BoardingPosition apiBase={apiBase} leg={leg} transfer={route.legs.slice(s.legIndex + 1).some(isTransit)} snapshot={seating.get(s.legIndex)} />}

@@ -75,10 +75,10 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
     try {
       res = await fetch(`${apiBase}/route?sx=${sx}&sy=${sy}&ex=${ex}&ey=${ey}`);
     } catch {
-      throw new OdsayError('network', '경로 서버에 연결할 수 없어요');
+      throw new OdsayError('network', '경로 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.');
     }
     const body = (await res.json().catch(() => ({}))) as OdsayResponse & { error?: unknown };
-    if (!res.ok && typeof body.error === 'string') throw new OdsayError(body.error, `경로 서버 오류 (${body.error})`);
+    if (!res.ok && typeof body.error === 'string') throw new OdsayError(body.error, `경로 서버에 문제가 생겼습니다 (${body.error}). 잠시 뒤 다시 시도해 주세요.`);
     return odsayRoutes(body, origin, destination);
   };
   return {

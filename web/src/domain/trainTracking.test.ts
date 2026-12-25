@@ -20,7 +20,7 @@ describe('trainProgress', () => {
     expect(trainProgress(leg, fix('잠실', '3')).kind).toBe('alight-next');
   });
   it('says to get off when the train is at the alighting station', () => {
-    expect(trainProgress(leg, fix('잠실', '1'))).toEqual({ kind: 'alight-now', text: '잠실 도착 · 지금 내리세요', reached: 6, stopped: true });
+    expect(trainProgress(leg, fix('잠실', '1'))).toEqual({ kind: 'alight-now', text: '잠실역입니다. 지금 내리세요.', reached: 6, stopped: true });
   });
   it('flags trains outside the segment instead of guessing', () => {
     expect(trainProgress(leg, fix('교대', '1')).kind).toBe('elsewhere');

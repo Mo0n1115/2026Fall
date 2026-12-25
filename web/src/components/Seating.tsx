@@ -70,25 +70,25 @@ function CarAdvice({ apiBase, leg, loads }: { apiBase: string | null; leg: Trans
       <p className="door-hint">
         <Icon name="train" size={16} />{' '}
         {waiting ? (
-          <>덜 붐비는 칸을 고르고 있어요</>
+          <>덜 붐비는 칸을 고르고 있습니다</>
         ) : best ? (
           <>
-            <strong>{best.door ?? `${best.car}호차`}</strong> {best.door && '문'} · 열차 평균보다 {loads.average - best.load}%p 덜 붐벼요
+            <strong>{best.door ?? `${best.car}호차`}</strong> {best.door && '문'} · 열차 평균보다 {loads.average - best.load}%p 덜 붐빕니다
           </>
         ) : (
-          <>칸마다 붐비는 정도가 비슷해요</>
+          <>칸마다 붐비는 정도가 비슷합니다</>
         )}
       </p>
       {shared && (
         <p className="fine shared-car">
-          <span>베타</span> 이 시간대 추천이 한 칸에 몰리지 않도록 덜 붐비는 칸들로 나눠 안내해요
+          <span>베타</span> 추천이 한 칸에 몰리지 않도록 덜 붐비는 칸으로 나눠 안내합니다
         </p>
       )}
       <details className="seats">
         <summary>칸별 혼잡도 보기</summary>
         <CarLoadBars loads={loads} best={waiting ? null : (best?.car ?? null)} />
         <p className="fine">
-          정원 대비 % · {loads.basis} 통계{loads.partial ? ' · 일부 구간' : ''} · 오늘 열차와 다를 수 있어요
+          정원 대비 %로 나타낸 {loads.basis} 통계{loads.partial ? '(일부 구간)' : ''}입니다. 오늘 열차와 다를 수 있습니다.
         </p>
       </details>
     </>
@@ -106,7 +106,7 @@ export function BoardingPosition({ apiBase, leg, transfer, snapshot }: { apiBase
     <div className="boarding">
       {stat && (
         <p className="fine">
-          <Icon name={stat.percent! <= SEATS_FULL_PERCENT ? 'seat' : 'walk'} size={16} /> {stat.percent! <= SEATS_FULL_PERCENT ? '앉아 갈 가능성 높음' : '서서 갈 가능성 높음'} · 평균 {stat.percent}% ({stat.basis})
+          <Icon name={stat.percent! <= SEATS_FULL_PERCENT ? 'seat' : 'walk'} size={16} /> {stat.percent! <= SEATS_FULL_PERCENT ? '앉아 갈 가능성이 높습니다' : '서서 갈 가능성이 높습니다'} · 평균 {stat.percent}% ({stat.basis})
         </p>
       )}
       {leg.carLoads && <CarAdvice apiBase={apiBase} leg={leg} loads={leg.carLoads} />}
@@ -121,7 +121,7 @@ export function BoardingPosition({ apiBase, leg, transfer, snapshot }: { apiBase
             <SeatHint snapshot={snapshot} />
           </summary>
           <CarGrid snapshot={snapshot} />
-          <p className="fine">일반석 기준 · 노약자석·임산부석 제외 · 착석 보장 아님</p>
+          <p className="fine">노약자석과 임산부석을 뺀 일반석 기준입니다. 앉을 수 있다고 보장하지는 않습니다.</p>
         </details>
       )}
     </div>
