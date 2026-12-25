@@ -53,6 +53,8 @@ export function useGeolocation() {
   const [asked, setAsked] = useState(0);
   const watchId = useRef<number | null>(null);
   const heard = useRef(0);
+  /** Counts the watches: what an earlier one still says is not listened to. */
+  const turn = useRef(0);
 
   const clear = () => {
     if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
@@ -61,28 +63,33 @@ export function useGeolocation() {
   const watch = useCallback(() => {
     clear();
     heard.current = Date.now();
+    const mine = ++turn.current;
     const id = navigator.geolocation.watchPosition(
       (p) => {
-        if (watchId.current !== id) return; // of a watch given up
+        if (turn.current !== mine) return; // of a watch given up
         heard.current = Date.now();
         setFix({ position: [p.coords.latitude, p.coords.longitude], accuracy: p.coords.accuracy, timestamp: p.timestamp });
         setStatus('watching');
       },
       (err) => {
-        if (watchId.current !== id) return;
+        if (turn.current !== mine) return;
         heard.current = Date.now();
         if (err.code === err.PERMISSION_DENIED) {
           clear();
+          turn.current++;
           setStatus('denied');
         } else setStatus('unavailable'); // keep watching; the browser may recover
       },
       { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },
     );
-    watchId.current = id;
+    // Unless it was refused while being set up.
+    if (turn.current === mine) watchId.current = id;
+    else navigator.geolocation.clearWatch(id);
   }, []);
 
   const stop = useCallback(() => {
     clear();
+    turn.current++;
     setStatus('off');
   }, []);
 
