@@ -9,8 +9,9 @@ export interface GeoFix {
 
 export type GeoStatus = 'off' | 'requesting' | 'watching' | 'denied' | 'unavailable' | 'unsupported';
 
-/** A location is being asked for again this long after coming back to the app; later than that it was not found. */
-export const CHECKING_MS = 20_000;
+const BEAT_MS = 5_000;
+/** Beats without a location, while the page is on, after which it counts as not found: ten seconds more than one stays usable. */
+const LOST_BEATS = 8;
 /** Nothing heard for this long while watching: the browser has dropped the watch. Shorter than a location stays usable. */
 const SILENT_MS = 25_000;
 
@@ -54,8 +55,12 @@ export async function currentPosition(): Promise<LatLng | null> {
 export function useGeolocation() {
   const [status, setStatus] = useState<GeoStatus>('off');
   const [fix, setFix] = useState<GeoFix | null>(null);
-  /** When it was last asked for, by the user or by coming back. */
-  const [asked, setAsked] = useState(0);
+  /**
+   * No location for a while although the page was on. Counted in beats and not by the clock, which jumps while
+   * the app is away: on coming back it is being looked for, not lost.
+   */
+  const [lost, setLost] = useState(false);
+  const beats = useRef(0);
   const watchId = useRef<number | null>(null);
   const heard = useRef(0);
   /** Counts the watches: what an earlier one still says is not listened to. */
@@ -65,6 +70,15 @@ export function useGeolocation() {
     if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
     watchId.current = null;
   };
+  const looking = () => {
+    beats.current = 0;
+    setLost(false);
+  };
+  const take = (p: GeolocationPosition) => {
+    looking();
+    setFix({ position: [p.coords.latitude, p.coords.longitude], accuracy: p.coords.accuracy, timestamp: p.timestamp });
+    setStatus('watching');
+  };
   const watch = useCallback(() => {
     clear();
     heard.current = Date.now();
@@ -73,8 +87,7 @@ export function useGeolocation() {
       (p) => {
         if (turn.current !== mine) return; // of a watch given up
         heard.current = Date.now();
-        setFix({ position: [p.coords.latitude, p.coords.longitude], accuracy: p.coords.accuracy, timestamp: p.timestamp });
-        setStatus('watching');
+        take(p);
       },
       (err) => {
         if (turn.current !== mine) return;
@@ -102,7 +115,7 @@ export function useGeolocation() {
     if (!('geolocation' in navigator)) return setStatus('unsupported');
     if (watchId.current !== null) return;
     setStatus('requesting');
-    setAsked(Date.now());
+    looking();
     watch();
   }, [watch]);
 
@@ -110,12 +123,18 @@ export function useGeolocation() {
   useEffect(() => {
     const back = () => {
       if (document.visibilityState === 'hidden' || watchId.current === null) return;
-      setAsked(Date.now());
+      looking();
       watch();
+      // The exact one may take a while; a rougher one comes sooner and stands in for it.
+      const mine = turn.current;
+      const asked = heard.current;
+      navigator.geolocation.getCurrentPosition((p) => turn.current === mine && heard.current === asked && take(p), () => {}, { enableHighAccuracy: false, timeout: 8_000, maximumAge: 5_000 });
     };
     const timer = setInterval(() => {
-      if (document.visibilityState !== 'hidden' && watchId.current !== null && Date.now() - heard.current > SILENT_MS) watch();
-    }, 5_000);
+      if (document.visibilityState === 'hidden' || watchId.current === null) return;
+      if (++beats.current >= LOST_BEATS) setLost(true);
+      if (Date.now() - heard.current > SILENT_MS) watch();
+    }, BEAT_MS);
     document.addEventListener('visibilitychange', back);
     return () => {
       document.removeEventListener('visibilitychange', back);
@@ -125,5 +144,5 @@ export function useGeolocation() {
   }, [watch]);
 
   const active = status === 'requesting' || status === 'watching' || status === 'unavailable';
-  return { status, fix, asked, start, stop, active };
+  return { status, fix, lost, start, stop, active };
 }

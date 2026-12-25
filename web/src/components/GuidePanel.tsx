@@ -16,7 +16,7 @@ import { useBusFix } from '../hooks/useBusFix';
 import { BUS_MAX_AGE_MS } from '../data/realtime/busPosition';
 import { MAX_ACCURACY_M, type GuideStep } from '../domain/guidance';
 import type { ArrivalSnapshot, LatLng, Route, SeatingSnapshot, TransitLeg } from '../domain/types';
-import { CHECKING_MS, type GeoFix, type GeoStatus } from '../hooks/useGeolocation';
+import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
 import type { Tracking } from '../hooks/useTrainTracking';
 import { ArrivalText, BusCrowd, crowdPerBus, LiveCongestion } from './Badges';
 import { lineColor } from './LegBar';
@@ -41,7 +41,7 @@ interface Props {
   arrivals: Map<number, ArrivalSnapshot | null>;
   seating: Map<number, SeatingSnapshot | null>;
   now: number;
-  geo: { status: GeoStatus; fix: GeoFix | null; asked: number; active: boolean };
+  geo: { status: GeoStatus; fix: GeoFix | null; lost: boolean; active: boolean };
   /** The step shown before this one came up by itself. */
   movedFrom: number | null;
   hint: { advanceTo?: number; offRoute?: boolean; arrived?: boolean };
@@ -79,8 +79,8 @@ interface Props {
 
 const kindLabel = { walk: '걷기', transfer: '환승', board: '승차', ride: '탑승 중', arrive: '도착' } as const;
 
-/** The last location is too old to use, and a new one has just been asked for. */
-const checking = (geo: Props['geo'], now: number) => now - geo.asked < CHECKING_MS && (!geo.fix || now - geo.fix.timestamp > MAX_FIX_AGE_MS);
+/** The last location is too old to use, and a new one is being looked for. */
+const checking = (geo: Props['geo'], now: number) => !geo.lost && (!geo.fix || now - geo.fix.timestamp > MAX_FIX_AGE_MS);
 /** Why the stops do not show where the user is. */
 const noPlace = (geo: Props['geo'], now: number) =>
   checking(geo, now) ? '현재 위치를 확인하는 중…'
