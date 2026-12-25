@@ -2,7 +2,7 @@ import { Icon } from './Icon';
 import type { CSSProperties } from 'react';
 import { lineColor } from './LegBar';
 import { buildSteps } from '../domain/guidance';
-import type { ArrivalSnapshot, Route, SeatingSnapshot } from '../domain/types';
+import { isTransit, type ArrivalSnapshot, type Route, type SeatingSnapshot } from '../domain/types';
 import { ArrivalText, LiveCongestion } from './Badges';
 import { BoardingPosition } from './Seating';
 
@@ -51,7 +51,7 @@ export function RouteDetail({ route, arrivals, seating, now, realRouteLink, late
                       <p className="fine">지금 기준 도착 정보 · 환승할 때는 다시 확인</p>
                     )}
                     {leg.mode === 'BUS' && arrivals.get(s.legIndex)?.service?.map((line) => <p key={line} className="fine">{line}</p>)}
-                    {leg.mode === 'SUBWAY' && <BoardingPosition apiBase={apiBase} leg={leg} snapshot={seating.get(s.legIndex)} />}
+                    {leg.mode === 'SUBWAY' && <BoardingPosition apiBase={apiBase} leg={leg} transfer={route.legs.slice(s.legIndex + 1).some(isTransit)} snapshot={seating.get(s.legIndex)} />}
                   </div>
                 )}
               </div>

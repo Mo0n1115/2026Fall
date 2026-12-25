@@ -338,7 +338,7 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .stops li::before { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: 4px; background: var(--line, var(--subway)); }
 .stops li:first-child::before { top: 50%; }
 .stops li.alight::before { bottom: 50%; }
-.stops li::after { content: ''; position: absolute; left: 4px; top: calc(50% - 6px); width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 3px solid var(--line, var(--subway)); }
+.stops li::after { content: ''; position: absolute; left: 1px; top: calc(50% - 9px); box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); border: 3px solid var(--line, var(--subway)); }
 .stops li b { flex: none; font-size: 12px; }
 .stops li.passed { color: var(--muted); }
 .stops li.passed::before { background: var(--border); }
@@ -549,6 +549,7 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 /* Cars and doors */
 .boarding .seats summary { padding: 10px 0; font-size: 13px; }
 .cars.loads { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.cars.loads .car-meter { background: var(--surface); } /* the empty part shows, as the bar is the % itself */
 .exit-doors { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--border); }
 .exit-doors dl { margin: 0; display: grid; gap: 2px; font-size: 14px; }
 .exit-doors dl div { display: flex; gap: 10px; }

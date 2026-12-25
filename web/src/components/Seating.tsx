@@ -42,16 +42,15 @@ export function CarGrid({ snapshot }: { snapshot: SeatingSnapshot | null | undef
   );
 }
 
-/** Usual load of every car, as bars, with the least crowded one marked. */
+/** Usual load of every car, as bars that are full at 100 % of capacity, with the least crowded one marked. */
 function CarLoadBars({ loads, best }: { loads: CarLoads; best: number | null }) {
-  const max = Math.max(...loads.cars, 1);
   return (
     <div className="cars loads" role="list" aria-label="칸별 평균 혼잡도">
       {loads.cars.map((load, i) => (
         <div key={i} role="listitem" className={`car ${i + 1 === best ? 'best' : ''}`}>
           <span className="car-no">{i + 1}</span>
           <span className="car-meter" aria-hidden="true">
-            <span style={{ height: `${(load / max) * 100}%` }} />
+            <span style={{ height: `${Math.min(load, 100)}%` }} />
           </span>
           <span className="car-free">{load}</span>
           <span className="sr-only">
@@ -101,7 +100,7 @@ function CarAdvice({ apiBase, leg, loads }: { apiBase: string | null; leg: Trans
  * where cars are measured (line 4), the provider's fast transfer/exit door, and per-car seating only
  * when a (demo) source provides it. Nothing is invented for lines without per-car data.
  */
-export function BoardingPosition({ apiBase, leg, snapshot }: { apiBase: string | null; leg: TransitLeg; snapshot: SeatingSnapshot | null | undefined }) {
+export function BoardingPosition({ apiBase, leg, transfer, snapshot }: { apiBase: string | null; leg: TransitLeg; /** Another ride follows this one. */ transfer: boolean; snapshot: SeatingSnapshot | null | undefined }) {
   const stat = leg.congestion?.source === 'statistic' && leg.congestion.percent !== undefined ? leg.congestion : null;
   return (
     <div className="boarding">
@@ -113,7 +112,7 @@ export function BoardingPosition({ apiBase, leg, snapshot }: { apiBase: string |
       {leg.carLoads && <CarAdvice apiBase={apiBase} leg={leg} loads={leg.carLoads} />}
       {leg.fastDoor && (
         <p className="door-hint">
-          <Icon name="door" size={16} /> <strong>{leg.fastDoor}</strong> 문 · {leg.to.name}에서 환승·하차가 빨라요
+          <Icon name="door" size={16} /> {transfer ? '빠른 환승' : '빠른 하차'} <strong>{leg.fastDoor}</strong>
         </p>
       )}
       {snapshot && (

@@ -232,7 +232,7 @@ export function GuidePanel(p: Props) {
               <LiveCongestion snapshot={s.kind === 'board' ? p.arrivals.get(s.legIndex) : null} fallback={leg.congestion} />
             </p>
           )}
-          {leg.mode === 'SUBWAY' && s.kind === 'board' && <BoardingPosition apiBase={p.apiBase || null} leg={leg} snapshot={p.seating.get(s.legIndex)} />}
+          {leg.mode === 'SUBWAY' && s.kind === 'board' && <BoardingPosition apiBase={p.apiBase || null} leg={leg} transfer={p.route.legs.slice(s.legIndex + 1).some(isTransit)} snapshot={p.seating.get(s.legIndex)} />}
           {s.kind === 'board' && leg.mode === 'BUS' && p.arrivals.get(s.legIndex)?.service?.map((line) => <p key={line} className="fine">{line}</p>)}
           {s.kind === 'board' && leg.mode === 'BUS' && p.apiBase && (
             <div className="picker">
