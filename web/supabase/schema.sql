@@ -107,8 +107,8 @@ begin
 end $$;
 
 -- Notices shown over the map. Edited by hand in the Supabase table editor; the site follows within
--- about a minute, without a deploy. Closing one is remembered by its id on each device, so a changed
--- text is not shown again to people who closed it: add a new row for that.
+-- about a minute, without a deploy. A closed one is back on the next visit, or the next day when
+-- 오늘 더 보지 않기 was ticked; that is remembered by id on each device.
 create table public.notices (
   id bigint generated always as identity primary key,
   visible boolean not null default true,
@@ -118,7 +118,7 @@ create table public.notices (
   position integer not null default 0,
   created_at timestamptz not null default now()
 );
-comment on table public.notices is '틈 앱의 공지사항. 한 번에 5개까지 표시합니다. 고치면 1분쯤 뒤 사이트에 반영됩니다. 이미 닫은 사람에게 다시 보이려면 새 행을 추가하세요.';
+comment on table public.notices is '틈 앱의 공지사항. 한 번에 5개까지 표시합니다. 고치면 1분쯤 뒤 사이트에 반영됩니다. 닫으면 다음 방문 때, 오늘 더 보지 않기를 고르면 다음 날 다시 보입니다.';
 comment on column public.notices.visible is '끄면(false) 사이트에서 사라집니다.';
 comment on column public.notices.title is '제목, 60자까지';
 comment on column public.notices.body is '내용, 600자까지. 줄을 바꾸면 문단이 나뉩니다.';

@@ -525,9 +525,13 @@ button.route-card:active { transform: none; background: var(--surface-2); }
   position: absolute; z-index: 650; /* under the sheet, so it never covers the search form */ left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top));
   background: var(--surface); border-radius: 16px; box-shadow: var(--shadow);
 }
-.notice header { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 14px; }
-.notice h2 { margin: 0; font-size: 13px; font-weight: 700; color: var(--accent); }
-.notice ul { max-height: 29dvh; overflow-y: auto; display: grid; gap: 10px; margin: 0; padding: 0 14px 12px; list-style: none; }
+.notice h2 { margin: 0; padding: 10px 14px 8px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.notice ul { max-height: calc(41dvh - 98px); overflow-y: auto; display: grid; gap: 10px; margin: 0; padding: 0 14px 6px; list-style: none; }
+@media (max-height: 700px) { .notice ul { max-height: calc(41dvh - 112px); } } /* clear of the panel */
+.notice footer { display: flex; justify-content: flex-end; align-items: center; gap: 4px; padding: 0 6px 0 14px; border-top: 1px solid var(--border); font-size: 13px; }
+.notice footer label { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; color: var(--muted); cursor: pointer; }
+.notice footer input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.notice footer button { min-width: 52px; min-height: 44px; padding: 0 8px; font-weight: 700; color: var(--accent); }
 .notice li { display: flex; gap: 10px; }
 .notice li > .icon { flex: none; margin-top: 1px; color: var(--accent); }
 .notice p { flex: 1; min-width: 0; display: grid; gap: 2px; }

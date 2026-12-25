@@ -9,29 +9,34 @@ interface NoticeRow {
   icon: string;
 }
 const ICONS: Record<string, IconName> = { alert: 'alert', train: 'train', bus: 'bus', clock: 'clock' };
-const KEY = 'teum:notices';
+const KEY = 'teum:notices-today';
+/** The device's own date. */
+const today = () => new Date().toLocaleDateString('sv-SE');
 
-const closedIds = (): string[] => {
+/** Notices put away for today; from tomorrow on they are shown again. */
+const hiddenToday = (): number[] => {
   try {
-    return (localStorage.getItem(KEY) ?? '').split(',').filter(Boolean);
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { day?: string; ids?: number[] } | null;
+    return kept?.day === today() && Array.isArray(kept.ids) ? kept.ids : [];
   } catch {
     return [];
   }
 };
 
 /**
- * A small window over the map with the notices kept in Supabase (table `notices`). Once closed they
- * stay closed on this device, by id. Shows nothing when they cannot be loaded.
+ * A small window over the map with the notices kept in Supabase (table `notices`). Closed, they
+ * are back on the next visit, or tomorrow with 오늘 더 보지 않기. Shows nothing when they cannot be loaded.
  */
 export function Notice({ apiBase, hidden }: { apiBase: string; hidden: boolean }) {
   const [rows, setRows] = useState<NoticeRow[]>([]);
+  const [notToday, setNotToday] = useState(false);
   useEffect(() => {
     let live = true;
     fetch(`${apiBase}/notices`)
       .then(async (res) => {
         const body = (await res.json()) as { notices?: NoticeRow[] };
-        const closed = closedIds();
-        if (live && res.ok && Array.isArray(body.notices)) setRows(body.notices.filter((n) => !closed.includes(String(n.id))));
+        const closed = hiddenToday();
+        if (live && res.ok && Array.isArray(body.notices)) setRows(body.notices.filter((n) => !closed.includes(n.id)));
       })
       .catch(() => {});
     return () => {
@@ -40,21 +45,18 @@ export function Notice({ apiBase, hidden }: { apiBase: string; hidden: boolean }
   }, [apiBase]);
   if (hidden || !rows.length) return null;
   const close = () => {
-    try {
-      localStorage.setItem(KEY, [...closedIds(), ...rows.map((n) => String(n.id))].slice(-50).join(','));
-    } catch {
-      /* shown again next time */
+    if (notToday) {
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ day: today(), ids: [...hiddenToday(), ...rows.map((n) => n.id)] }));
+      } catch {
+        /* shown again on the next visit */
+      }
     }
     setRows([]);
   };
   return (
     <aside className="notice" aria-labelledby="notice-title">
-      <header>
-        <h2 id="notice-title">공지사항</h2>
-        <button type="button" className="icon-button" aria-label="공지 닫기" onClick={close}>
-          <Icon name="close" />
-        </button>
-      </header>
+      <h2 id="notice-title">공지사항</h2>
       <ul>
         {rows.map((n) => (
           <li key={n.id}>
@@ -66,6 +68,15 @@ export function Notice({ apiBase, hidden }: { apiBase: string; hidden: boolean }
           </li>
         ))}
       </ul>
+      <footer>
+        <label>
+          <input type="checkbox" checked={notToday} onChange={(e) => setNotToday(e.target.checked)} />
+          오늘 더 보지 않기
+        </label>
+        <button type="button" onClick={close}>
+          닫기
+        </button>
+      </footer>
     </aside>
   );
 }
