@@ -9,6 +9,39 @@ export interface GeoFix {
 
 export type GeoStatus = 'off' | 'requesting' | 'watching' | 'denied' | 'unavailable' | 'unsupported';
 
+/** A location is being asked for again this long after coming back to the app; later than that it was not found. */
+export const CHECKING_MS = 20_000;
+/** Nothing heard for this long while watching: the browser has dropped the watch. Shorter than a location stays usable. */
+const SILENT_MS = 25_000;
+
+const once = (options: PositionOptions) => new Promise<GeolocationPosition>((done, fail) => navigator.geolocation.getCurrentPosition(done, fail, options));
+const shown = () =>
+  new Promise<void>((done) => {
+    const look = () => {
+      if (document.visibilityState === 'hidden') return;
+      document.removeEventListener('visibilitychange', look);
+      done();
+    };
+    document.addEventListener('visibilitychange', look);
+    look();
+  });
+
+/**
+ * Where the phone is now, or null. Asked a second time, less exactly, when the first gets no answer: indoors
+ * there may be no exact one, and leaving the app cuts the first off. Not after a refusal.
+ */
+export async function currentPosition(): Promise<LatLng | null> {
+  if (!('geolocation' in navigator)) return null;
+  const at = (p: GeolocationPosition): LatLng => [p.coords.latitude, p.coords.longitude];
+  try {
+    return at(await once({ enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 }));
+  } catch (e) {
+    if ((e as GeolocationPositionError).code === 1) return null; // PERMISSION_DENIED
+  }
+  await shown();
+  return once({ enableHighAccuracy: false, timeout: 8_000, maximumAge: 30_000 }).then(at, () => null);
+}
+
 /**
  * Foreground-only location watching. Positions stay in memory; this hook stores and sends nothing.
  * Watching stops when `stop` is called or the component unmounts.
@@ -16,11 +49,40 @@ export type GeoStatus = 'off' | 'requesting' | 'watching' | 'denied' | 'unavaila
 export function useGeolocation() {
   const [status, setStatus] = useState<GeoStatus>('off');
   const [fix, setFix] = useState<GeoFix | null>(null);
+  /** When it was last asked for, by the user or by coming back. */
+  const [asked, setAsked] = useState(0);
   const watchId = useRef<number | null>(null);
+  const heard = useRef(0);
 
-  const stop = useCallback(() => {
+  const clear = () => {
     if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
     watchId.current = null;
+  };
+  const watch = useCallback(() => {
+    clear();
+    heard.current = Date.now();
+    const id = navigator.geolocation.watchPosition(
+      (p) => {
+        if (watchId.current !== id) return; // of a watch given up
+        heard.current = Date.now();
+        setFix({ position: [p.coords.latitude, p.coords.longitude], accuracy: p.coords.accuracy, timestamp: p.timestamp });
+        setStatus('watching');
+      },
+      (err) => {
+        if (watchId.current !== id) return;
+        heard.current = Date.now();
+        if (err.code === err.PERMISSION_DENIED) {
+          clear();
+          setStatus('denied');
+        } else setStatus('unavailable'); // keep watching; the browser may recover
+      },
+      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },
+    );
+    watchId.current = id;
+  }, []);
+
+  const stop = useCallback(() => {
+    clear();
     setStatus('off');
   }, []);
 
@@ -28,26 +90,28 @@ export function useGeolocation() {
     if (!('geolocation' in navigator)) return setStatus('unsupported');
     if (watchId.current !== null) return;
     setStatus('requesting');
-    watchId.current = navigator.geolocation.watchPosition(
-      (p) => {
-        setFix({ position: [p.coords.latitude, p.coords.longitude], accuracy: p.coords.accuracy, timestamp: p.timestamp });
-        setStatus('watching');
-      },
-      (err) => {
-        if (err.code === err.PERMISSION_DENIED) {
-          if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
-          watchId.current = null;
-          setStatus('denied');
-        } else setStatus('unavailable'); // keep watching; the browser may recover
-      },
-      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },
-    );
-  }, []);
+    setAsked(Date.now());
+    watch();
+  }, [watch]);
 
-  useEffect(() => () => {
-    if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
-  }, []);
+  // An iPhone stops telling where it is once the app was left, and does not take it up again by itself.
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === 'hidden' || watchId.current === null) return;
+      setAsked(Date.now());
+      watch();
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'hidden' && watchId.current !== null && Date.now() - heard.current > SILENT_MS) watch();
+    }, 5_000);
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      clearInterval(timer);
+      clear();
+    };
+  }, [watch]);
 
   const active = status === 'requesting' || status === 'watching' || status === 'unavailable';
-  return { status, fix, start, stop, active };
+  return { status, fix, asked, start, stop, active };
 }

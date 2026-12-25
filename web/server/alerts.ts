@@ -70,8 +70,11 @@ const PASSED = 9;
 /** Of 1,000 a day, which the arrivals on screen need too. */
 const DAILY = 400;
 
-/** `far` looks again when half the remaining time has gone, `near` at the next round; the rest is said at once. */
-export type Seen = { at: 'miss' } | { at: 'far'; dueAt?: number } | { at: 'near' } | { at: 'ready' } | { at: 'now' } | { at: 'gone' };
+/**
+ * `left` is how many stops a bus has to go, when its place on the route is known.
+ * `far` looks again when half the remaining time has gone, `near` at the next round; the rest is said at once.
+ */
+export type Seen = { at: 'miss' } | { at: 'far'; dueAt?: number } | { at: 'near' } | { at: 'ready'; left?: number } | { at: 'now' } | { at: 'gone' };
 
 /** A train on its way to where the rider gets off. Status: 0 entering, 1 stopped, 2 left, 3 left the station before. */
 export function seeTrain(ride: Pick<Ride, 'vehicle' | 'stop' | 'before'>, trains: TrainPosition[], now: number): Seen {
@@ -105,7 +108,7 @@ export function seeOnRoute(last: LastStop, order: number, now: number): Seen | n
   if (left < 0 || (left === 0 && !last.stopped)) return { at: 'gone' };
   if (left === 0) return { at: 'now' };
   // Two stops on, it is about to come to the one before: the same as "[1번째 전]" in the arrivals.
-  if (left <= 2) return { at: 'ready' };
+  if (left <= 2) return { at: 'ready', left };
   return left <= 4 ? { at: 'near' } : { at: 'far', dueAt: now + left * 90 * SECOND };
 }
 
@@ -117,6 +120,8 @@ export function seeBus(ride: Pick<Row, 'goal' | 'vehicle' | 'told'>, routes: Bus
   const bus = routes.flatMap((r) => r.vehicles).find((v) => v.vehId === ride.vehicle);
   if (!bus && ride.told) return { at: 'gone' };
   if (!bus && onRoute) return onRoute;
+  // The arrivals say "[1번째 전]" from two stops ahead on: where the bus is tells one from two.
+  if (bus && onRoute && ['near', 'ready', 'now'].includes(onRoute.at)) return onRoute;
   if (!bus) return { at: ride.goal === 'ALIGHT' && now < dueAt + 5 * MINUTE ? 'far' : 'miss' };
   // Told by the stops on its way, not by the time: "곧 도착" may come a stop too early for "get off now".
   if (/곧 도착/.test(bus.message)) return { at: ride.goal === 'BOARD' || ride.told ? 'now' : 'ready' };
@@ -150,7 +155,7 @@ export function decide(row: Pick<Row, 'goal' | 'kind' | 'stop' | 'label' | 'afte
     case 'ready':
       if (on) return { say: { title: row.kind === 'SUBWAY' ? '곧 지하철이 도착합니다' : '곧 버스가 도착합니다', body: `${row.label} · ${where}에서 탈 준비를 해 주세요` } };
       if (row.told) return { keep: { misses: 0, check_at: now + SOON } };
-      return { say: { title: row.kind === 'SUBWAY' ? '1개 역 뒤 하차하세요' : '1정거장 뒤 하차하세요', body: `${where}에서 내리세요` }, keep: { told: true, near: near || 1, misses: 0, check_at: now + SOON } };
+      return { say: { title: row.kind === 'SUBWAY' ? '1개 역 뒤 하차하세요' : seen.left ? `${seen.left}정거장 뒤 하차하세요` : '곧 하차하세요', body: row.kind === 'BUS' && !seen.left ? `1~2정거장 뒤 ${where}에서 내리세요` : `${where}에서 내리세요` }, keep: { told: true, near: near || 1, misses: 0, check_at: now + SOON } };
     case 'now':
       if (on) return { say: { title: '지금 타세요', body: `${row.label} · ${where}에 도착합니다` } };
       return { say: { title: '지금 내리세요', body: row.after ? `${where}에 도착합니다. ${row.after}` : `${where}에 도착합니다` }, ...walking(MINUTE) };
@@ -347,13 +352,17 @@ async function look(list: Row[], env: AlertEnv, s: Settings, f: typeof fetch, cl
     }
     const { routes, error, down } = await stopArrivals(first.place, key, slow);
     if (error || down) return miss;
-    const listed = new Set(routes.flatMap((r) => r.vehicles.map((v) => v.vehId)));
+    const listed = new Map(routes.flatMap((r) => r.vehicles.map((v) => [v.vehId, r] as const)));
     const places = new Map<string, Seen>();
-    // Each bus once, however many riders are on it.
-    const unlisted = new Map(list.filter((r) => r.goal === 'ALIGHT' && !r.told && !listed.has(r.vehicle)).map((r) => [r.vehicle, r.before[0]]));
+    // Those that are not listed, and those about to be announced; each bus once, however many riders are on it.
+    const unsure = new Map(
+      list
+        .filter((r) => r.goal === 'ALIGHT' && !r.told && (!listed.has(r.vehicle) || seeBus(r, routes, clock(), clock()).at === 'ready'))
+        .map((r) => [r.vehicle, listed.get(r.vehicle) ?? routes.find((x) => x.routeId === r.before[0])]),
+    );
     await Promise.allSettled(
-      [...unlisted].map(async ([vehicle, route]) => {
-        const order = routes.find((r) => r.routeId === route)?.stopOrder;
+      [...unsure].map(async ([vehicle, route]) => {
+        const order = route?.stopOrder;
         const last = order && (await allowed()) ? await lastStop(vehicle, key, clock(), slow) : null;
         const seen = order && last ? seeOnRoute(last, order, clock()) : null;
         if (seen) places.set(vehicle, seen);

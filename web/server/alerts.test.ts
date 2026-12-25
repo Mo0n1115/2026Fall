@@ -78,7 +78,8 @@ describe('decide', () => {
   it('says it once, one stop ahead, and is done', () => {
     expect(say({ at: 'ready' })).toEqual({ say: { title: '1개 역 뒤 하차하세요', body: '강남역에서 내리세요' }, keep: { told: true, near: 1, misses: 0, check_at: NOW + 25_000 } });
     expect(say({ at: 'ready' }, { told: true }).say).toBeUndefined();
-    expect(say({ at: 'ready' }, { kind: 'BUS' }).say?.title).toBe('1정거장 뒤 하차하세요');
+    expect([1, 2].map((left) => say({ at: 'ready', left }, { kind: 'BUS' }).say?.title)).toEqual(['1정거장 뒤 하차하세요', '2정거장 뒤 하차하세요']);
+    expect(say({ at: 'ready' }, { kind: 'BUS', stop: '수유시장' }).say).toEqual({ title: '곧 하차하세요', body: '1~2정거장 뒤 수유시장 정류장에서 내리세요' });
     expect(say({ at: 'ready' }, { goal: 'BOARD', kind: 'BUS', label: '301번 버스' }).say?.title).toBe('곧 버스가 도착합니다');
     expect(say({ at: 'ready' }, { goal: 'BOARD', label: '2호선 성수행 열차' })).toEqual({ say: { title: '곧 지하철이 도착합니다', body: '2호선 성수행 열차 · 강남역에서 탈 준비를 해 주세요' } });
   });
@@ -304,6 +305,29 @@ describe('handleTick', () => {
       expect(of(far, endpoint)).toHaveLength(0);
       expect(far.at(-1)).toMatchObject({ method: 'PATCH', body: { due_at: new Date(NOW + 900_000).toISOString() } });
       expect((await run('14')).filter((c) => c.method === 'PATCH')[0]).toMatchObject({ body: { told: true } });
+    });
+    it('is told apart when the stop says "[1번째 전]", which it does from two stops ahead on', async () => {
+      const mine = { vehicle: '109042251' };
+      const soon = { ...stop, msgBody: { itemList: [{ busRouteId: '100100021', staOrd: '15', arrmsg1: '3분후[1번째 전]', traTime1: '180', vehId1: '109042251' }] } };
+      const said = async (stOrd: string, dataTm = '20261225115950') => {
+        const bodies: unknown[] = [];
+        const w = world((c) =>
+          c.url.includes('claim_ride_alerts') ? Response.json([bus(mine)])
+          : c.url.includes('getStationByUid') ? Response.json(soon)
+          : c.url.includes('getBusPosByVehId') ? Response.json({ msgHeader: { headerCd: '0' }, msgBody: { itemList: [{ vehId: '109042251', stOrd, stopFlag: '1', dataTm }] } })
+          : c.url === endpoint ? new Response(null, { status: 201 })
+          : undefined);
+        await handleTick(new Request('https://x.test/api/alerts/tick', { method: 'POST' }), env, w.f, () => NOW);
+        for (const c of w.calls) if (c.method === 'PATCH') bodies.push((c.body as { told?: boolean }).told ?? false);
+        return [of(w.calls, 'getBusPosByVehId').length, of(w.calls, endpoint).length, bodies[0]];
+      };
+      expect(await said('13')).toEqual([1, 1, true]);
+      expect(await said('14')).toEqual([1, 1, true]);
+      expect(await said('11')).toEqual([1, 0, false]); // further than the stop says
+      expect(await said('13', '20261225115000')).toEqual([1, 1, true]); // an old report: said all the same
+      const listed = [{ routeId: '100100021', stopOrder: 15, vehicles: [{ vehId: '7', message: '3분후[1번째 전]', seconds: 180 }] }] as unknown as BusRouteArrival[];
+      const see = (onRoute: Seen | null) => seeBus({ goal: 'ALIGHT', vehicle: '7', told: false }, listed, NOW, NOW, onRoute);
+      expect([see({ at: 'ready', left: 2 }), see(null), see({ at: 'gone' })]).toEqual([{ at: 'ready', left: 2 }, { at: 'ready' }, { at: 'ready' }]);
     });
     it('is not guessed at from an old report or without its route', async () => {
       for (const calls of [await run('90'), await run('16', {}, '20261225115000'), await run('16', { before: [] })]) {

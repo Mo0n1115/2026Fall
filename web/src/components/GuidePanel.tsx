@@ -7,7 +7,7 @@ import { BusName } from './BusName';
 import { DepartedBus } from './DepartedBus';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { gpsStop, type StopPosition } from '../domain/stopProgress';
+import { gpsStop, MAX_FIX_AGE_MS, type StopPosition } from '../domain/stopProgress';
 import { StopList } from './StopList';
 import { clock } from './format';
 import { TopSlot } from './TopSlot';
@@ -16,7 +16,7 @@ import { useBusFix } from '../hooks/useBusFix';
 import { BUS_MAX_AGE_MS } from '../data/realtime/busPosition';
 import { MAX_ACCURACY_M, type GuideStep } from '../domain/guidance';
 import type { ArrivalSnapshot, LatLng, Route, SeatingSnapshot, TransitLeg } from '../domain/types';
-import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
+import { CHECKING_MS, type GeoFix, type GeoStatus } from '../hooks/useGeolocation';
 import type { Tracking } from '../hooks/useTrainTracking';
 import { ArrivalText, BusCrowd, crowdPerBus, LiveCongestion } from './Badges';
 import { lineColor } from './LegBar';
@@ -41,7 +41,7 @@ interface Props {
   arrivals: Map<number, ArrivalSnapshot | null>;
   seating: Map<number, SeatingSnapshot | null>;
   now: number;
-  geo: { status: GeoStatus; fix: GeoFix | null; active: boolean };
+  geo: { status: GeoStatus; fix: GeoFix | null; asked: number; active: boolean };
   /** The step shown before this one came up by itself. */
   movedFrom: number | null;
   hint: { advanceTo?: number; offRoute?: boolean; arrived?: boolean };
@@ -79,11 +79,20 @@ interface Props {
 
 const kindLabel = { walk: '걷기', transfer: '환승', board: '승차', ride: '탑승 중', arrive: '도착' } as const;
 
+/** The last location is too old to use, and a new one has just been asked for. */
+const checking = (geo: Props['geo'], now: number) => now - geo.asked < CHECKING_MS && (!geo.fix || now - geo.fix.timestamp > MAX_FIX_AGE_MS);
+/** Why the stops do not show where the user is. */
+const noPlace = (geo: Props['geo'], now: number) =>
+  checking(geo, now) ? '현재 위치를 확인하는 중…'
+  : !geo.fix || now - geo.fix.timestamp > MAX_FIX_AGE_MS ? '현재 위치를 확인하지 못했습니다'
+  : geo.fix.accuracy > MAX_ACCURACY_M ? '현재 위치가 정확하지 않습니다'
+  : '이 버스 경로에서 현재 위치를 찾지 못했습니다';
+
 function GpsLine({ geo, now }: { geo: Props['geo']; now: number }) {
   if (geo.status === 'denied') return <>위치 권한이 꺼져 있습니다. 단계를 직접 넘겨 주세요.</>;
   if (geo.status === 'unsupported') return <>이 브라우저는 위치를 지원하지 않습니다. 단계를 직접 넘겨 주세요.</>;
   if (geo.status === 'off') return <>위치가 꺼져 있습니다. 단계를 직접 넘겨 주세요.</>;
-  if (geo.status === 'requesting' || !geo.fix) return <>위치 확인 중…</>;
+  if (geo.status === 'requesting' || !geo.fix || checking(geo, now)) return <>위치 확인 중…</>;
   if (geo.fix.accuracy > MAX_ACCURACY_M) return <>위치가 정확하지 않습니다(±{Math.round(geo.fix.accuracy)}m). 단계를 직접 넘겨 주세요.</>;
   const age = Math.max(0, Math.round((now - geo.fix.timestamp) / 1000));
   return (
@@ -277,7 +286,7 @@ export function GuidePanel(p: Props) {
                 ? '열차 위치를 확인하지 못했습니다'
                 : '' // the picker above asks
               : p.geo.active
-                ? '현재 위치를 확인하지 못했습니다'
+                ? noPlace(p.geo, p.now)
                 : '위치를 켜면 현재 정류장을 표시합니다'
           }
         />

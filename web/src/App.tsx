@@ -28,7 +28,7 @@ import { buildSteps, initialTracker, movesOn, trackFix, type Suggestion, type Tr
 import { isLater } from './domain/departure';
 import { recommend } from './domain/recommend';
 import type { Place, Route, TransitLeg } from './domain/types';
-import { useGeolocation } from './hooks/useGeolocation';
+import { currentPosition, useGeolocation } from './hooks/useGeolocation';
 import { diagnoseKakao, loadKakao, searchKakaoPlaces } from './map/kakao';
 import { kakaoTransitLink } from './map/links';
 import { alertsOn, useRideAlert } from './hooks/useRideAlert';
@@ -321,16 +321,10 @@ export function App() {
     };
   }, [search]);
 
-  const here = () =>
-    new Promise<Place | null>((done) => {
-      if (geo.active && geo.fix && Date.now() - geo.fix.timestamp < 30_000) return done(currentLocationPlace(geo.fix.position));
-      if (!navigator.geolocation) return done(null);
-      navigator.geolocation.getCurrentPosition(
-        (p) => done(currentLocationPlace([p.coords.latitude, p.coords.longitude])),
-        () => done(null),
-        { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
-      );
-    });
+  const here = async (): Promise<Place | null> => {
+    const at = geo.active && geo.fix && Date.now() - geo.fix.timestamp < 30_000 ? geo.fix.position : await currentPosition();
+    return at && currentLocationPlace(at);
+  };
 
   /** Searches; the current location is read again each time, as an earlier one may be far away by now. */
   const started = useRef(0);
