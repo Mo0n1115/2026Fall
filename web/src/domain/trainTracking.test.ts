@@ -52,16 +52,22 @@ describe('a train at a station that is not on the list', () => {
   const now = trainProgress(leg, fix('교대', '1'));
   it('keeps the place of an express between two of its stops', () => {
     const last = trainProgress(leg, fix('선릉', '2'));
-    expect(offList(last, now, '잠실역', true)).toBe(last);
+    expect(offList(last, now, '잠실역', true, 60_000)).toBe(last);
   });
   it('knows that it left after the last stop', () => {
-    const passed = offList(trainProgress(leg, fix('잠실', '1')), now, '잠실역', false);
+    const passed = offList(trainProgress(leg, fix('잠실', '1')), now, '잠실역', false, 60_000);
     expect(passed).toEqual({ kind: 'elsewhere', text: '하차역(잠실)을 지났습니다', passed: true });
-    expect(offList(passed, now, '잠실역', false)).toMatchObject({ passed: true });
+    expect(offList(passed, now, '잠실역', false, 60_000)).toMatchObject({ passed: true });
   });
   it('does not claim to know when the last stop was not seen, or nothing was', () => {
-    expect(offList(trainProgress(leg, fix('잠실새내', '2')), now, '잠실역', false)).toMatchObject({ kind: 'elsewhere', text: expect.stringContaining('지났을 수 있습니다') });
-    expect(offList(null, now, '잠실역', true)).toBe(now);
+    expect(offList(trainProgress(leg, fix('잠실새내', '2')), now, '잠실역', false, 60_000)).toMatchObject({ kind: 'elsewhere', text: expect.stringContaining('지났을 수 있습니다') });
+    expect(offList(null, now, '잠실역', true, 60_000)).toBe(now);
+  });
+  it('does not go on counting stops when the last ones were missed', () => {
+    const last = trainProgress(leg, fix('선릉', '2'));
+    const unsure = { kind: 'elsewhere', text: expect.stringContaining('지났을 수 있습니다') };
+    expect(offList(last, now, '잠실역', false, 60_000)).toMatchObject(unsure); // a local train stops at every one
+    expect(offList(last, now, '잠실역', true, 600_000)).toMatchObject(unsure);
   });
   it('compares names as elsewhere', () => {
     expect([onList(leg, '잠실역'), onList(leg, '교대')]).toEqual([true, false]);

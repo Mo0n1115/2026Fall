@@ -46,9 +46,10 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
   const get = <T,>(path: string): Promise<T | null> => {
     const hit = recent.get(path);
     if (hit && Date.now() - hit.at < SHARE_MS) return hit.body as Promise<T | null>;
+    const asked = Date.now();
     const body = fetch(`${apiBase}${path}`)
       .then(async (res) => (res.ok ? ((await res.json()) as T & { upstreamError?: string }) : null))
-      .then((b) => (b && !b.upstreamError ? inOwnTime(b) : null))
+      .then((b) => (b && !b.upstreamError ? inOwnTime(b, asked) : null))
       .catch(() => null);
     recent.set(path, { at: Date.now(), body });
     void body.then((b) => b || recent.delete(path)); // a failure is retried

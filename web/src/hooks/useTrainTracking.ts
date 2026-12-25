@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { inOwnTime } from '../data/ownTime';
 import { isExpress, lineName } from '../domain/line';
-import { offList, onList, trainProgress, type TrainFix, type TrainProgress } from '../domain/trainTracking';
+import { OLD_REPORT_MS, offList, onList, trainProgress, type TrainFix, type TrainProgress } from '../domain/trainTracking';
 import type { TransitLeg } from '../domain/types';
 
 export type Tracking =
@@ -24,20 +24,24 @@ export function useTrainTracking(apiBase: string, leg: TransitLeg | null, trainN
     }
     let live = true;
     let last: TrainProgress | null = null;
+    let lastAt = 0;
     setTracking({ state: 'loading' });
     const poll = async () => {
+      const asked = Date.now();
       try {
         const res = await fetch(`${apiBase}/position/subway?line=${encodeURIComponent(lineName(leg.line))}`);
         if (!res.ok) throw new Error(String(res.status));
-        const body = inOwnTime((await res.json()) as { trains?: TrainFix[]; upstreamError?: string });
+        const body = inOwnTime((await res.json()) as { trains?: TrainFix[]; upstreamError?: string }, asked);
         // INFO-200: no train of the line is known now.
         if (body.upstreamError && !/^INFO-200/.test(body.upstreamError)) throw new Error('upstream');
         const train = body.trains?.find((t) => t.trainNo === trainNo);
         if (!live) return;
-        if (!train) return setTracking({ state: 'not-found' });
+        if (!train || (train.receivedAt !== null && Date.now() - train.receivedAt > OLD_REPORT_MS)) return setTracking({ state: 'not-found' });
         const seen = trainProgress(leg, train);
-        if (onList(leg, train.station)) last = seen;
-        const progress = onList(leg, train.station) ? seen : offList(last, seen, leg.to.name, isExpress(leg.line));
+        const at = train.receivedAt ?? Date.now();
+        const on = onList(leg, train.station);
+        const progress = on ? seen : offList(last, seen, leg.to.name, isExpress(leg.line), at - lastAt);
+        if (on) [last, lastAt] = [seen, at];
         setTracking({ state: 'ok', progress, receivedAt: train.receivedAt });
       } catch {
         if (live) setTracking({ state: 'error' });

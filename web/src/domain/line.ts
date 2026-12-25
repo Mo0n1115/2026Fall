@@ -1,4 +1,5 @@
-import { stationKey } from './trainTracking';
+// With .js, because the server functions load this file too.
+import { stationKey } from './trainTracking.js';
 
 /**
  * A line's name as the real-time and timetable sources write it. The route provider marks express rides

@@ -47,17 +47,24 @@ export function trainProgress(leg: TransitLeg, fix: TrainFix): TrainProgress {
   return { kind: 'riding', remaining, text: `${fix.station}${state} · 하차까지 ${remaining}정거장`, ...where };
 }
 
+/** Longer than an express needs between two of its stops: after this it may be anywhere. */
+const BETWEEN_STOPS_MS = 180_000;
+
 /**
- * What a train that is at a station off this ride's list is doing, from where it was `last` seen on it.
- * An express passes such stations between two of its stops; after the last stop it has left the ride.
+ * What a train that is at a station off this ride's list is doing, from where it was `last` seen on it,
+ * `agoMs` ago. An express passes such stations between two of its stops; a local train is off the list
+ * only after the last stop. The page does not look while it is hidden, so the last stop may be missed.
  */
-export function offList(last: TrainProgress | null, now: TrainProgress, alight: string, express: boolean): TrainProgress {
+export function offList(last: TrainProgress | null, now: TrainProgress, alight: string, express: boolean, agoMs: number): TrainProgress {
   if (!last || (last.kind === 'elsewhere' && !last.passed)) return now;
   const name = alight.replace(/역$/, '');
   if (last.kind === 'elsewhere' || last.kind === 'alight-now') return { kind: 'elsewhere', text: `하차역(${name})을 지났습니다`, passed: true };
-  if (last.kind === 'alight-next' && !express) return { kind: 'elsewhere', text: `하차역(${name})에 도착했거나 지났을 수 있습니다. 안내 방송을 확인해 주세요.` };
-  return last;
+  if (express && agoMs <= BETWEEN_STOPS_MS) return last;
+  return { kind: 'elsewhere', text: `하차역(${name})에 도착했거나 지났을 수 있습니다. 안내 방송을 확인해 주세요.` };
 }
+
+/** Reports older than this say nothing about where the train is now (same limit as the server). */
+export const OLD_REPORT_MS = 180_000;
 
 /** Whether a station is on the list of this ride. */
 export const onList = (leg: TransitLeg, station: string) => (leg.stopNames?.length ? leg.stopNames : [leg.from.name, leg.to.name]).some((n) => stationKey(n) === stationKey(station));
