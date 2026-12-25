@@ -65,9 +65,11 @@ describe('decide', () => {
   const row = { goal: 'ALIGHT', kind: 'SUBWAY', stop: '강남역', label: '', after: '3번 출구로 나가 목적지까지 걸으세요 · 약 4분', walk: 240, misses: 0, lost: false, told: false, near: 0 } as const;
   const say = (seen: Seen, r: object = {}) => decide({ ...row, ...r }, seen, NOW + 600_000, NOW);
   it('says it once, one stop ahead, and is done', () => {
-    expect(say({ at: 'ready' })).toEqual({ say: { title: '곧 내릴 곳입니다', body: '한 정거장 뒤 강남역에서 내리세요' }, keep: { told: true, near: 1, misses: 0, check_at: NOW + 25_000 } });
+    expect(say({ at: 'ready' })).toEqual({ say: { title: '1개 역 뒤 하차하세요', body: '강남역에서 내리세요' }, keep: { told: true, near: 1, misses: 0, check_at: NOW + 25_000 } });
     expect(say({ at: 'ready' }, { told: true }).say).toBeUndefined();
-    expect(say({ at: 'ready' }, { goal: 'BOARD', label: '2호선 성수행 열차' })).toEqual({ say: { title: '곧 도착합니다', body: '2호선 성수행 열차 · 강남역에서 탈 준비를 해 주세요' } });
+    expect(say({ at: 'ready' }, { kind: 'BUS' }).say?.title).toBe('1정거장 뒤 하차하세요');
+    expect(say({ at: 'ready' }, { goal: 'BOARD', kind: 'BUS', label: '301번 버스' }).say?.title).toBe('곧 버스가 도착합니다');
+    expect(say({ at: 'ready' }, { goal: 'BOARD', label: '2호선 성수행 열차' })).toEqual({ say: { title: '곧 지하철이 도착합니다', body: '2호선 성수행 열차 · 강남역에서 탈 준비를 해 주세요' } });
   });
   it('then says where to walk, and when that walk should be over', () => {
     const now = say({ at: 'now' }, { told: true });
@@ -100,7 +102,7 @@ describe('decide', () => {
     }
     expect(said).toHaveLength(12);
     expect(said.filter(Boolean)).toEqual(['내릴 곳을 지났을 수 있습니다']);
-    expect(say({ at: 'ready' }, { near: 5 }).say?.title).toBe('곧 내릴 곳입니다'); // an express train between its stops
+    expect(say({ at: 'ready' }, { near: 5 }).say?.title).toBe('1개 역 뒤 하차하세요'); // an express train between its stops
   });
   it('looks again at half the remaining time, never later than a few minutes', () => {
     expect(say({ at: 'far' }).keep?.check_at).toBe(NOW + 300_000);
@@ -120,7 +122,7 @@ describe('a whole ride', () => {
       const i = Math.floor(p);
       const out = decide({ goal: 'ALIGHT', kind: 'SUBWAY', stop: '동대문역사문화공원역', label: '', after: '', walk: null, misses: 0, lost: false, told: false, near: 0 }, seeTrain(off, at(stations[i]!, p - i < 0.2 ? '1' : '2', now), now), NOW + 1200_000, now);
       if (out.say) {
-        expect(out.say.title).toBe('곧 내릴 곳입니다');
+        expect(out.say.title).toBe('1개 역 뒤 하차하세요');
         expect(i).toBe(3);
         expect(looks).toBeLessThan(25);
         return;

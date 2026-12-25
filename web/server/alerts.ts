@@ -124,9 +124,9 @@ export function decide(row: Pick<Row, 'goal' | 'kind' | 'stop' | 'label' | 'afte
     row.walk === null ? {} : { keep: { goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '', check_at: now + row.walk * SECOND + more, expires_at: now + row.walk * SECOND + 30 * MINUTE } as const };
   switch (seen.at) {
     case 'ready':
-      if (on) return { say: { title: '곧 도착합니다', body: `${row.label} · ${where}에서 탈 준비를 해 주세요` } };
+      if (on) return { say: { title: row.kind === 'SUBWAY' ? '곧 지하철이 도착합니다' : '곧 버스가 도착합니다', body: `${row.label} · ${where}에서 탈 준비를 해 주세요` } };
       if (row.told) return { keep: { misses: 0, check_at: now + SOON } };
-      return { say: { title: '곧 내릴 곳입니다', body: `한 정거장 뒤 ${where}에서 내리세요` }, keep: { told: true, near: near || 1, misses: 0, check_at: now + SOON } };
+      return { say: { title: row.kind === 'SUBWAY' ? '1개 역 뒤 하차하세요' : '1정거장 뒤 하차하세요', body: `${where}에서 내리세요` }, keep: { told: true, near: near || 1, misses: 0, check_at: now + SOON } };
     case 'now':
       if (on) return { say: { title: '지금 타세요', body: `${row.label} · ${where}에 도착합니다` } };
       return { say: { title: '지금 내리세요', body: row.after ? `${where}에 도착합니다. ${row.after}` : `${where}에 도착합니다` }, ...walking(MINUTE) };

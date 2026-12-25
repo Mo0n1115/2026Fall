@@ -54,7 +54,7 @@ describe('alightRide', () => {
 it('says when to get off a bus by the stops left', () => {
   expect([3, 2, 1, 0].map((n) => busMessage('안암역', n, '목적지까지 걸으세요 · 약 3분'))).toEqual([
     null, null,
-    { title: '곧 내릴 곳입니다', body: '한 정거장 뒤 안암역에서 내리세요' },
+    { title: '1정거장 뒤 하차하세요', body: '안암역에서 내리세요' },
     { title: '지금 내리세요', body: '안암역에 도착합니다. 목적지까지 걸으세요 · 약 3분' },
   ]);
   expect(busMessage('안암역', 0, '')!.body).toBe('안암역에 도착합니다');

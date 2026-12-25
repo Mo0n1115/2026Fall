@@ -62,7 +62,7 @@ export function alightRide(leg: TransitLeg, vehicle: string, next: Pick<AlertRid
  */
 export const busMessage = (stop: string, left: number, after: string) =>
   left === 1
-    ? { title: '곧 내릴 곳입니다', body: `한 정거장 뒤 ${stop}에서 내리세요` }
+    ? { title: '1정거장 뒤 하차하세요', body: `${stop}에서 내리세요` }
     : left === 0
       ? { title: '지금 내리세요', body: after ? `${stop}에 도착합니다. ${after}` : `${stop}에 도착합니다` }
       : null;
