@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { alertSupport, alightRide, boardRide, nearStop, secondsLeft } from './rideAlert';
+import type { ArrivalSnapshot, TransitLeg, Vehicle } from './types';
+
+const browser = { userAgent: '', touchPoints: 5, standalone: false, push: true, permission: 'default' as const };
+const UA = {
+  iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  ipad: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15',
+  android: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+  samsung: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36',
+};
+
+describe('alertSupport', () => {
+  it('is ready on Android and on computers', () => {
+    for (const userAgent of [UA.android, UA.samsung, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140 Safari/537.36 Edg/140', 'Mozilla/5.0 (Windows NT 10.0; rv:140.0) Firefox/140.0']) expect(alertSupport({ ...browser, userAgent })).toBe('ready');
+    expect(alertSupport({ ...browser, userAgent: UA.ipad, touchPoints: 0 })).toBe('ready'); // a Mac
+  });
+  it('sends iPhone and iPad to the home screen first', () => {
+    expect(alertSupport({ ...browser, userAgent: UA.iphone, push: false })).toBe('add-to-home');
+    expect(alertSupport({ ...browser, userAgent: UA.ipad })).toBe('add-to-home');
+    expect(alertSupport({ ...browser, userAgent: UA.iphone, standalone: true })).toBe('ready');
+    expect(alertSupport({ ...browser, userAgent: UA.iphone, standalone: true, push: false })).toBe('old-ios');
+  });
+  it('names the browsers inside other apps', () => {
+    for (const app of ['KAKAOTALK/25.1.0', 'NAVER(inapp; search; 2000; 12.9.1)', 'Instagram 300.0', 'Line/14.0.0']) expect(alertSupport({ ...browser, userAgent: `${UA.iphone} ${app}` })).toBe('in-app');
+    expect(alertSupport({ ...browser, userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S918N; wv) Chrome/140' })).toBe('in-app');
+  });
+  it('tells a refusal from a browser without push', () => {
+    expect(alertSupport({ ...browser, userAgent: UA.android, permission: 'denied' })).toBe('denied');
+    expect(alertSupport({ ...browser, userAgent: UA.android, push: false })).toBe('none');
+  });
+});
+
+const subway = { mode: 'SUBWAY', line: '4호선', duration: 600, from: { name: '서울역', position: [37.5547, 126.9707] }, to: { name: '동대문역사문화공원역' }, stopNames: ['서울역', '회현', '명동', '충무로', '동대문역사문화공원'] } as unknown as TransitLeg;
+const bus = { mode: 'BUS', line: '301', duration: 600, from: { name: '남대문', position: [37.55, 126.97] }, to: { name: '잠실역' }, busStop: { arsId: '02145', routeIds: [], routeNames: [] }, alightArsId: '24123' } as unknown as TransitLeg;
+
+describe('alightRide', () => {
+  it('sends the two stations before, nearest first', () => {
+    expect(alightRide(subway, '4123')).toMatchObject({ goal: 'ALIGHT', place: '4호선', before: ['충무로', '명동'] });
+    expect(alightRide({ ...subway, stopNames: ['a', 'b'] }, '1')!.before).toEqual(['a']);
+  });
+  it('has nothing to offer where the ride cannot be followed', () => {
+    expect(alightRide({ ...subway, stopNames: undefined }, '1')).toBeNull();
+    expect(alightRide(bus, '111')).toMatchObject({ kind: 'BUS', place: '24123' });
+    expect(alightRide({ ...bus, alightArsId: undefined }, '111')).toBeNull();
+  });
+  it('counts the time left by the stations still to go', () => expect([secondsLeft(subway, null), secondsLeft(subway, 3)]).toEqual([600, 150]));
+});
+
+describe('boardRide', () => {
+  const seen = (...vehicles: Partial<Vehicle>[]) => ({ source: 'realtime', observedAt: 0, validForMs: 1, vehicles }) as ArrivalSnapshot;
+  const soon = { trainNo: '1', arrivalAt: 60_000, terminal: '오이도' }, later = { trainNo: '2', arrivalAt: 400_000, terminal: '사당행' };
+  it('waits for the first one that is not already here', () => {
+    expect(boardRide(subway, seen(soon, later), null, 0)).toMatchObject({ goal: 'BOARD', place: '서울역', vehicle: '2', label: '4호선 사당행 열차' });
+  });
+  it('stays with the one it waits for until that is gone', () => {
+    expect(boardRide(subway, seen({ ...later, arrivalAt: 60_000 }, { trainNo: '3', arrivalAt: 900_000 }), '2', 0)!.vehicle).toBe('2');
+    expect(boardRide(subway, seen({ trainNo: '3', arrivalAt: 900_000 }), '2', 0)!.vehicle).toBe('3');
+  });
+  it('skips a train that ends before the rider gets off, and buses without an id', () => {
+    expect(boardRide(subway, seen({ trainNo: '5', arrivalAt: 400_000, terminal: '명동' }), null, 0)).toBeNull();
+    expect(boardRide(bus, seen({ arrivalAt: 400_000 }), null, 0)).toBeNull();
+    expect(boardRide(bus, seen({ vehId: '111', arrivalAt: 400_000, route: '301' }), null, 0)!.label).toBe('301번 버스');
+    expect(boardRide(subway, { ...seen(later), source: 'demo' }, null, 0)).toBeNull();
+  });
+});
+
+it('nearStop needs a good position within 200 m', () => {
+  const at = (lat: number, accuracy = 20) => nearStop(bus, { position: [lat, 126.97], accuracy });
+  expect([at(37.5515), at(37.553), at(37.55, 500), nearStop(bus, null)]).toEqual([true, false, false, false]);
+});

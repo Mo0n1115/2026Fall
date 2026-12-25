@@ -32,6 +32,8 @@ export interface OdsaySubPath {
   passStopList?: { stations?: OdsayStation[] };
   startArsID?: string;
   startLocalStationID?: string;
+  endArsID?: string;
+  endLocalStationID?: string;
 }
 export interface OdsayPath {
   pathType: number;
@@ -130,6 +132,7 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
       stopList,
       interval: num(sp.intervalTime) > 0 ? num(sp.intervalTime) : undefined,
       wayCode: mode === 'SUBWAY' ? sp.wayCode : undefined,
+      alightArsId: mode === 'BUS' && /^(1|$)/.test(clean(sp.endLocalStationID) ?? '') ? clean(sp.endArsID)?.replace(/\D/g, '').match(/^\d{5}$/)?.[0] : undefined,
       busStop:
         mode === 'BUS'
           ? {

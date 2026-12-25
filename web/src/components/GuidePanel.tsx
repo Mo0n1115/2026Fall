@@ -22,6 +22,9 @@ import { ArrivalText, LiveCongestion } from './Badges';
 import { lineColor } from './LegBar';
 import { inkOn } from '../domain/lineColors';
 import { isTransit } from '../domain/types';
+import { RideAlertRow } from './RideAlertRow';
+import type { RideAlert } from '../hooks/useRideAlert';
+import { alightRide } from '../domain/rideAlert';
 import { ExitDoors } from './ExitDoors';
 import { BoardingPosition } from './Seating';
 
@@ -58,6 +61,11 @@ interface Props {
   onForgetBus(): void;
   onStep(i: number): void;
   onToggleGps(): void;
+  alert: RideAlert | null;
+  /** The vehicle a boarding alert is about, in words. */
+  waitingFor: string | null;
+  /** At the boarding step, or close to the stop. */
+  nearBoarding: boolean;
   onReroute(): void;
   onEnd(): void;
 }
@@ -181,6 +189,9 @@ export function GuidePanel(p: Props) {
           </p>,
           p.headSlot,
         )}
+
+      {isTransit(leg) && s.kind === 'ride' && <RideAlertRow alert={p.alert} hint={!alightRide(leg, '0') ? 'none' : (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId) ? 'alight' : 'pick'} />}
+      {p.nearBoarding && <RideAlertRow alert={p.alert} hint={p.waitingFor ? 'board' : 'wait'} what={p.waitingFor} />}
 
       {s.kind === 'ride' && leg.mode === 'SUBWAY' && p.apiBase && !p.train.trainNo && (
         <TrainPicker apiBase={p.apiBase} leg={leg} arrivals={p.arrivals.get(s.legIndex)} onPick={p.onPickTrain} />

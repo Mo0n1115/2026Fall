@@ -48,6 +48,21 @@ export function normalizePositions(body: unknown): { trains: TrainPosition[]; er
 
 const UPSTREAM = 'http://swopenAPI.seoul.go.kr/api/subway';
 
+/** Every train of a line now; `down` when the source gave no readable answer. */
+export async function linePositions(line: string, key: string, upstreamFetch: typeof fetch): Promise<{ trains: TrainPosition[]; error?: string; down?: { error: string; status?: number } }> {
+  try {
+    const res = await upstreamFetch(`${UPSTREAM}/${encodeURIComponent(key)}/json/realtimePosition/0/300/${encodeURIComponent(line)}`);
+    const text = (await res.text()).split(key).join('***');
+    try {
+      return normalizePositions(JSON.parse(text));
+    } catch {
+      return { trains: [], down: { error: 'upstream-not-json', status: res.status } };
+    }
+  } catch {
+    return { trains: [], down: { error: 'upstream-unreachable' } };
+  }
+}
+
 export async function handleSubwayPosition(request: Request, env: SubwayEnv, upstreamFetch: typeof fetch = fetch): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'method' }, 405);
   if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
@@ -56,18 +71,7 @@ export async function handleSubwayPosition(request: Request, env: SubwayEnv, ups
   const line = (new URL(request.url).searchParams.get('line') ?? '').trim();
   if (!line || line.length > 20) return json({ error: 'bad-line' }, 400);
 
-  let body: unknown;
-  try {
-    const res = await upstreamFetch(`${UPSTREAM}/${encodeURIComponent(key)}/json/realtimePosition/0/300/${encodeURIComponent(line)}`);
-    const text = (await res.text()).split(key).join('***');
-    try {
-      body = JSON.parse(text);
-    } catch {
-      return json({ error: 'upstream-not-json', status: res.status }, 502);
-    }
-  } catch {
-    return json({ error: 'upstream-unreachable' }, 502);
-  }
-  const { trains, error } = normalizePositions(body);
+  const { trains, error, down } = await linePositions(line, key, upstreamFetch);
+  if (down) return json(down, 502);
   return json({ line, observedAt: Date.now(), trains, ...(error ? { upstreamError: error } : {}) });
 }

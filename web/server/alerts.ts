@@ -1,0 +1,294 @@
+import { createHash } from 'node:crypto';
+import { stationKey } from '../src/domain/trainTracking.js';
+import { stopArrivals, type BusEnv, type BusRouteArrival } from './busArrivals.js';
+import { isAllowedCaller, json } from './odsayProxy.js';
+import type { StoreEnv } from './store.js';
+import { apiStation, stationArrivals, type SubwayEnv, type SubwayTrain } from './subwayArrivals.js';
+import { linePositions, type TrainPosition } from './subwayPosition.js';
+import { pushKeys, pushRequest, type Address } from './webPush.js';
+
+/**
+ * Push messages for getting on and off, so they also arrive with the screen off or another app open.
+ * The phone sends the vehicle; from then on the server follows it (table `ride_alerts`, woken by the
+ * database every 30 seconds while one is due) and says so once, one stop ahead.
+ */
+export type AlertEnv = SubwayEnv & BusEnv & StoreEnv;
+
+export interface Ride {
+  /** Waiting for it at `stop`, or riding it to `stop`. */
+  goal: 'BOARD' | 'ALIGHT';
+  kind: 'SUBWAY' | 'BUS';
+  /** What is asked about: the station (getting on) or line (getting off), or the number of a Seoul bus stop. */
+  place: string;
+  vehicle: string;
+  stop: string;
+  /** Getting on: the vehicle in words, e.g. "4호선 당고개행 열차". */
+  label: string;
+  /** Getting off a train: up to two stations before `stop`, nearest first. */
+  before: string[];
+}
+interface Row extends Ride {
+  id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  due_at: string;
+  misses: number;
+  lost: boolean;
+}
+export interface Message {
+  title: string;
+  body: string;
+}
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+/** The database wakes this every 30 seconds; a little less, so the next round is not missed. */
+const SOON = 25 * SECOND;
+/** A position this old says nothing about where the train is now. */
+const STALE = 3 * MINUTE;
+/** About one stop, where only a time is given. */
+const ONE_STOP = 120 * SECOND;
+/** Of 1,000 a day, which the arrivals on screen need too. */
+const DAILY = 400;
+
+/** `far` looks again when half the remaining time has gone, `near` at the next round; the rest is said at once. */
+export type Seen = { at: 'miss' } | { at: 'far'; dueAt?: number } | { at: 'near' } | { at: 'ready' } | { at: 'now' } | { at: 'gone' };
+
+/** A train on its way to where the rider gets off. Status: 0 entering, 1 stopped, 2 left, 3 left the station before. */
+export function seeTrain(ride: Pick<Ride, 'vehicle' | 'stop' | 'before'>, trains: TrainPosition[], now: number): Seen {
+  const train = trains.find((t) => t.trainNo === ride.vehicle);
+  if (!train || (train.receivedAt !== null && now - train.receivedAt > STALE)) return { at: 'miss' };
+  const here = stationKey(train.station);
+  const [one, two] = ride.before.map(stationKey);
+  if (here === stationKey(ride.stop)) return { at: train.status === '2' ? 'gone' : train.status === '3' ? 'ready' : 'now' };
+  // Said from the station before on: once the train has left it, one late round would be too late.
+  if (here === one && train.status !== '3') return { at: 'ready' };
+  return { at: here === one || here === two ? 'near' : 'far' };
+}
+
+/** A train on its way to where the rider gets on. Codes: 0 entering, 1 stopped, 2 left, 3–5 at the station before. */
+export function seeArrival(ride: Pick<Ride, 'vehicle'>, trains: SubwayTrain[], now: number): Seen {
+  const train = trains.find((t) => t.trainNo === ride.vehicle);
+  if (!train || (train.receivedAt !== null && now - train.receivedAt > STALE)) return { at: 'miss' };
+  if (train.code === '2') return { at: 'gone' };
+  if (train.code === '0' || train.code === '1') return { at: 'now' };
+  if (['3', '4', '5'].includes(train.code)) return { at: 'ready' };
+  if (train.seconds === null) return { at: Number(train.message.match(/\[(\d+)\]번째 전역/)?.[1] ?? 9) <= 3 ? 'near' : 'far' };
+  const dueAt = (train.receivedAt ?? now) + train.seconds * SECOND;
+  return dueAt - now <= ONE_STOP ? { at: 'ready' } : { at: 'far', dueAt };
+}
+
+/** A stop lists only the next two buses of each route: one that is not there yet is far from where the rider gets off. */
+export function seeBus(ride: Pick<Ride, 'goal' | 'vehicle'>, routes: BusRouteArrival[], now: number, dueAt: number): Seen {
+  const bus = routes.flatMap((r) => r.vehicles).find((v) => v.vehId === ride.vehicle);
+  if (!bus) return { at: ride.goal === 'ALIGHT' && now < dueAt + 5 * MINUTE ? 'far' : 'miss' };
+  if (/곧 도착/.test(bus.message)) return { at: 'now' };
+  const stops = Number(bus.message.match(/\[(\d+)번째 전\]/)?.[1] ?? NaN);
+  const left = bus.seconds === null ? NaN : bus.seconds * SECOND;
+  if (stops <= 1 || left <= ONE_STOP) return { at: 'ready' };
+  if (stops <= 3) return { at: 'near' };
+  return { at: 'far', ...(left ? { dueAt: now + left } : {}) };
+}
+
+/** Half the time that is left, so a vehicle running early is still seen in time. */
+export const nextLook = (kind: Ride['kind'], dueAt: number, now: number) =>
+  now + Math.max(dueAt < now ? MINUTE : SOON, Math.min((dueAt - now) / 2, (kind === 'BUS' ? 2.5 : 5) * MINUTE));
+
+/** What to say and when to look again; without `keep` it is over and forgotten. */
+export interface Outcome {
+  say?: Message;
+  keep?: { lost: boolean; misses: number; check_at: number; due_at?: number };
+}
+
+export function decide(row: Pick<Row, 'goal' | 'kind' | 'stop' | 'label' | 'misses' | 'lost'>, seen: Seen, dueAt: number, now: number): Outcome {
+  const { lost } = row;
+  const on = row.goal === 'BOARD';
+  const where = row.kind === 'SUBWAY' ? `${row.stop.replace(/역$/, '')}역` : `${row.stop} 정류장`;
+  switch (seen.at) {
+    case 'ready':
+      if (on) return { say: { title: '곧 도착합니다', body: `${row.label} · ${where}에서 탈 준비를 해 주세요` } };
+      return { say: { title: '곧 내릴 곳입니다', body: `한 정거장 뒤 ${where}에서 내리세요` } };
+    case 'now':
+      return { say: on ? { title: '지금 타세요', body: `${row.label} · ${where}에 도착합니다` } : { title: '지금 내리세요', body: `${where}에 도착합니다` } };
+    case 'gone':
+      return on ? {} : { say: { title: '내릴 곳을 지났을 수 있습니다', body: `${where}을 지났는지 확인해 주세요` } };
+    case 'miss': {
+      const misses = row.misses + 1;
+      if (misses < 3) return { keep: { lost, misses, check_at: now + SOON } };
+      // Silence would be taken for "not there yet".
+      const say = lost ? undefined : { title: '차량 위치를 확인하지 못했습니다', body: on ? '승차 알림이 오지 않을 수 있습니다. 도착 안내판을 확인해 주세요.' : `하차 알림이 오지 않을 수 있습니다. ${where}까지 안내 방송을 확인해 주세요.` };
+      return { say, ...(on || misses >= 20 ? {} : { keep: { lost: true, misses, check_at: now + MINUTE } }) };
+    }
+    case 'near':
+      return { keep: { lost, misses: 0, check_at: now + SOON } };
+    case 'far': {
+      const due = seen.dueAt ?? dueAt;
+      return { keep: { lost, misses: 0, check_at: nextLook(row.kind, due, now), ...(seen.dueAt ? { due_at: due } : {}) } };
+    }
+  }
+}
+
+/** The push services of Chrome, Edge, Samsung Internet, Firefox and Safari: the server calls nothing else. */
+const SERVICES = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
+
+export function readAddress(v: unknown): Address | null {
+  const s = v as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } } | null;
+  const { endpoint, keys } = s ?? {};
+  if (typeof endpoint !== 'string' || endpoint.length > 1000 || !URL.canParse(endpoint)) return null;
+  const url = new URL(endpoint);
+  if (url.protocol !== 'https:' || url.port || url.username || !SERVICES.test(url.hostname)) return null;
+  if (typeof keys?.p256dh !== 'string' || !/^[\w-]{80,95}=*$/.test(keys.p256dh) || typeof keys.auth !== 'string' || !/^[\w-]{20,30}=*$/.test(keys.auth)) return null;
+  return { endpoint, p256dh: keys.p256dh, auth: keys.auth };
+}
+
+function readRide(v: unknown): (Ride & { seconds: number }) | null {
+  const r = v as Record<string, unknown> | null;
+  const text = (x: unknown, most: number): x is string => typeof x === 'string' && x.trim().length > 0 && x.length <= most && !/[\u0000-\u001f]/.test(x);
+  if (!r || !text(r.stop, 40) || (r.goal !== 'BOARD' && r.goal !== 'ALIGHT') || !Number.isFinite(r.seconds) || (r.seconds as number) < 0 || (r.seconds as number) > 4 * 3600) return null;
+  const board = r.goal === 'BOARD';
+  if (board && !text(r.label, 40)) return null;
+  const before = !board && Array.isArray(r.before) ? r.before : [];
+  if (before.length > 2 || !before.every((b) => text(b, 40))) return null;
+  const ok =
+    r.kind === 'SUBWAY'
+      ? typeof r.place === 'string' && /^[가-힣A-Za-z0-9 ()·.,-]{1,30}$/.test(r.place) && /^[A-Za-z0-9]{1,8}$/.test(String(r.vehicle)) && (board || before.length > 0)
+      : r.kind === 'BUS' && /^\d{5}$/.test(String(r.place)) && /^\d{5,12}$/.test(String(r.vehicle));
+  return ok ? { goal: r.goal as Ride['goal'], kind: r.kind as Ride['kind'], place: r.place as string, vehicle: String(r.vehicle), stop: r.stop, label: board ? (r.label as string) : '', before: before as string[], seconds: r.seconds as number } : null;
+}
+
+const SITE = 'https://teum.m0on1115.com';
+
+/** 'gone' when the browser no longer takes messages at this address. */
+async function push(to: Address, message: Message, secret: string, f: typeof fetch): Promise<'sent' | 'gone' | 'failed'> {
+  try {
+    // Two minutes: a later one would point at the wrong stop.
+    const res = await f(to.endpoint, { ...pushRequest(to, JSON.stringify(message), pushKeys(secret), SITE, 120), signal: AbortSignal.timeout(5000) });
+    if (!res.ok) console.warn('push refused', new URL(to.endpoint).hostname, res.status);
+    return res.ok ? 'sent' : [403, 404, 410].includes(res.status) ? 'gone' : 'failed';
+  } catch (e) {
+    console.warn('push failed', e instanceof Error ? e.message : '');
+    return 'failed';
+  }
+}
+
+const settings = (env: AlertEnv) => {
+  const url = env.SUPABASE_URL?.trim().replace(/\/+$/, '');
+  const secret = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  return secret && url && /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url) ? { url, secret } : null;
+};
+type Settings = NonNullable<ReturnType<typeof settings>>;
+async function db(s: Settings, f: typeof fetch, path: string, method: string, body?: object): Promise<unknown> {
+  const res = await f(`${s.url}/rest/v1/${path}`, {
+    method,
+    headers: { apikey: s.secret, Authorization: `Bearer ${s.secret}`, 'Content-Type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!res.ok) throw new Error(`database ${res.status}`);
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+const idOf = (endpoint: string) => createHash('sha256').update(endpoint).digest('hex');
+
+/** GET: the public key. POST: a ride to follow, or `test` to say hello. DELETE: the ride is over. */
+export async function handleAlerts(request: Request, env: AlertEnv, f: typeof fetch = fetch, now = Date.now()): Promise<Response> {
+  if (!['GET', 'POST', 'DELETE'].includes(request.method)) return json({ error: 'method' }, 405);
+  if (!isAllowedCaller(request, env, false)) return json({ error: 'origin-not-allowed' }, 403);
+  const s = settings(env);
+  if (!s) return json({ error: 'not-configured' }, 503);
+  if (request.method === 'GET') return json({ key: pushKeys(s.secret).publicKey });
+
+  const text = await request.text().catch(() => '');
+  let q: Record<string, unknown> | null = null;
+  try {
+    if (text.length <= 3000) q = JSON.parse(text);
+  } catch {
+    /* refused below */
+  }
+  const to = readAddress(q?.subscription);
+  if (!to) return json({ error: 'bad-subscription' }, 400);
+  try {
+    if (request.method === 'DELETE') {
+      await db(s, f, `ride_alerts?id=eq.${idOf(to.endpoint)}`, 'DELETE');
+      return json({ ok: true });
+    }
+    if (q!.test === true) {
+      const sent = await push(to, { title: '승하차 알림을 켰습니다', body: '타기 전과 내리기 한 정거장 전에 알려 드립니다' }, s.secret, f);
+      return sent === 'sent' ? json({ ok: true }) : json({ error: 'push-failed' }, 502);
+    }
+    const ride = readRide(q!.ride);
+    if (!ride) return json({ error: 'bad-ride' }, 400);
+    const { seconds, ...what } = ride;
+    const due = now + seconds * SECOND;
+    const saved = await db(s, f, 'rpc/save_ride_alert', 'POST', {
+      p: { id: idOf(to.endpoint), ...to, ...what, due_at: iso(due), check_at: iso(nextLook(ride.kind, due, now)), expires_at: iso(due + 40 * MINUTE) },
+    });
+    return saved === true ? json({ ok: true }) : json({ error: 'busy' }, 503);
+  } catch {
+    return json({ error: 'database' }, 502);
+  }
+}
+const iso = (t: number) => new Date(t).toISOString();
+
+/** POST /api/alerts/tick, from the database. Open to anyone: rides that are not due are not handed out. */
+export async function handleTick(request: Request, env: AlertEnv, f: typeof fetch = fetch, clock: () => number = Date.now): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'method' }, 405);
+  const s = settings(env);
+  if (!s) return json({ error: 'not-configured' }, 503);
+  let rows: Row[];
+  try {
+    rows = (await db(s, f, 'rpc/claim_ride_alerts', 'POST', {})) as Row[];
+  } catch {
+    return json({ error: 'database' }, 502);
+  }
+  // Riders of one line, or to one stop, share a single question.
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) {
+    const key = `${r.kind}|${r.kind === 'SUBWAY' ? r.goal : ''}|${r.place}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  await Promise.allSettled(
+    [...groups.values()].map(async (list) => {
+      const see = await look(list[0]!, env, s, f);
+      const now = clock();
+      await Promise.allSettled(
+        list.map(async (row) => {
+          const dueAt = Date.parse(row.due_at);
+          const out = decide(row, see(row, now, dueAt), dueAt, now);
+          const sent = out.say ? await push(row, out.say, s.secret, f) : 'sent';
+          // The phone may have sent another ride meanwhile: that one is left alone.
+          const same = `ride_alerts?id=eq.${row.id}&goal=eq.${row.goal}&kind=eq.${row.kind}&vehicle=eq.${encodeURIComponent(row.vehicle)}&stop=eq.${encodeURIComponent(row.stop)}`;
+          if (sent === 'gone' || (!out.keep && sent === 'sent')) return db(s, f, same, 'DELETE');
+          // Not delivered: said again at the next round.
+          if (sent === 'failed') return db(s, f, same, 'PATCH', { check_at: iso(now + SOON) });
+          const { check_at, due_at, ...rest } = out.keep!;
+          return db(s, f, same, 'PATCH', { ...rest, check_at: iso(check_at), ...(due_at ? { due_at: iso(due_at) } : {}) });
+        }),
+      );
+    }),
+  );
+  return json({ rides: rows.length });
+}
+
+/** Asks the source once; a failure or a used-up share of the daily limit counts as "not seen". */
+async function look(first: Row, env: AlertEnv, s: Settings, f: typeof fetch): Promise<(row: Row, now: number, dueAt: number) => Seen> {
+  const miss = (): Seen => ({ at: 'miss' });
+  const slow: typeof fetch = (url, init) => f(url, { ...init, signal: AbortSignal.timeout(6000) });
+  const key = (first.kind === 'SUBWAY' ? env.SEOUL_SUBWAY_API_KEY : env.DATA_GO_KR_API_KEY)?.trim();
+  try {
+    if (!key || (await db(s, f, 'rpc/use_alert_call', 'POST', { p_source: first.kind, p_limit: DAILY })) !== true) return miss;
+    if (first.kind === 'SUBWAY' && first.goal === 'BOARD') {
+      const { trains } = await stationArrivals(apiStation(first.place), key, slow);
+      return (row, now) => seeArrival(row, trains, now);
+    }
+    if (first.kind === 'SUBWAY') {
+      const { trains } = await linePositions(first.place, key, slow);
+      return (row, now) => seeTrain(row, trains, now);
+    }
+    const { routes, error, down } = await stopArrivals(first.place, key, slow);
+    return error || down ? miss : (row, now, dueAt) => seeBus(row, routes, now, dueAt);
+  } catch {
+    return miss;
+  }
+}

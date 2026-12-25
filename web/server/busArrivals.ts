@@ -99,6 +99,23 @@ export function normalizeBus(body: unknown): { routes: BusRouteArrival[]; error?
 
 const UPSTREAM = 'http://ws.bus.go.kr/api/rest/stationinfo/getStationByUid';
 
+/** Buses on their way to a Seoul stop; `down` when the source could not be reached. */
+export async function stopArrivals(arsId: string, key: string, upstreamFetch: typeof fetch): Promise<{ routes: BusRouteArrival[]; error?: string; down?: true }> {
+  try {
+    // The decoding (plain) key from data.go.kr; encode it here exactly once.
+    const res = await upstreamFetch(`${UPSTREAM}?serviceKey=${encodeURIComponent(key)}&arsId=${arsId}&resultType=json`);
+    const text = (await res.text()).split(key).join('***');
+    try {
+      return normalizeBus(JSON.parse(text));
+    } catch {
+      // data.go.kr gateway errors (e.g. unregistered key) come back as XML.
+      return { routes: [], error: text.match(/<returnAuthMsg>([^<]+)</)?.[1] ?? text.match(/<errMsg>([^<]+)</)?.[1] ?? 'upstream-not-json' };
+    }
+  } catch {
+    return { routes: [], down: true };
+  }
+}
+
 export async function handleBusArrivals(request: Request, env: BusEnv, upstreamFetch: typeof fetch = fetch): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'method' }, 405);
   if (!isAllowedCaller(request, env)) return json({ error: 'origin-not-allowed' }, 403);
@@ -117,21 +134,7 @@ export async function handleBusArrivals(request: Request, env: BusEnv, upstreamF
   const arsId = (new URL(request.url).searchParams.get('arsId') ?? '').replace(/\D/g, '');
   if (!/^\d{5}$/.test(arsId)) return json({ error: 'bad-arsId' }, 400);
 
-  let body: unknown;
-  try {
-    // The decoding (plain) key from data.go.kr; encode it here exactly once.
-    const res = await upstreamFetch(`${UPSTREAM}?serviceKey=${encodeURIComponent(key)}&arsId=${arsId}&resultType=json`);
-    const text = (await res.text()).split(key).join('***');
-    try {
-      body = JSON.parse(text);
-    } catch {
-      // data.go.kr gateway errors (e.g. unregistered key) come back as XML.
-      const reason = text.match(/<returnAuthMsg>([^<]+)</)?.[1] ?? text.match(/<errMsg>([^<]+)</)?.[1] ?? 'upstream-not-json';
-      return json({ arsId, observedAt: Date.now(), routes: [], upstreamError: reason });
-    }
-  } catch {
-    return json({ error: 'upstream-unreachable' }, 502);
-  }
-  const { routes, error } = normalizeBus(body);
+  const { routes, error, down } = await stopArrivals(arsId, key, upstreamFetch);
+  if (down) return json({ error: 'upstream-unreachable' }, 502);
   return json({ arsId, observedAt: Date.now(), routes, ...(error ? { upstreamError: error } : {}) });
 }

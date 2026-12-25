@@ -482,6 +482,20 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .unfinished p { flex: 1; min-width: 0; margin: 0; display: grid; }
 .unfinished small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .unfinished button, .guide-end { flex: none; }
+.ride-alert { border-radius: 16px; background: var(--surface); }
+div.ride-alert { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; }
+.ride-alert > .icon { color: var(--muted); }
+.ride-alert.following { background: var(--comfort-soft); }
+.ride-alert.following > .icon { color: var(--comfort); }
+.ride-alert p { flex: 1; min-width: 0; margin: 0; display: grid; }
+.ride-alert small { color: var(--muted); }
+.ride-alert button { flex: none; }
+.ride-alert summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; font-weight: 600; cursor: pointer; list-style: none; }
+.ride-alert summary::-webkit-details-marker { display: none; }
+.ride-alert summary span { flex: 1; }
+.ride-alert[open] summary .icon:last-child { transform: rotate(90deg); }
+.ride-alert ol { margin: 0; padding: 0 16px 0 38px; list-style: decimal; display: grid; gap: 6px; font-size: var(--t-detail); }
+.ride-alert .fine { display: block; margin: 8px 0 0; padding: 0 16px 14px; }
 /* Always in reach while reading the results. */
 .start-bar { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 12px; z-index: 2; background: linear-gradient(transparent, var(--bg) 14px); }
 @media (max-width: 899px) {

@@ -219,6 +219,80 @@ begin
   return true;
 end $$;
 
+-- Push messages before getting on and off: one per device, from the moment the train or bus is known
+-- until the message is sent. No account, route or position is kept with it.
+create table public.ride_alerts (
+  id text primary key check (length(id) = 64), -- SHA-256 of the push address
+  endpoint text not null check (length(endpoint) <= 1000),
+  p256dh text not null check (length(p256dh) <= 100),
+  auth text not null check (length(auth) <= 40),
+  goal text not null check (goal in ('BOARD', 'ALIGHT')),
+  kind text not null check (kind in ('SUBWAY', 'BUS')),
+  place text not null check (length(place) <= 30), -- what is asked about: a line, a station or a stop number
+  vehicle text not null check (length(vehicle) <= 12),
+  stop text not null check (length(stop) <= 40), -- where to get on or off
+  label text not null default '' check (length(label) <= 40), -- the vehicle in words, to get on
+  before text[] not null default '{}' check (cardinality(before) <= 2), -- the stations before the stop, nearest first
+  due_at timestamptz not null, -- when the vehicle should be there
+  check_at timestamptz not null, -- when to look at the vehicle next
+  misses smallint not null default 0,
+  lost boolean not null default false, -- told that the vehicle cannot be found
+  expires_at timestamptz not null
+);
+create index ride_alerts_check on public.ride_alerts (check_at);
+
+-- How often the alerts asked each source today; they may use only a part of the daily limits.
+create table public.alert_calls (
+  day date not null,
+  source text not null check (source in ('SUBWAY', 'BUS')),
+  calls integer not null default 0,
+  primary key (day, source)
+);
+
+-- Remembers that the vehicle was lost when the same ride is sent again with a better estimate.
+create function public.save_ride_alert(p jsonb) returns boolean
+language plpgsql set search_path to '' as $$
+begin
+  perform pg_advisory_xact_lock(771004);
+  if (select count(*) from public.ride_alerts where id <> p->>'id') >= 300 then return false; end if;
+  insert into public.ride_alerts as r (id, endpoint, p256dh, auth, goal, kind, place, vehicle, stop, label, before, due_at, check_at, expires_at)
+    values (p->>'id', p->>'endpoint', p->>'p256dh', p->>'auth', p->>'goal', p->>'kind', p->>'place', p->>'vehicle', p->>'stop', p->>'label',
+      array(select jsonb_array_elements_text(p->'before')), (p->>'due_at')::timestamptz, (p->>'check_at')::timestamptz, (p->>'expires_at')::timestamptz)
+    on conflict (id) do update set endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth,
+      lost = r.lost and (r.goal, r.kind, r.place, r.vehicle, r.stop) = (excluded.goal, excluded.kind, excluded.place, excluded.vehicle, excluded.stop),
+      misses = 0, goal = excluded.goal, kind = excluded.kind, place = excluded.place, vehicle = excluded.vehicle, stop = excluded.stop, label = excluded.label, before = excluded.before,
+      due_at = excluded.due_at, check_at = excluded.check_at, expires_at = excluded.expires_at;
+  return true;
+end $$;
+
+-- The rides to look at now. Each is handed out once: whoever asks again within a minute gets nothing.
+create function public.claim_ride_alerts() returns setof public.ride_alerts
+language sql set search_path to '' as $$
+  update public.ride_alerts set check_at = now() + interval '1 minute'
+    where id in (select id from public.ride_alerts where check_at <= now() order by check_at limit 100 for update skip locked)
+    returning *;
+$$;
+
+create function public.use_alert_call(p_source text, p_limit integer) returns boolean
+language plpgsql set search_path to '' as $$
+declare today date := (now() at time zone 'Asia/Seoul')::date;
+begin
+  delete from public.alert_calls where day < today;
+  insert into public.alert_calls as c (day, source, calls) values (today, p_source, 1)
+    on conflict (day, source) do update set calls = c.calls + 1 where c.calls < p_limit;
+  return found;
+end $$;
+
+-- Runs every 30 seconds, and calls the site only while a ride is due: an idle day costs nothing there.
+create function public.wake_ride_alerts() returns void
+language plpgsql set search_path to '' as $$
+begin
+  delete from public.ride_alerts where expires_at < now();
+  if exists (select 1 from public.ride_alerts where check_at <= now()) then
+    perform net.http_post(url := 'https://teum.m0on1115.com/api/alerts/tick', body := '{}'::jsonb, timeout_milliseconds := 20000);
+  end if;
+end $$;
+
 alter table public.accounts enable row level security;
 alter table public.identities enable row level security;
 alter table public.saved_routes enable row level security;
@@ -229,8 +303,15 @@ alter table public.tago_cache enable row level security;
 alter table public.subway_times enable row level security;
 alter table public.car_claims enable row level security;
 alter table public.notices enable row level security;
+alter table public.ride_alerts enable row level security;
+alter table public.alert_calls enable row level security;
 
 revoke all on all tables in schema public from anon, authenticated;
 revoke all on all functions in schema public from public, anon, authenticated;
 grant all on all tables in schema public to service_role;
 grant execute on all functions in schema public to service_role;
+
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.schedule('wake-ride-alerts', '30 seconds', 'select public.wake_ride_alerts()');
+select cron.schedule('trim-cron-log', '17 18 * * *', $$delete from cron.job_run_details where end_time < now() - interval '1 day'$$);
