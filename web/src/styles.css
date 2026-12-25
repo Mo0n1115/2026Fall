@@ -548,3 +548,4 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .exit-doors dl div { display: flex; gap: 10px; }
 .exit-doors dt { flex: none; width: 92px; color: var(--muted); }
 .exit-doors dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.shared-car span { padding: 1px 6px; border-radius: 6px; background: var(--surface-2); font-weight: 700; }

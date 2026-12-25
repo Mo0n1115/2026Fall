@@ -1,3 +1,4 @@
+import { LINE4_MEASURED, SLOT_MS } from './line4';
 import { serviceNow } from './timetable';
 import { stationKey } from './trainTracking';
 import type { CarLoads, TransitLeg } from './types';
@@ -51,7 +52,7 @@ export function carLoads(leg: TransitLeg, startAt: number, table: CarTable): Car
   const cars = sum.map((v) => Math.round(v / measured));
   const average = Math.round(sum.reduce((a, b) => a + b, 0) / measured / cars.length);
   const start = serviceNow(startAt);
-  return { cars, average, partial: measured < parts, basis: `${table.basis} ${start.day === 'weekday' ? '평일' : '주말·공휴일'} ${Math.floor(start.minute / 60) % 24}시대` };
+  return { cars, average, partial: measured < parts, boardAt: startAt, basis: `${table.basis} ${start.day === 'weekday' ? '평일' : '주말·공휴일'} ${Math.floor(start.minute / 60) % 24}시대` };
 }
 
 export interface CarChoice {
@@ -61,13 +62,30 @@ export interface CarChoice {
   load: number;
 }
 
-/** The least crowded car, or null when the cars are about the same. Of equals, the one nearest to the quick door. */
-export function emptiestCar(loads: CarLoads, fastDoor?: string): CarChoice | null {
+/** Cars clearly less crowded than the train, best first; of equals, the one nearest to the quick door. Empty when the cars are alike. */
+export function eligibleCars(loads: CarLoads, fastDoor?: string): CarChoice[] {
   const fast = fastDoor?.match(/^(\d+)-(\d+)$/);
   const [fastCar, fastNo] = fast ? [Number(fast[1]), Number(fast[2])] : [null, null];
   const far = (car: number) => (fastCar === null ? 0 : Math.abs(car - fastCar));
-  const [best] = loads.cars.map((load, i) => ({ car: i + 1, load })).sort((a, b) => a.load - b.load || far(a.car) - far(b.car) || a.car - b.car);
-  if (!best || loads.average - best.load < WORTH_WALKING) return null;
-  const no = fastCar === null ? null : best.car === fastCar ? fastNo : best.car < fastCar ? DOORS : 1;
-  return { ...best, door: no ? `${best.car}-${no}` : null };
+  const door = (car: number) => (fastCar === null ? null : `${car}-${car === fastCar ? fastNo : car < fastCar ? DOORS : 1}`);
+  return loads.cars
+    .map((load, i) => ({ car: i + 1, load, door: door(i + 1) }))
+    .filter((c) => loads.average - c.load >= WORTH_WALKING)
+    .sort((a, b) => a.load - b.load || far(a.car) - far(b.car) || a.car - b.car);
+}
+
+export interface CarClaim {
+  station: string;
+  way: number;
+  slot: number;
+  cars: number[];
+  loads: number[];
+}
+
+/** What to ask the server to share out; null when there is nothing to choose from, or the platform is not known. */
+export function claimFor(leg: TransitLeg, cars: CarChoice[], now: number): CarClaim | null {
+  const station = nameKey(leg.from.name);
+  const boardAt = leg.carLoads?.boardAt ?? 0;
+  if (cars.length < 2 || !leg.wayCode || !LINE4_MEASURED.includes(station) || boardAt < now - SLOT_MS / 2 || boardAt > now + 23 * 3600_000) return null;
+  return { station, way: leg.wayCode, slot: Math.floor(boardAt / SLOT_MS), cars: cars.map((c) => c.car), loads: cars.map((c) => c.load) };
 }

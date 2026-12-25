@@ -14,11 +14,13 @@ interface Props {
   realRouteLink: string | null;
   /** The trip starts later: what is arriving now does not matter. */
   later: boolean;
+  /** Set for real routes only. */
+  apiBase: string | null;
 }
 
 const icon = { walk: 'walk', transfer: 'transfer', ride: 'off', arrive: 'flag' } as const;
 
-export function RouteDetail({ route, arrivals, seating, now, realRouteLink, later }: Props) {
+export function RouteDetail({ route, arrivals, seating, now, realRouteLink, later, apiBase }: Props) {
   const steps = buildSteps(route);
   const firstRide = route.legs.findIndex((l) => l.mode !== 'WALK');
   return (
@@ -49,7 +51,7 @@ export function RouteDetail({ route, arrivals, seating, now, realRouteLink, late
                       <p className="fine">지금 기준 도착 정보 · 환승할 때는 다시 확인</p>
                     )}
                     {leg.mode === 'BUS' && arrivals.get(s.legIndex)?.service?.map((line) => <p key={line} className="fine">{line}</p>)}
-                    {leg.mode === 'SUBWAY' && <BoardingPosition leg={leg} snapshot={seating.get(s.legIndex)} />}
+                    {leg.mode === 'SUBWAY' && <BoardingPosition apiBase={apiBase} leg={leg} snapshot={seating.get(s.legIndex)} />}
                   </div>
                 )}
               </div>

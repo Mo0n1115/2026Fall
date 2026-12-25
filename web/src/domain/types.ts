@@ -59,6 +59,8 @@ export interface CarLoads {
   average: number;
   /** Part of the ride is not measured. */
   partial: boolean;
+  /** When this ride is expected to start (epoch ms). */
+  boardAt: number;
   /** e.g. "2026년 8~10월 평일 18시대" */
   basis: string;
 }

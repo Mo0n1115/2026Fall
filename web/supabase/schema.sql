@@ -77,6 +77,35 @@ create table public.subway_times (
   primary key (line, station, day, dir)
 );
 
+-- How many people were pointed to each car of a line 4 train, per boarding station, direction and
+-- ten minutes of boarding time. Counts only: nothing here tells who asked or where they are going.
+create table public.car_claims (
+  station text not null check (length(station) <= 20),
+  way smallint not null check (way in (1, 2)),
+  slot integer not null, -- boarding time, in ten-minute steps since 1970
+  counts integer[] not null default array_fill(0, array[10]),
+  primary key (station, way, slot)
+);
+
+-- Points one more person to a car. p_cars are the cars worth recommending, best first, and p_loads
+-- their usual load in %. A person adds 100/160 % (160 to a car); the first car is left only for one
+-- that is then at least 1.5 % emptier. Counts are dropped an hour after boarding.
+create function public.claim_car(p_station text, p_way integer, p_slot integer, p_cars integer[], p_loads integer[]) returns integer
+language plpgsql set search_path to '' as $$
+declare taken integer[]; pick integer; first_load numeric; pick_load numeric;
+begin
+  perform pg_advisory_xact_lock(771003);
+  delete from public.car_claims where slot < floor(extract(epoch from now()) / 600) - 6;
+  insert into public.car_claims (station, way, slot) values (p_station, p_way, p_slot) on conflict do nothing;
+  select counts into taken from public.car_claims where station = p_station and way = p_way and slot = p_slot;
+  first_load := p_loads[1] + taken[p_cars[1]] * 0.625;
+  select c.car, c.load + taken[c.car] * 0.625 into pick, pick_load
+    from unnest(p_cars, p_loads) with ordinality as c(car, load, n) order by 2, c.n limit 1;
+  if first_load - pick_load < 1.5 then pick := p_cars[1]; end if;
+  update public.car_claims set counts[pick] = counts[pick] + 1 where station = p_station and way = p_way and slot = p_slot;
+  return pick;
+end $$;
+
 -- One password attempt. Returns nothing while locked; the fifth attempt in a row locks for 15 minutes.
 create function public.claim_attempt(p_name text) returns table (account_id uuid, secret text)
 language sql set search_path to '' as $$
@@ -179,6 +208,7 @@ alter table public.mail_log enable row level security;
 alter table public.signup_log enable row level security;
 alter table public.tago_cache enable row level security;
 alter table public.subway_times enable row level security;
+alter table public.car_claims enable row level security;
 
 revoke all on all tables in schema public from anon, authenticated;
 revoke all on all functions in schema public from public, anon, authenticated;
