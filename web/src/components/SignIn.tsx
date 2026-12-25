@@ -119,7 +119,10 @@ export function SignIn({ apiBase, me, onDone, onCancel }: { apiBase: string; me:
     return (
       <>
         <h2>아이디 만들기</h2>
-        <p className="muted">{who} 계정에 아직 아이디가 없어요. 아이디를 만들면 {who} 계정이 자동으로 연결돼요.</p>
+        {/* The name, because on a shared device it may be someone else who stopped halfway. */}
+        <p className="muted">
+          {who} 계정 <strong>{me.joining.name}</strong>에 아직 아이디가 없어요. 아이디를 만들면 자동으로 연결돼요.
+        </p>
         <PasswordForm key="join" apiBase={apiBase} mode="join" mail={!!me.methods.email} onDone={done} />
         <div className="join-links">
           {me.methods.email && (
@@ -128,7 +131,7 @@ export function SignIn({ apiBase, me, onDone, onCancel }: { apiBase: string; me:
             </button>
           )}
           <button type="button" className="link-small" onClick={onCancel}>
-            취소
+            내 계정이 아니에요 · 취소
           </button>
         </div>
       </>

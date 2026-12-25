@@ -166,7 +166,7 @@ begin
   return true;
 end $$;
 
--- The account of a Kakao or Google user, made at the first sign-in.
+-- The account of a Kakao or Google user, made when it is connected to a user name.
 create function public.ensure_identity(p_provider text, p_id text) returns uuid
 language plpgsql set search_path to '' as $$
 declare found uuid; made uuid;

@@ -22,7 +22,7 @@ export interface AuthEnv extends ProxyEnv, StoreEnv, MailEnv {
 const SESSION = 'teum_session';
 const STATE = 'teum_state';
 const JOIN = 'teum_join';
-const JOIN_S = 30 * 60;
+const JOIN_S = 15 * 60;
 const MONTH_S = 30 * 24 * 3600;
 export const MAX_SAVED = 20;
 
