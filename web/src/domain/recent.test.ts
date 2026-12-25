@@ -16,6 +16,11 @@ it('keeps the newest five trips, each once', () => {
   expect(list.map((r) => placesLabel(r.places))).toEqual(['f', 'e', 'd', 'a', 'c'].map((x) => `현재 위치 → ${x}`));
 });
 
+it('shows a place by its own name once that is known', () => {
+  const places = [{ current: true as const }, { q: '어어', id: 'kakao:1' }, { q: '집', id: 'kakao:2' }];
+  expect(placesLabel(places, new Map([['kakao:1', '안양영어마을']]))).toBe('현재 위치 → 안양영어마을 → 집');
+});
+
 it('ignores damaged storage and works without any', () => {
   expect(loadRecent()).toEqual([]);
   const kept = useStorage();

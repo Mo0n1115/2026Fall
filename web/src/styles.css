@@ -562,3 +562,6 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 
 /* Under the form that gives a Kakao or Google user a user name */
 .join-links { display: flex; justify-content: center; gap: 8px; }
+
+/* The whole trip and the step, over as many lines as it takes */
+.unfinished small { white-space: normal; overflow: visible; overflow-wrap: anywhere; }

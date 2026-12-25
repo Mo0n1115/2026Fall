@@ -23,7 +23,8 @@ const MAX_RECENT = 5;
 const UNFINISHED_FOR_MS = 3 * 3600_000;
 
 export const placesKey = (places: SavedPlace[]) => places.map((p) => `${'current' in p ? '@' : p.id}+${p.stay ?? 0}`).join('|');
-export const placesLabel = (places: SavedPlace[]) => places.map((p) => ('current' in p ? '현재 위치' : p.q)).join(' → ');
+/** `names` are the places' own names by id; without one, the words that were typed. */
+export const placesLabel = (places: SavedPlace[], names?: ReadonlyMap<string, string>) => places.map((p) => ('current' in p ? '현재 위치' : (names?.get(p.id) ?? p.q))).join(' → ');
 
 const isPlace = (p: unknown): p is SavedPlace => {
   const x = p as { q?: unknown; id?: unknown; current?: unknown; stay?: unknown } | null;

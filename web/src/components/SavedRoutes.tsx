@@ -3,7 +3,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { defaultName, toSaved, type SavedRoute } from '../domain/savedRoute';
-import { placesKey } from '../domain/recent';
+import { placesKey, placesLabel } from '../domain/recent';
+import { usePlaceNames } from '../hooks/usePlaceNames';
 import type { Place } from '../domain/types';
 import type { Preference } from './PreferenceToggle';
 import { LinkAction, type MailedLink } from './EmailForms';
@@ -23,10 +24,12 @@ interface Props {
   saveSlot: HTMLElement | null;
   /** Looks the places up again and searches; resolves to a message when it cannot. */
   onOpen(route: SavedRoute): Promise<string | null>;
+  /** Finds the names of saved places; null while the map service is not there. */
+  search: ((q: string) => Promise<Place[]>) | null;
 }
 
 /** Sign-in and the list of saved routes. Shows nothing when the server has no login set up. */
-export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot, onOpen }: Props) {
+export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot, onOpen, search }: Props) {
   const [me, setMe] = useState<Me | null>(null);
   const [routes, setRoutes] = useState<SavedRoute[]>([]);
   const [name, setName] = useState<string | null>(null);
@@ -37,6 +40,9 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const still = useReducedMotion();
+  const names = usePlaceNames(tab === 'saved' ? routes.flatMap((r) => r.places) : [], search);
+  /** A name nobody chose is made of the typed words; the places' own names say more. */
+  const title = (r: SavedRoute) => (r.name === placesLabel(r.places).slice(0, 40) ? placesLabel(r.places, names) : r.name);
   const [mailed, setMailed] = useState<MailedLink | null>(null);
 
   // A link from a mail carries its token in the fragment; it is taken out of the address at once.
@@ -241,10 +247,10 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
                   setOpening('');
                 }}
               >
-                <strong>{r.name}</strong>
-                <small>{opening === r.id ? '장소를 다시 찾는 중…' : r.places.map((p) => ('current' in p ? '현재 위치' : p.q)).join(' → ')}</small>
+                <strong>{title(r)}</strong>
+                <small>{opening === r.id ? '장소를 다시 찾는 중…' : placesLabel(r.places, names)}</small>
               </button>
-              <button className="icon-button" aria-label={`${r.name} 삭제`} onClick={() => remove(r)}>
+              <button className="icon-button" aria-label={`${title(r)} 삭제`} onClick={() => remove(r)}>
                 <Icon name="close" />
               </button>
             </motion.li>
@@ -253,7 +259,7 @@ export function SavedRoutes({ apiBase, tab, onTab, places, preference, saveSlot,
       </ul>
       {removed && (
         <p className="undo" role="status">
-          ‘{removed.name}’ 삭제함
+          ‘{title(removed)}’ 삭제함
           <button
             className="ghost small"
             onClick={async () => {
