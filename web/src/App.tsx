@@ -189,7 +189,7 @@ export function App() {
   const [busFound, setBusFound] = useState<{ key: string; plate: string } | null>(null);
   const [busRefused, setBusRefused] = useState('');
   const findBus = rideLeg?.mode === 'BUS' && alertsOn() && busLock?.key !== busKey && busRefused !== busKey && alightRide(rideLeg, '0') ? busKey : null;
-  const findingBus = useBusMatch(load.state === 'done' && load.real ? TRANSIT_API : '', findBus, (rideLeg as TransitLeg | undefined)?.busStop?.routeIds ?? [], geo.active ? geo.fix : null, (bus) => {
+  const findingBus = useBusMatch(load.state === 'done' && load.real ? TRANSIT_API : '', guiding, findBus, (rideLeg as TransitLeg | undefined)?.busStop?.routeIds ?? [], geo.active ? geo.fix : null, (bus) => {
     setBusLock({ key: busKey, vehId: bus.vehId });
     setBusFound({ key: busKey, plate: bus.plate });
   });

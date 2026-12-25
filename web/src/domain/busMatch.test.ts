@@ -57,6 +57,16 @@ describe('busAlongside', () => {
     const next = (s: number) => row('106000003', s, off(s, -180));
     expect(busAlongside([look(100, mine(95), next(95)), look(160, mine(155), next(155))])).toBeNull();
   });
+  it('is not put off by a look taken at the stop, before the bus came', () => {
+    const coming = row('106061342', 55, off(55, -600));
+    expect(busAlongside([look(60, coming), look(100, mine(95)), look(160, mine(155))])?.vehId).toBe('106061342');
+    expect(busAlongside([look(60, coming), look(100, mine(95))])).toBeNull();
+  });
+  it('does not take a bus with an unusable report for one that is not there', () => {
+    const next = row('106000003', 95, off(95, -180)), unknown = { ...next, dataTm: '' };
+    expect(busAlongside([look(100, mine(95), next), look(160, mine(155), unknown)])).toBeNull();
+    expect(busAlongside([look(100, mine(95), next), look(160, mine(155))])).toBeNull();
+  });
   it('drops a bus that was elsewhere in between', () => {
     const away = row('106061342', 125, off(125, 600));
     expect(busAlongside([look(100, mine(95)), look(130, away), look(160, mine(155))])).toBeNull();

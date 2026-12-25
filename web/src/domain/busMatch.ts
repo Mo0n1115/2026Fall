@@ -37,29 +37,39 @@ export function whereAt(track: TrackPoint[], time: number): LatLng | null {
   return [a.position[0] + (b.position[0] - a.position[0]) * t, a.position[1] + (b.position[1] - a.position[1]) * t];
 }
 
-/** One look at the buses: how far each was from the user at the time of its own position. */
-export interface BusLook { user: LatLng; buses: { vehId: string; plate: string; distance: number }[] }
+/** One look at the buses: how far each was from the user at the time of its own position; null when that cannot be told. */
+export interface BusLook { user: LatLng; buses: { vehId: string; plate: string; distance: number | null }[] }
 
 export function lookAtBuses(rows: Record<string, unknown>[], track: TrackPoint[]): BusLook | null {
   const user = track.at(-1)?.position;
   if (!user) return null;
   const buses = rows.flatMap((r) => {
     const vehId = String(r.vehId ?? '');
-    const bus = /^\d{5,12}$/.test(vehId) ? busFix({ rows: [r] }) : null;
+    if (!/^\d{5,12}$/.test(vehId)) return [];
+    const bus = busFix({ rows: [r] });
     const me = bus && whereAt(track, bus.timestamp);
-    return bus && me ? [{ vehId, plate: String(r.plainNo ?? ''), distance: distanceM(me, bus.position) }] : [];
+    return [{ vehId, plate: String(r.plainNo ?? ''), distance: bus && me ? distanceM(me, bus.position) : null }];
   });
   return { user, buses };
 }
 
-/** The one bus that stayed with the user over two looks some way apart; null while there is any doubt. */
+/**
+ * The one bus that stayed with the user between two looks some way apart; null while there is any doubt.
+ * A look from before the user got on says nothing against a bus, so only the latest stretch beside it counts.
+ */
 export function busAlongside(looks: BusLook[]): { vehId: string; plate: string } | null {
   const last = looks.at(-1);
-  const first = last && looks.find((l) => distanceM(l.user, last.user) >= APART_M);
-  if (!first || !last) return null;
-  const within = (l: BusLook, m: number) => l.buses.filter((b) => b.distance <= m);
-  // Never away from the user in any look, and alone in staying near.
-  const stayed = within(last, SAME_M).filter((b) => within(first, SAME_M).some((x) => x.vehId === b.vehId) && looks.every((l) => !l.buses.some((x) => x.vehId === b.vehId && x.distance > RIVAL_M)));
-  const rivals = within(last, RIVAL_M).filter((b) => within(first, RIVAL_M).some((x) => x.vehId === b.vehId));
-  return stayed.length === 1 && rivals.length === 1 ? { vehId: stayed[0]!.vehId, plate: stayed[0]!.plate } : null;
+  if (!last) return null;
+  const away = (l: BusLook, vehId: string) => l.buses.find((b) => b.vehId === vehId)?.distance ?? null;
+  const rode = last.buses.filter(({ vehId }) => {
+    if ((away(last, vehId) ?? Infinity) > SAME_M) return false;
+    let start = looks.length - 1;
+    while (start > 0 && (away(looks[start - 1]!, vehId) ?? Infinity) <= RIVAL_M) start--;
+    const together = looks.slice(start);
+    if (!together.some((l) => away(l, vehId)! <= SAME_M && distanceM(l.user, last.user) >= APART_M)) return false;
+    // Any other bus could be the one as well, unless it was seen away from the user in the meantime.
+    const others = new Set(together.flatMap((l) => l.buses.flatMap((b) => (b.vehId !== vehId && b.distance !== null && b.distance <= RIVAL_M ? [b.vehId] : []))));
+    return [...others].every((id) => together.some((l) => (away(l, id) ?? 0) > RIVAL_M));
+  });
+  return rode.length === 1 ? { vehId: rode[0]!.vehId, plate: rode[0]!.plate } : null;
 }

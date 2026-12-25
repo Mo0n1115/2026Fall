@@ -4,36 +4,54 @@ import { distanceM } from '../domain/geo';
 
 /** Looks per ride: usually two are enough, and the daily limit of the bus source is shared by everyone. */
 const MAX_LOOKS = 5;
-/** Routes that can be boarded at the stop; each is a call of its own. */
+/** Each route that can be boarded at the stop is a call of its own. With more of them it is not tried: the bus could be one left out. */
 const MAX_ROUTES = 3;
 const EVERY_MS = 45_000;
 /** Bus positions are up to about a minute old, so the user's own track has to reach back that far. */
 const TRACK_MS = 60_000;
 
+/** Gyeonggi's ids start with 2 and Incheon's with 16. */
+const SEOUL_ROUTE = /^1(?!6)\d{8}$/;
+
+const blank = (ride: string) => ({ ride, looks: [] as BusLook[], tried: 0, at: 0, busy: false });
+
 /**
  * Finds the bus the user is on while `ride` is set (its key; null when there is nothing to find).
- * Returns whether it is still looking. Positions stay in memory here; only the route numbers are sent.
+ * Everything is forgotten when the guidance ends. Returns whether it is still looking.
+ * Positions stay in memory here; only the route numbers are sent.
  */
-export function useBusMatch(apiBase: string, ride: string | null, routeIds: string[], fix: TrackPoint | null, onFound: (bus: { vehId: string; plate: string }) => void): boolean {
+export function useBusMatch(apiBase: string, guiding: boolean, ride: string | null, routeIds: string[], fix: TrackPoint | null, onFound: (bus: { vehId: string; plate: string }) => void): boolean {
   const track = useRef<TrackPoint[]>([]);
   if (fix) track.current = extendTrack(track.current, fix);
-  const work = useRef({ ride: '', looks: [] as BusLook[], routes: [] as string[], tried: 0, at: 0, busy: false });
+  const work = useRef(blank(''));
   const [given, setGiven] = useState('');
   const found = useRef(onFound);
   found.current = onFound;
+  // An answer that comes after the user chose a bus or went on is of no use.
+  const wanted = useRef(ride);
+  wanted.current = ride;
+  // Seoul's positions cover its own routes only; one that is missing could be the user's.
+  const possible = routeIds.length > 0 && routeIds.length <= MAX_ROUTES && routeIds.every((id) => SEOUL_ROUTE.test(id));
 
   useEffect(() => {
-    if (!apiBase || !ride || !fix) return;
-    if (work.current.ride !== ride) work.current = { ride, looks: [], routes: routeIds.slice(0, MAX_ROUTES), tried: 0, at: 0, busy: false };
+    if (guiding) return;
+    work.current = blank('');
+    track.current = [];
+    setGiven('');
+  }, [guiding]);
+
+  useEffect(() => {
+    if (!apiBase || !ride || !fix || !possible) return;
+    if (work.current.ride !== ride) work.current = blank(ride);
     const w = work.current, t = track.current;
     const last = w.looks.at(-1);
-    if (w.busy || w.tried >= MAX_LOOKS || !w.routes.length || document.visibilityState === 'hidden') return;
+    if (w.busy || w.tried >= MAX_LOOKS || document.visibilityState === 'hidden') return;
     if (Date.now() - w.at < EVERY_MS || !t.length || t.at(-1)!.timestamp - t[0]!.timestamp < TRACK_MS) return;
     // Waiting in traffic tells nothing new.
     if (last && distanceM(last.user, t.at(-1)!.position) < APART_M) return;
     Object.assign(w, { busy: true, at: Date.now(), tried: w.tried + 1 });
     void Promise.all(
-      w.routes.map(async (id) => {
+      routeIds.map(async (id) => {
         const res = await fetch(`${apiBase}/buspos?routeId=${id}`);
         const body = (await res.json()) as { rows?: Record<string, unknown>[]; upstreamError?: string };
         if (!res.ok || body.upstreamError) throw new Error('bus');
@@ -42,7 +60,7 @@ export function useBusMatch(apiBase: string, ride: string | null, routeIds: stri
     )
       .then((rows) => {
         const look = lookAtBuses(rows.flat(), track.current);
-        if (!look || work.current !== w) return;
+        if (!look || work.current !== w || wanted.current !== ride) return;
         w.looks.push(look);
         const bus = busAlongside(w.looks);
         if (!bus) return;
@@ -52,9 +70,9 @@ export function useBusMatch(apiBase: string, ride: string | null, routeIds: stri
       .catch(() => {}) // the next look tries again
       .finally(() => {
         w.busy = false;
-        if (w.tried >= MAX_LOOKS) setGiven(ride);
+        if (w.tried >= MAX_LOOKS && work.current === w) setGiven(ride);
       });
   }, [apiBase, ride, fix]); // eslint-disable-line
 
-  return !!ride && !!routeIds.length && given !== ride;
+  return !!ride && possible && given !== ride;
 }
