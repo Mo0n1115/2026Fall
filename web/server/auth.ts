@@ -158,7 +158,15 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
     const methods = { kakao: !!s?.kakao, google: !!s?.google, password: !!s, email: !!s && !!env.RESEND_API_KEY?.trim() };
     try {
       const list = session ? await liveIdentities(db(s!, f), session) : [];
-      const local = list.filter((i) => i.provider === 'local').map((i) => ({ username: i.provider_id, email: i.email }));
+      // An address still waiting for its link to be pressed is shown too, so it does not look lost.
+      const local = await Promise.all(
+        list
+          .filter((i) => i.provider === 'local')
+          .map(async (i) => {
+            const [waiting] = await rows<{ email: string }>(db(s!, f), `email_tokens?purpose=eq.verify&username=eq.${i.provider_id}&expires_at=gt.now&select=email&order=expires_at.desc&limit=1`);
+            return { username: i.provider_id, email: i.email, pending: waiting?.email ?? null };
+          }),
+      );
       const user = list.length ? { name: session!.n, providers: [...new Set(list.map((i) => i.provider))], local } : null;
       return json({ configured: !!s, methods, user });
     } catch {

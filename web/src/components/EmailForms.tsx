@@ -89,17 +89,18 @@ export function LinkAction({ apiBase, link, onDone, onClose }: { apiBase: string
 }
 
 /** The address of one user name, and adding or changing it with the password. */
-export function EmailSetting({ apiBase, username, email }: { apiBase: string; username: string; email: string | null }) {
+export function EmailSetting({ apiBase, username, email, pending }: { apiBase: string; username: string; email: string | null; pending?: string | null }) {
   const [open, setOpen] = useState(false);
-  const [next, setNext] = useState('');
+  const [next, setNext] = useState(pending ?? '');
   const [password, setPassword] = useState('');
   return (
     <div className="methods">
       <p className="muted">
-        {username} · {email ?? '이메일 없음 (비밀번호를 잊으면 찾을 수 없어요)'}
+        {username} · {email ?? (pending ? '이메일 확인 전' : '이메일 없음 (비밀번호를 잊으면 찾을 수 없어요)')}
       </p>
+      {pending && <p className="note">{pending} 주소의 확인을 기다리고 있어요. 메일의 링크를 열고 ‘이 이메일 확인’을 눌러야 등록돼요. 링크는 30분 동안만 쓸 수 있어요.</p>}
       <button type="button" className="add-via" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? '접기' : email ? '이메일 바꾸기' : '이메일 등록'}
+        {open ? '접기' : pending ? '확인 메일 다시 보내기' : email ? '이메일 바꾸기' : '이메일 등록'}
       </button>
       {open && (
         <Sender label="확인 메일 보내기" ready={!!next && !!password} send={() => post(`${apiBase}/auth/email`, { username, email: next, password })} done="확인 메일을 보냈어요. 30분 안에 링크를 열고 확인 버튼을 눌러 주세요.">

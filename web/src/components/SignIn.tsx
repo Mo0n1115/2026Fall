@@ -5,7 +5,7 @@ export type Provider = 'kakao' | 'google' | 'local';
 export interface Me {
   configured: boolean;
   methods: { kakao: boolean; google: boolean; password: boolean; email?: boolean };
-  user: { name: string; providers: Provider[]; local?: { username: string; email: string | null }[] } | null;
+  user: { name: string; providers: Provider[]; local?: { username: string; email: string | null; pending?: string | null }[] } | null;
 }
 
 const ERRORS: Record<string, string> = {

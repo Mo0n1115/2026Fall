@@ -24,6 +24,7 @@ const fake = (claim: unknown = []) =>
     if (u.includes('accounts?id')) return res([{ session_version: 0 }]);
     if (u.includes('identities?provider=eq.local&email=')) return res(u.includes('known') ? [{ provider_id: 'name' }] : []);
     if (u.includes('rpc/claim_mail')) return res(true);
+    if (u.includes('email_tokens?')) return res([{ email: 'wait@x.com' }]);
     if (u.includes('rpc/reset_password')) return res(false);
     if (u.includes('identities?provider')) return res([]);
     if (u.includes('/accounts') && init?.method === 'POST') return res([{ id: account }], 201);
@@ -158,5 +159,12 @@ describe('email', () => {
     const back = await handleAuth(req('/api/auth/callback?code=c&state=a.link', { headers: { cookie: `teum_state=a.link; ${old}` } }), env, f as never);
     expect(back.headers.get('location')).toBe('/?login=relogin');
     expect(calls(f, 'merge_accounts')).toHaveLength(0);
+  });
+});
+
+describe('me', () => {
+  it('shows an address still waiting to be confirmed', async () => {
+    const out = await handleAuth(req('/api/auth/me', { headers: { cookie: await signedIn() } }), env, fake() as never);
+    expect((await out.json() as { user: { local: unknown[] } }).user.local).toEqual([{ username: 'name', email: null, pending: 'wait@x.com' }]);
   });
 });
