@@ -12,11 +12,13 @@ interface Props {
   seating: Map<number, SeatingSnapshot | null>;
   now: number;
   realRouteLink: string | null;
+  /** The trip starts later: what is arriving now does not matter. */
+  later: boolean;
 }
 
 const icon = { walk: 'walk', transfer: 'transfer', ride: 'off', arrive: 'flag' } as const;
 
-export function RouteDetail({ route, arrivals, seating, now, realRouteLink }: Props) {
+export function RouteDetail({ route, arrivals, seating, now, realRouteLink, later }: Props) {
   const steps = buildSteps(route);
   const firstRide = route.legs.findIndex((l) => l.mode !== 'WALK');
   return (
@@ -35,13 +37,13 @@ export function RouteDetail({ route, arrivals, seating, now, realRouteLink }: Pr
                 {s.kind === 'board' && leg.mode !== 'WALK' && (
                   <div className="step-extra">
                     <p className="facts">
-                      <ArrivalText snapshot={arrivals.get(s.legIndex)} index={0} now={now} />
+                      {!later && <ArrivalText snapshot={arrivals.get(s.legIndex)} index={0} now={now} />}
                       {arrivals.get(s.legIndex)?.vehicles[1] && (
                         <span className="muted">
                           다음 <ArrivalText snapshot={arrivals.get(s.legIndex)} index={1} now={now} />
                         </span>
                       )}
-                      {(leg.congestion || arrivals.get(s.legIndex)?.vehicles.length !== 0) && <LiveCongestion snapshot={arrivals.get(s.legIndex)} fallback={leg.congestion} />}
+                      {(leg.congestion || later || arrivals.get(s.legIndex)?.vehicles.length !== 0) && <LiveCongestion snapshot={arrivals.get(s.legIndex)} fallback={leg.congestion} />}
                     </p>
                     {s.legIndex !== firstRide && arrivals.get(s.legIndex)?.source === 'realtime' && !!arrivals.get(s.legIndex)?.vehicles.length && (
                       <p className="fine">지금 기준 도착 정보 · 환승할 때는 다시 확인</p>

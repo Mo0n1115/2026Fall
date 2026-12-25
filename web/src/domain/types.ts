@@ -52,7 +52,20 @@ export interface Wait {
   ended?: boolean;
 }
 
+/** Statistical load of each car over a ride. */
+export interface CarLoads {
+  /** Cars 1, 2, … in % of capacity. */
+  cars: number[];
+  average: number;
+  /** Part of the ride is not measured. */
+  partial: boolean;
+  /** e.g. "2026년 8~10월 평일 18시대" */
+  basis: string;
+}
+
 export interface TransitLeg extends LegBase {
+  /** Subway: what each car is usually like at that hour, where it is measured. */
+  carLoads?: CarLoads | null;
   /** 간선, 지선 … of the first bus of the leg; undefined when unknown. */
   busKind?: string;
   mode: 'SUBWAY' | 'BUS';

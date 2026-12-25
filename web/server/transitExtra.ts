@@ -8,12 +8,14 @@ import { readPage } from './signals.js';
 import { stored, type Row, type StoreEnv } from './store.js';
 
 const TAGO = 'https://apis.data.go.kr/1613000/SubwayInfo';
+const EXITS = 'https://apis.data.go.kr/B553766/inout/getFstExit';
 const BUS_POS = 'http://ws.bus.go.kr/api/rest/buspos/getBusPosByVehId';
 
 type Fetched = { rows: Row[]; error?: string };
 /** Timetables change a few times a year. */
 const MONTH = 30 * 24 * 3600_000;
 const DAY = 24 * 3600_000;
+const WEEK = 7 * DAY;
 const BUS_STOP = 'http://ws.bus.go.kr/api/rest/stationinfo/getStationByUid';
 const BUS_ROUTE = 'http://ws.bus.go.kr/api/rest/buspos/getBusPosByRtid';
 
@@ -109,6 +111,28 @@ export async function handleTimetable(request: Request, env: BusEnv & StoreEnv, 
   if (!/^[A-Za-z0-9]{1,16}$/.test(id) || !/^0[123]$/.test(day) || !/^[UD]$/.test(dir)) return json({ error: 'bad-query' }, 400);
   const load = () => tago('GetSubwaySttnAcctoSchdulList', { subwayStationId: id, dailyTypeCode: day, upDownTypeCode: dir }, key, upstream);
   return answer(await stored(env, `times:${id}:${day}:${dir}`, MONTH, load, upstream));
+}
+
+/** `?line=<1-8>&station=<name>`: the doors in front of each stair, escalator and lift (서울교통공사_빠른하차정보). */
+export async function handleExits(request: Request, env: BusEnv & StoreEnv, upstream: typeof fetch = fetch): Promise<Response> {
+  const key = guard(request, env);
+  if (typeof key !== 'string') return key;
+  const q = new URL(request.url).searchParams;
+  const line = q.get('line') ?? '';
+  // Searched without a subtitle or the closing 역, which the source may not have; the client compares names.
+  const name = (q.get('station') ?? '').replace(/\(.*?\)/g, '').trim().replace(/(.)역$/, '$1');
+  if (!/^[1-8]$/.test(line) || !/^[가-힣A-Za-z0-9 ·.-]{1,20}$/.test(name)) return json({ error: 'bad-query' }, 400);
+  const load = async (): Promise<Fetched> => {
+    const p = new URLSearchParams({ pageNo: '1', numOfRows: '300', dataType: 'JSON', lineNm: `${line}호선`, stnNm: name });
+    const { body, error } = await call(`${EXITS}?serviceKey=${encodeURIComponent(key)}&${p}`, key, upstream);
+    if (error) return { rows: [], error };
+    const page = readPage(body);
+    const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+    // 00 is success, 03 no data.
+    if (page.error && !/^0?[03]\b/.test(page.error)) return { rows: [], error: page.error };
+    return { rows: page.rows.map((r) => ({ station: text(r.stnNm), way: text(r.upbdnbSe), door: text(r.qckgffVhclDoorNo), facility: text(r.plfmCmgFac) })) };
+  };
+  return answer(await stored(env, `exits:${line}:${name}`, WEEK, load, upstream));
 }
 
 /** `?vehId=<id from the arrivals answer>` returns where that bus is; `?routeId=` where all of a route's are. */

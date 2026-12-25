@@ -5,6 +5,7 @@ import { signalReasons } from './data/realtime/signals';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './components/Icon';
 import { GuidePanel } from './components/GuidePanel';
+import { Notice } from './components/Notice';
 import { MapView, type MapEngine } from './components/MapView';
 import type { Insets } from './components/mapTypes';
 import { RouteDetail } from './components/RouteDetail';
@@ -21,6 +22,7 @@ import { createOdsayProvider, TRANSIT_API } from './data/odsay/odsayProvider';
 import { isTransit } from './domain/types';
 import { currentLocationPlace } from './data/provider';
 import { buildSteps, initialTracker, trackFix, type Suggestion, type Tracker } from './domain/guidance';
+import { isLater } from './domain/departure';
 import { recommend } from './domain/recommend';
 import type { Place, Route } from './domain/types';
 import { useGeolocation } from './hooks/useGeolocation';
@@ -67,6 +69,8 @@ export function App() {
   const [load, setLoad] = useState<Load>({ state: 'idle' });
   const [preference, setPreference] = useState<Preference>('comfort');
   const [extraMinutes, setExtraMinutes] = useState(15);
+  /** Chosen departure time; null leaves now. */
+  const [leaveAt, setLeaveAt] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [guideStep, setGuideStep] = useState<number | null>(null);
   const [hint, setHint] = useState<Omit<Suggestion, 'tracker'>>({});
@@ -117,8 +121,9 @@ export function App() {
   const lockedTrain = trainLock && trainLock.legIndex === currentStep?.legIndex ? trainLock.trainNo : null;
   // While guiding, ask only for what the screen shows: the boarding step's arrivals, and on a subway
   // ride the trains to choose from. `null` asks for nothing; before guidance, every ride is listed.
+  const later = isLater(search?.departAt ?? 0, now);
   const shownLeg = !currentStep
-    ? undefined
+    ? later ? null : undefined
     : currentStep.kind === 'board' || (rideLeg?.mode === 'SUBWAY' && !lockedTrain)
       ? currentStep.legIndex
       : null;
@@ -255,7 +260,7 @@ export function App() {
     if (found.some((p) => !p)) return setLoad({ state: 'error', here: true, message: '현재 위치를 확인하지 못했어요 · 위치 권한을 켜거나 출발지를 골라 주세요' });
     const all = found as Place[];
     setOrigin(all[0]!);
-    setSearch({ origin: all[0]!, destination: all.at(-1)!, vias: all.slice(1, -1), departAt: Date.now() });
+    setSearch({ origin: all[0]!, destination: all.at(-1)!, vias: all.slice(1, -1), departAt: Math.max(leaveAt ?? 0, Date.now()) });
   };
 
   /** `resume` goes back into that guidance once its route is found again. */
@@ -275,6 +280,9 @@ export function App() {
     if (found.some((p) => !p)) return '찾지 못한 장소가 있어요 · 다시 검색해 주세요';
     const places = found as Place[];
     const o = places[0]!;
+    // A trip opened from a list, or gone on with, leaves now unless the time chosen is still to come.
+    const at0 = !resume && leaveAt && leaveAt > Date.now() ? leaveAt : null;
+    setLeaveAt(at0);
     cancel.current();
     resuming.current = resume ?? null;
     // Together with the preference: the routes on screen must not be taken for the resumed ones.
@@ -284,7 +292,7 @@ export function App() {
     setEditing(false);
     setOpenError(null);
     setOrigin(o);
-    setSearch({ origin: o, destination: places.at(-1)!, vias: places.slice(1, -1), departAt: Date.now() });
+    setSearch({ origin: o, destination: places.at(-1)!, vias: places.slice(1, -1), departAt: at0 ?? Date.now() });
     return null;
   };
   const searchedPlaces = useMemo(() => (search ? [search.origin, ...search.vias, search.destination] : null), [search]);
@@ -382,6 +390,7 @@ export function App() {
     if (!geo.fix || !search) return;
     const here = currentLocationPlace(geo.fix.position);
     endGuide();
+    setLeaveAt(null);
     setEditing(false);
     setOrigin(here);
     // Waypoints already passed are not searched again.
@@ -456,6 +465,7 @@ export function App() {
       />
 
       <div ref={setTopSlot} className="top-slot" />
+      {!guiding && <Notice />}
 
       <button
         className={`locate ${follow ? 'on' : ''}`}
@@ -593,6 +603,7 @@ export function App() {
                   editing && load.state === 'done' && search
                     ? () => {
                         setOrigin(search.origin);
+                        setLeaveAt(isLater(search.departAt, Date.now()) ? search.departAt : null);
                         setEditing(false);
                       }
                     : undefined
@@ -604,6 +615,8 @@ export function App() {
                 vias={search?.vias ?? NO_VIAS}
                 preference={preference}
                 extraMinutes={extraMinutes}
+                leaveAt={leaveAt}
+                onLeaveAt={setLeaveAt}
                 locating={wantOrigin}
                 onSearch={(o, d, vias) => {
                   (document.activeElement as HTMLElement | null)?.blur();
@@ -651,7 +664,7 @@ export function App() {
                   {search && !load.here && (
                     <>
                       {' · '}
-                      <button type="button" className="link-small" onClick={() => setSearch({ ...search, departAt: Date.now() })}>
+                      <button type="button" className="link-small" onClick={() => setSearch({ ...search, departAt: Math.max(search.departAt, Date.now()) })}>
                         다시 시도
                       </button>
                       {' · '}
@@ -662,6 +675,7 @@ export function App() {
                   )}
                 </p>
               )}
+              {showing && later && <p className="note">고른 시각의 통계와 평소 배차 간격으로 계산했어요 · 첫차·막차는 안내의 시간표에서 확인하세요</p>}
               {showing && load.notice && <p className="note">{load.notice}</p>}
               {showing && (
                 <RouteList
@@ -671,6 +685,7 @@ export function App() {
                   departAt={departAt}
                   arrivals={arrivals}
                   now={now}
+                  later={later}
                   onSelect={setSelectedId}
                 />
               )}
@@ -683,6 +698,7 @@ export function App() {
                   arrivals={arrivals}
                   seating={seating}
                   now={now}
+                  later={later}
                   realRouteLink={search ? kakaoTransitLink(search.origin, search.destination) : null}
                 />
               )}
@@ -701,7 +717,7 @@ export function App() {
                     {load.state !== 'done'
                       ? '경로를 검색하면 어떤 데이터가 실제이고 예시인지 여기에 표시합니다.'
                       : realRoutes
-                      ? '경로: ODsay 실제 데이터(예상 시간). 도착: 서울시 지하철, 서울·경기·인천 버스 실시간. 혼잡도: 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34% ≈ 좌석 만석), 곧 탈 버스는 실시간. 정보 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 빈자리는 공개 데이터가 없어 표시하지 않습니다. 지하철 시간표: 1~9호선은 서울교통공사(2026-09-01 기준), 나머지와 여기에 없는 역은 국토교통부(TAGO), 조회한 역만 저장해 다시 씁니다. 버스 첫차·막차·배차: 서울특별시. 서울의 신호 있는 횡단보도 점·보행등 유무: 서울특별시 자치구 횡단보도 정보(2026-03-20). 버스 도착: 서울특별시·경기도·인천광역시. 도착 정보를 받지 못하면 "정보 없음"으로 표시합니다.'
+                      ? '경로: ODsay 실제 데이터(예상 시간). 도착: 서울시 지하철, 서울·경기·인천 버스 실시간. 혼잡도: 지하철은 서울교통공사 통계(1~8호선, 요일·30분 단위, 34% ≈ 좌석 만석), 곧 탈 버스는 실시간. 정보 없는 구간은 비교에서 빼고 "일부 구간"으로 표시합니다. 칸별 혼잡도: 4호선 진접~사당은 서울교통공사가 2026년 8~10월에 잰 값의 구간·평일/주말·시간대 평균이며, 다른 노선은 공개된 칸별 자료가 없어 표시하지 않습니다. 하차역의 계단·에스컬레이터·엘리베이터 앞 문(1~8호선): 서울교통공사 빠른하차정보. 지하철 시간표: 1~9호선은 서울교통공사(2026-09-01 기준), 나머지와 여기에 없는 역은 국토교통부(TAGO), 조회한 역만 저장해 다시 씁니다. 버스 첫차·막차·배차: 서울특별시. 서울의 신호 있는 횡단보도 점·보행등 유무: 서울특별시 자치구 횡단보도 정보(2026-03-20). 버스 도착: 서울특별시·경기도·인천광역시. 도착 정보를 받지 못하면 "정보 없음"으로 표시합니다.'
                       : '경로·혼잡도·도착·칸별 좌석은 모두 합성 예시이며 실제 노선이 아닙니다.'}
                   </li>
                   <li>

@@ -519,3 +519,32 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 @media (max-width: 359px) { .search.compact .search-row { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-contrast: more) { :root { --border: #8e8e93; --muted: #3a3a3c; } .primary { background: #0050a8; } }
 .form-links { display: flex; justify-content: space-between; }
+
+/* Notice: a small window over the map, closed for good once dismissed. */
+.notice {
+  position: absolute; z-index: 750; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top));
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 6px 12px 14px;
+  background: var(--surface); border-radius: 16px; box-shadow: var(--shadow);
+}
+.notice > .icon { flex: none; margin-top: 1px; color: var(--busy); }
+.notice p { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.notice small { font-size: 13px; color: var(--muted); }
+.notice .icon-button { flex: none; margin: -8px 0; }
+@media (min-width: 900px) { .notice { left: auto; right: 16px; top: 16px; width: 360px; } }
+
+/* Departure time */
+.leave { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 4px 0 16px; border-radius: 16px; background: var(--surface); }
+.leave .icon { flex: none; color: var(--muted); }
+.leave input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; font-weight: 600; }
+.leave span { flex: none; font-size: 14px; color: var(--muted); }
+@media (max-width: 359px) { .leave span { display: none; } }
+.trip-names small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+
+/* Cars and doors */
+.boarding .seats summary { padding: 10px 0; font-size: 13px; }
+.cars.loads { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.exit-doors { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--border); }
+.exit-doors dl { margin: 0; display: grid; gap: 2px; font-size: 14px; }
+.exit-doors dl div { display: flex; gap: 10px; }
+.exit-doors dt { flex: none; width: 92px; color: var(--muted); }
+.exit-doors dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }

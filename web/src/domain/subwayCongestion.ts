@@ -1,3 +1,4 @@
+import { serviceNow } from './timetable';
 import { stationKey } from './trainTracking';
 import type { Congestion, TransitLeg } from './types';
 
@@ -35,8 +36,7 @@ const OPPOSITE: Record<string, string> = { 상선: '하선', 하선: '상선', �
 
 const KST = 9 * 3600_000;
 export function dayIndex(t: number): number {
-  const wd = new Date(t + KST).getUTCDay();
-  return wd === 0 ? 2 : wd === 6 ? 1 : 0; // 평일, 토요일, 일요일 (public holidays are not distinguished)
+  return ['weekday', 'saturday', 'holiday'].indexOf(serviceNow(t).day); // 평일, 토요일, 일요일
 }
 /** Slot "5시30분" = 05:30–06:00 … "00시30분" = 00:30–01:00; null outside service hours. */
 export function slotIndex(t: number): number | null {

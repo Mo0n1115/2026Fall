@@ -1,7 +1,8 @@
 import { Icon } from './Icon';
 import { bestCar, rankCars } from '../domain/seating';
+import { emptiestCar } from '../domain/carCrowding';
 import { SEATS_FULL_PERCENT } from '../domain/subwayCongestion';
-import type { SeatingSnapshot, TransitLeg } from '../domain/types';
+import type { CarLoads, SeatingSnapshot, TransitLeg } from '../domain/types';
 
 export function SeatHint({ snapshot }: { snapshot: SeatingSnapshot | null | undefined }) {
   if (!snapshot) return <span className="muted">좌석 정보 없음</span>;
@@ -41,10 +42,57 @@ export function CarGrid({ snapshot }: { snapshot: SeatingSnapshot | null | undef
   );
 }
 
+/** Usual load of every car, as bars, with the least crowded one marked. */
+function CarLoadBars({ loads, best }: { loads: CarLoads; best: number | null }) {
+  const max = Math.max(...loads.cars, 1);
+  return (
+    <div className="cars loads" role="list" aria-label="칸별 평균 혼잡도">
+      {loads.cars.map((load, i) => (
+        <div key={i} role="listitem" className={`car ${i + 1 === best ? 'best' : ''}`}>
+          <span className="car-no">{i + 1}</span>
+          <span className="car-meter" aria-hidden="true">
+            <span style={{ height: `${(load / max) * 100}%` }} />
+          </span>
+          <span className="car-free">{load}</span>
+          <span className="sr-only">
+            {i + 1}호차 {load}%{i + 1 === best ? ', 추천' : ''}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The usually least crowded car and the door to wait at, or that the cars are alike. */
+function CarAdvice({ loads, fastDoor }: { loads: CarLoads; fastDoor?: string }) {
+  const best = emptiestCar(loads, fastDoor);
+  return (
+    <>
+      <p className="door-hint">
+        <Icon name="train" size={16} />{' '}
+        {best ? (
+          <>
+            <strong>{best.door ?? `${best.car}호차`}</strong> {best.door && '문'} · 열차 평균보다 {loads.average - best.load}%p 덜 붐벼요
+          </>
+        ) : (
+          <>칸마다 붐비는 정도가 비슷해요</>
+        )}
+      </p>
+      <details className="seats">
+        <summary>칸별 혼잡도 보기</summary>
+        <CarLoadBars loads={loads} best={best?.car ?? null} />
+        <p className="fine">
+          정원 대비 % · {loads.basis} 통계{loads.partial ? ' · 일부 구간' : ''} · 오늘 열차와 다를 수 있어요
+        </p>
+      </details>
+    </>
+  );
+}
+
 /**
- * Where to board, from evidence only: statistical chance of a seat, the provider's fast
- * transfer/exit door, and per-car seating only when a (demo) source provides it.
- * No real per-car seat data is publicly available, so none is invented for real routes.
+ * Where to board, from evidence only: statistical chance of a seat, the usually least crowded car
+ * where cars are measured (line 4), the provider's fast transfer/exit door, and per-car seating only
+ * when a (demo) source provides it. Nothing is invented for lines without per-car data.
  */
 export function BoardingPosition({ leg, snapshot }: { leg: TransitLeg; snapshot: SeatingSnapshot | null | undefined }) {
   const stat = leg.congestion?.source === 'statistic' && leg.congestion.percent !== undefined ? leg.congestion : null;
@@ -55,6 +103,7 @@ export function BoardingPosition({ leg, snapshot }: { leg: TransitLeg; snapshot:
           <Icon name={stat.percent! <= SEATS_FULL_PERCENT ? 'seat' : 'walk'} size={16} /> {stat.percent! <= SEATS_FULL_PERCENT ? '앉아 갈 가능성 높음' : '서서 갈 가능성 높음'} · 평균 {stat.percent}% ({stat.basis})
         </p>
       )}
+      {leg.carLoads && <CarAdvice loads={leg.carLoads} fastDoor={leg.fastDoor} />}
       {leg.fastDoor && (
         <p className="door-hint">
           <Icon name="door" size={16} /> <strong>{leg.fastDoor}</strong> 문 · {leg.to.name}에서 환승·하차가 빨라요

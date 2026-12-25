@@ -56,4 +56,10 @@ describe('addCrowding', () => {
     const [r] = await addCrowding([route([ride(10)])], departAt, null, async () => snap([{ at: NaN, message: '운행종료' }]));
     expect(r!.legs[0]!.mode === 'BUS' && r!.legs[0]!.wait?.ended).toBe(true);
   });
+  it('adds car loads only where a table is given and the line is measured', async () => {
+    const four = { ...subway, line: '4호선', stopNames: ['가', '나'] } as Leg;
+    const cars = { line: '4호선', basis: '', values: { '가>나': { 'weekday|8': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] } } };
+    const [r] = await addCrowding([route([four, bus('02145')])], departAt, null, async () => null, cars);
+    expect(r!.legs.map((l) => (l.mode === 'WALK' ? null : l.carLoads?.average ?? null))).toEqual([6, null]);
+  });
 });

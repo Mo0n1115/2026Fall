@@ -22,6 +22,7 @@ import { ArrivalText, LiveCongestion } from './Badges';
 import { lineColor } from './LegBar';
 import { inkOn } from '../domain/lineColors';
 import { isTransit } from '../domain/types';
+import { ExitDoors } from './ExitDoors';
 import { BoardingPosition } from './Seating';
 
 interface Props {
@@ -231,6 +232,7 @@ export function GuidePanel(p: Props) {
               <LiveCongestion snapshot={s.kind === 'board' ? p.arrivals.get(s.legIndex) : null} fallback={leg.congestion} />
             </p>
           )}
+          {leg.mode === 'SUBWAY' && s.kind === 'board' && <BoardingPosition leg={leg} snapshot={p.seating.get(s.legIndex)} />}
           {s.kind === 'board' && leg.mode === 'BUS' && p.arrivals.get(s.legIndex)?.service?.map((line) => <p key={line} className="fine">{line}</p>)}
           {s.kind === 'board' && leg.mode === 'BUS' && p.apiBase && (
             <div className="picker">
@@ -276,7 +278,7 @@ export function GuidePanel(p: Props) {
           {leg.mode === 'BUS' && p.apiBase && (s.kind === 'board' || !p.busId) && <DepartedBus key={rideKey} apiBase={p.apiBase} leg={leg} onPick={p.onPickBus} />}
           {leg.mode === 'BUS' && p.apiBase && <BusInfo key={`info:${rideKey}`} apiBase={p.apiBase} leg={leg} />}
           {leg.mode === 'SUBWAY' && p.apiBase && <Timetable key={`${p.route.id}:${s.legIndex}`} apiBase={p.apiBase} leg={leg} now={p.now} />}
-          {leg.mode === 'SUBWAY' && s.kind === 'board' && <BoardingPosition leg={leg} snapshot={p.seating.get(s.legIndex)} />}
+          {leg.mode === 'SUBWAY' && p.apiBase && <ExitDoors apiBase={p.apiBase} leg={leg} />}
         </div>
       )}
 

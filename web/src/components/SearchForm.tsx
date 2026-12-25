@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Place } from '../domain/types';
 import { currentLocationPlace } from '../data/provider';
+import { departureLabel, fromInput, suggested, toInput } from '../domain/departure';
 import { MAX_VIAS } from '../domain/waypoints';
 import { PlaceInput } from './PlaceInput';
 
@@ -14,6 +15,9 @@ interface Props {
   vias: Place[];
   preference: Preference;
   extraMinutes: number;
+  /** Chosen departure (epoch ms); null leaves now. */
+  leaveAt: number | null;
+  onLeaveAt(at: number | null): void;
   locating: boolean;
   search(query: string): Promise<Place[]>;
   /** A search is on show: only its summary, so the results are not pushed off the screen. */
@@ -52,6 +56,7 @@ export function SearchForm(props: Props) {
     if (through.length < vias.length) return setError('경유지를 검색 결과에서 골라 주세요');
     const stops = [from, ...through, to];
     if (stops.some((s, i) => i && (s?.id ?? 'current') === (stops[i - 1]?.id ?? 'current'))) return setError('이어지는 두 장소가 같아요');
+    if (props.leaveAt !== null && props.leaveAt < Date.now() - 60_000) return setError('출발 시각이 이미 지났어요');
     setError(null);
     props.onSearch(from, to, through);
   };
@@ -61,7 +66,10 @@ export function SearchForm(props: Props) {
       {props.compact && (
         <div className="trip">
           <button type="button" className="trip-edit" onClick={props.onEdit} aria-label="출발지와 목적지 수정">
-            <span className="trip-names">{[from, ...vias.map((v) => v.place), to].map((p) => p?.name ?? '현재 위치').join(' → ')}</span>
+            <span className="trip-names">
+              {props.leaveAt !== null && <small>{departureLabel(props.leaveAt, Date.now())} 출발</small>}
+              {[from, ...vias.map((v) => v.place), to].map((p) => p?.name ?? '현재 위치').join(' → ')}
+            </span>
             <span className="trip-change">수정</span>
           </button>
           {props.aside}
@@ -147,11 +155,16 @@ export function SearchForm(props: Props) {
           }
         />
       </form>
-      {!props.compact && (vias.length < MAX_VIAS || props.onBack) && (
+      {!props.compact && (vias.length < MAX_VIAS || props.onBack || props.leaveAt === null) && (
         <div className="form-links">
           {vias.length < MAX_VIAS && (
             <button type="button" className="add-via" onClick={() => setVias((list) => [...list, row(null)])}>
               <Icon name="plus" size={16} /> 경유지 추가
+            </button>
+          )}
+          {props.leaveAt === null && (
+            <button type="button" className="add-via" onClick={() => props.onLeaveAt(suggested(Date.now()))}>
+              <Icon name="clock" size={16} /> 출발 시각 지정
             </button>
           )}
           {props.onBack && (
@@ -169,6 +182,25 @@ export function SearchForm(props: Props) {
               검색 결과로 돌아가기
             </button>
           )}
+        </div>
+      )}
+      {!props.compact && props.leaveAt !== null && (
+        <div className="leave">
+          <Icon name="clock" />
+          <input
+            type="datetime-local"
+            aria-label="출발 날짜와 시각"
+            value={toInput(props.leaveAt)}
+            min={toInput(Date.now())}
+            onChange={(e) => {
+              const at = fromInput(e.target.value);
+              if (at !== null) props.onLeaveAt(at); // an emptied field keeps the last time
+            }}
+          />
+          <span>출발</span>
+          <button type="button" className="icon-button" aria-label="지금 출발로 바꾸기" onClick={() => props.onLeaveAt(null)}>
+            <Icon name="close" />
+          </button>
         </div>
       )}
       <div className="search-row">

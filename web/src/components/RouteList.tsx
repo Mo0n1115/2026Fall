@@ -12,11 +12,13 @@ interface Props {
   arrivals: Map<number, ArrivalSnapshot | null>;
   now: number;
   onSelect(id: string): void;
+  /** The trip starts later: what is arriving now does not matter. */
+  later: boolean;
 }
 
 const waiting = (r: Route) => r.legs.reduce((s, l) => s + (isTransit(l) ? l.wait?.seconds ?? 0 : 0), 0);
 
-export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals, now, onSelect }: Props) {
+export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals, now, onSelect, later }: Props) {
   const rec = recommend(routes, extraMinutes);
   if (!rec.fastest) return <p className="empty">예시 경로를 만들 수 없는 구간이에요 (200m~60km).</p>;
   const fastest = rec.fastest;
@@ -55,7 +57,7 @@ export function RouteList({ routes, extraMinutes, selectedId, departAt, arrivals
             {waiting(r) > 0 && <span>대기 약 {mins(waiting(r))}분 포함</span>}
           </span>
           <LegBar route={r} />
-          {selected && first && isTransit(first) && (
+          {selected && !later && first && isTransit(first) && (
             <span className="route-next">
               {first.line} · {first.from.name} <ArrivalText snapshot={arrivals.get(firstTransit)} index={0} now={now} />
             </span>

@@ -3,6 +3,8 @@ import type { TransitProvider } from '../provider';
 import type { ArrivalSnapshot, Leg, Place, Route } from '../../domain/types';
 import { joinRoutes } from '../../domain/waypoints';
 import type { CongestionTable } from '../../domain/subwayCongestion';
+import { hasCarTable, type CarTable } from '../../domain/carCrowding';
+import { isLater } from '../../domain/departure';
 import { addCrowding } from './crowding';
 import { OdsayError, odsayRoutes, type OdsayResponse } from './odsay';
 import { busSnapshot, type BusPayload } from '../realtime/bus';
@@ -22,13 +24,18 @@ export const TRANSIT_API: string = (import.meta.env.VITE_TRANSIT_API ?? '/api').
 const SHARE_MS = 20_000;
 const SEARCH_WAIT_MS = 2_000;
 
-let tablePromise: Promise<CongestionTable | null> | null = null;
-/** Seoul Metro congestion statistics, bundled as a static file and loaded once on demand. */
-function congestionTable(): Promise<CongestionTable | null> {
-  tablePromise ??= fetch(`${import.meta.env.BASE_URL}data/subway-congestion.json`)
-    .then((r) => (r.ok ? (r.json() as Promise<CongestionTable>) : null))
-    .catch(() => null);
-  return tablePromise;
+const files = new Map<string, Promise<unknown>>();
+/** Seoul Metro statistics, bundled as static files; each loaded once, a failure tried again. */
+function dataFile<T>(name: string): Promise<T | null> {
+  let file = files.get(name) as Promise<T | null> | undefined;
+  if (!file) {
+    file = fetch(`${import.meta.env.BASE_URL}data/${name}.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
+      .catch(() => null);
+    files.set(name, file);
+    void file.then((t) => t ?? files.delete(name));
+  }
+  return file;
 }
 
 export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
@@ -79,15 +86,16 @@ export function createOdsayProvider(apiBase = TRANSIT_API): TransitProvider {
     label: 'ODsay 경로',
     searchPlaces: demo.searchPlaces,
     async findRoutes(origin, destination, departAt, vias = []) {
-      const table = congestionTable(); // loads alongside the search
+      const table = dataFile<CongestionTable>('subway-congestion'); // loads alongside the search
       // ODsay has no waypoint parameter: each part is searched on its own (one billed call each).
       const stops = [origin, ...vias, destination];
       const parts = await Promise.all(stops.slice(1).map((to, i) => search(stops[i]!, to)));
       const routes = joinRoutes(parts, vias);
       // A slow arrival service must not hold the whole result back.
       const deadline = new Promise<null>((done) => setTimeout(done, SEARCH_WAIT_MS, null));
-      const soon = (leg: Leg) => Promise.race([liveArrivals(leg), deadline]);
-      return addCrowding(routes, departAt, await table, soon);
+      const soon = (leg: Leg) => (isLater(departAt, Date.now()) ? Promise.resolve(null) : Promise.race([liveArrivals(leg), deadline]));
+      const cars = routes.some((r) => r.legs.some(hasCarTable)) ? await dataFile<CarTable>('car-crowding') : null;
+      return addCrowding(routes, departAt, await table, soon, cars);
     },
     async getArrivals(route, legIndex, now) {
       const leg = route.legs[legIndex];

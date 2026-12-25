@@ -1,3 +1,4 @@
+import { carLoads, type CarTable } from '../../domain/carCrowding';
 import { legStatistic, type CongestionTable } from '../../domain/subwayCongestion';
 import { isTransit, type ArrivalSnapshot, type Route, type TransitLeg, type Wait } from '../../domain/types';
 
@@ -31,6 +32,7 @@ export async function addCrowding(
   departAt: number,
   table: CongestionTable | null,
   arrivals: (leg: TransitLeg) => Promise<ArrivalSnapshot | null>,
+  cars: CarTable | null = null,
 ): Promise<Route[]> {
   return Promise.all(
     routes.map(async (route) => {
@@ -60,7 +62,7 @@ export async function addCrowding(
             : crowd
               ? { level: crowd, source: 'realtime' as const, observedAt: live!.observedAt, basis: '지금 오는 버스' }
               : null;
-        legs.push({ ...leg, wait, congestion });
+        legs.push({ ...leg, wait, congestion, ...(cars ? { carLoads: carLoads(leg, readyAt + wait.seconds * 1000, cars) } : {}) });
       }
       return { ...route, legs, duration: route.duration + waited };
     }),
