@@ -63,6 +63,10 @@ const SOON = 25 * SECOND;
 const STALE = 3 * MINUTE;
 /** About one stop, where only a time is given. */
 const ONE_STOP = 120 * SECOND;
+/** A bus this close is coming to the stop; longer than a round, so one always falls into it. */
+const ARRIVING = 45 * SECOND;
+/** Two stops within this leave too little time after another round. */
+const SHORT = 75 * SECOND;
 /** Stops past the rider's own; looks are never so far apart that a bus gets further unseen. */
 const JUST_PASSED = 6;
 /** About four minutes of looks: longer than an express train needs between two of its stops. */
@@ -107,8 +111,7 @@ export function seeOnRoute(last: LastStop, order: number, now: number): Seen | n
   if (left < -JUST_PASSED) return null;
   if (left < 0 || (left === 0 && !last.stopped)) return { at: 'gone' };
   if (left === 0) return { at: 'now' };
-  // Two stops on, it is about to come to the one before: the same as "[1번째 전]" in the arrivals.
-  if (left <= 2) return { at: 'ready', left };
+  if (left === 1) return { at: 'ready', left };
   return left <= 4 ? { at: 'near' } : { at: 'far', dueAt: now + left * 90 * SECOND };
 }
 
@@ -120,17 +123,16 @@ export function seeBus(ride: Pick<Row, 'goal' | 'vehicle' | 'told'>, routes: Bus
   const bus = routes.flatMap((r) => r.vehicles).find((v) => v.vehId === ride.vehicle);
   if (!bus && ride.told) return { at: 'gone' };
   if (!bus && onRoute) return onRoute;
-  // The arrivals say "[1번째 전]" from two stops ahead on: where the bus is tells one from two.
-  // "곧 도착" is never put off by it, nor contradicted.
-  const sure = ride.goal === 'ALIGHT' && !ride.told ? onRoute : null;
-  const soon = !!bus && /곧 도착/.test(bus.message);
-  if (bus && sure && (sure.at === 'now' || (sure.at === 'ready' && !(soon && sure.left === 2)) || (sure.at === 'near' && !soon))) return sure;
   if (!bus) return { at: ride.goal === 'ALIGHT' && now < dueAt + 5 * MINUTE ? 'far' : 'miss' };
-  // Told by the stops on its way, not by the time: "곧 도착" may come a stop too early for "get off now".
-  if (soon) return { at: ride.goal === 'BOARD' || ride.told ? 'now' : 'ready' };
   const stops = Number(bus.message.match(/\[(\d+)번째 전\]/)?.[1] ?? NaN);
   const left = bus.seconds === null ? NaN : bus.seconds * SECOND;
-  if (Number.isNaN(stops) ? left <= ONE_STOP : stops <= 1) return { at: 'ready' };
+  // "곧 도착" is said once the bus has left the stop before, which may be three minutes away: that is one stop
+  // to go, and only then, by the time, the stop itself.
+  if (/곧 도착/.test(bus.message)) return left > ARRIVING || (ride.goal === 'ALIGHT' && !ride.told) ? { at: 'ready', left: 1 } : { at: 'now' };
+  if (Number.isNaN(stops)) return left <= ONE_STOP ? { at: 'ready' } : { at: 'far', ...(left ? { dueAt: now + left } : {}) };
+  // "[1번째 전]" is two stops to go. For getting off that is a stop too early, unless both are so short that the
+  // next round might be too late.
+  if (stops <= 1 && (ride.goal === 'BOARD' || left <= SHORT)) return { at: 'ready' };
   if (stops <= 3) return { at: 'near' };
   return { at: 'far', ...(left ? { dueAt: now + left } : {}) };
 }
@@ -158,7 +160,7 @@ export function decide(row: Pick<Row, 'goal' | 'kind' | 'stop' | 'label' | 'afte
     case 'ready':
       if (on) return { say: { title: row.kind === 'SUBWAY' ? '곧 지하철이 도착합니다' : '곧 버스가 도착합니다', body: `${row.label} · ${where}에서 탈 준비를 해 주세요` } };
       if (row.told) return { keep: { misses: 0, check_at: now + SOON } };
-      return { say: { title: row.kind === 'SUBWAY' ? '1개 역 뒤 하차하세요' : seen.left ? `${seen.left}정거장 뒤 하차하세요` : '곧 하차하세요', body: row.kind === 'BUS' && !seen.left ? `1~2정거장 뒤 ${where}에서 내리세요` : `${where}에서 내리세요` }, keep: { told: true, near: near || 1, misses: 0, check_at: now + SOON } };
+      return { say: { title: row.kind === 'SUBWAY' ? '1개 역 뒤 하차하세요' : seen.left ? `${seen.left}정거장 뒤 하차하세요` : '곧 하차하세요', body: `${where}에서 내리세요` }, keep: { told: true, near: near || 1, misses: 0, check_at: now + SOON } };
     case 'now':
       if (on) return { say: { title: '지금 타세요', body: `${row.label} · ${where}에 도착합니다` } };
       return { say: { title: '지금 내리세요', body: row.after ? `${where}에 도착합니다. ${row.after}` : `${where}에 도착합니다` }, ...walking(MINUTE) };
@@ -355,18 +357,14 @@ async function look(list: Row[], env: AlertEnv, s: Settings, f: typeof fetch, cl
     }
     const { routes, error, down } = await stopArrivals(first.place, key, slow);
     if (error || down) return miss;
-    const listed = new Map(routes.flatMap((r) => r.vehicles.map((v) => [v.vehId, r] as const)));
+    const listed = new Set(routes.flatMap((r) => r.vehicles.map((v) => v.vehId)));
     const places = new Map<string, Seen>();
-    // Those that are not listed, and those about to be announced; each bus once, however many riders are on it.
-    const unsure = new Map(
-      list
-        .filter((r) => r.goal === 'ALIGHT' && !r.told && (!listed.has(r.vehicle) || seeBus(r, routes, clock(), clock()).at === 'ready'))
-        .map((r) => [r.vehicle, listed.get(r.vehicle) ?? routes.find((x) => x.routeId === r.before[0])]),
-    );
+    // Each bus once, however many riders are on it.
+    const unlisted = new Map(list.filter((r) => r.goal === 'ALIGHT' && !r.told && !listed.has(r.vehicle)).map((r) => [r.vehicle, r.before[0]]));
     await Promise.allSettled(
-      [...unsure].map(async ([vehicle, route]) => {
-        const order = route?.stopOrder;
-        const last = order && (await allowed()) ? await lastStop(vehicle, key, clock(), slow, listed.has(vehicle) ? MINUTE : undefined) : null;
+      [...unlisted].map(async ([vehicle, route]) => {
+        const order = routes.find((r) => r.routeId === route)?.stopOrder;
+        const last = order && (await allowed()) ? await lastStop(vehicle, key, clock(), slow) : null;
         const seen = order && last ? seeOnRoute(last, order, clock()) : null;
         if (seen) places.set(vehicle, seen);
       }),

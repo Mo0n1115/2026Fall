@@ -16,7 +16,7 @@ import { useBusFix } from '../hooks/useBusFix';
 import { BUS_MAX_AGE_MS } from '../data/realtime/busPosition';
 import { MAX_ACCURACY_M, type GuideStep } from '../domain/guidance';
 import type { ArrivalSnapshot, LatLng, Route, SeatingSnapshot, TransitLeg } from '../domain/types';
-import { CHECKING_MS, type GeoFix, type GeoStatus } from '../hooks/useGeolocation';
+import type { GeoFix, GeoStatus } from '../hooks/useGeolocation';
 import type { Tracking } from '../hooks/useTrainTracking';
 import { ArrivalText, BusCrowd, crowdPerBus, LiveCongestion } from './Badges';
 import { lineColor } from './LegBar';
@@ -41,7 +41,7 @@ interface Props {
   arrivals: Map<number, ArrivalSnapshot | null>;
   seating: Map<number, SeatingSnapshot | null>;
   now: number;
-  geo: { status: GeoStatus; fix: GeoFix | null; asked: number; active: boolean };
+  geo: { status: GeoStatus; fix: GeoFix | null; lost: boolean; active: boolean };
   /** The step shown before this one came up by itself. */
   movedFrom: number | null;
   hint: { advanceTo?: number; offRoute?: boolean; arrived?: boolean };
@@ -79,8 +79,8 @@ interface Props {
 
 const kindLabel = { walk: '걷기', transfer: '환승', board: '승차', ride: '탑승 중', arrive: '도착' } as const;
 
-/** The last location is too old to use, and a new one has just been asked for. */
-const checking = (geo: Props['geo'], now: number) => now - geo.asked < CHECKING_MS && (!geo.fix || now - geo.fix.timestamp > MAX_FIX_AGE_MS);
+/** The last location is too old or too rough to use, and a better one is being looked for. */
+const checking = (geo: Props['geo'], now: number) => geo.active && !geo.lost && (!geo.fix || now - geo.fix.timestamp > MAX_FIX_AGE_MS || geo.fix.accuracy > MAX_ACCURACY_M);
 /** Why the stops do not show where the user is. */
 const noPlace = (geo: Props['geo'], now: number) =>
   checking(geo, now) ? '현재 위치를 확인하는 중…'
@@ -104,7 +104,7 @@ function GpsLine({ geo, now }: { geo: Props['geo']; now: number }) {
 
 function rideHint(leg: TransitLeg, p: Props) {
   const followed = !!alightRide(leg, '0');
-  if (followed && (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId)) return leg.mode === 'SUBWAY' ? 'alight' : p.busFound !== null ? 'found' : 'alightBus';
+  if (followed && (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId)) return leg.mode === 'BUS' && p.busFound !== null ? 'found' : 'alight';
   if (leg.mode === 'SUBWAY') return followed ? 'pick' : 'none';
   if (!leg.stopList) return 'none';
   if (followed) return p.findingBus && p.geo.active ? 'findBus' : 'pickBus';
@@ -267,7 +267,7 @@ export function GuidePanel(p: Props) {
       {stops && leg.mode === 'BUS' && p.busId && (
         <p className="fine">
           {p.busFound !== null && <b>탄 버스를 찾았습니다{p.busFound && ` · ${p.busFound}`}<br /></b>}
-          {byBus ? '고른 버스의 위치로 안내하고 있습니다' : at ? '휴대폰 위치로 안내하고 있습니다' : '고른 버스의 위치를 아직 받지 못했습니다'}{' '}
+          {byBus ? '고른 버스의 위치로 안내하고 있습니다' : at ? '휴대폰 위치로 안내하고 있습니다' : checking(p.geo, p.now) ? '현재 위치를 확인하는 중…' : '고른 버스의 위치를 아직 받지 못했습니다'}{' '}
           <button className="ghost small" onClick={p.onForgetBus}>
             버스 선택 취소
           </button>{' '}
