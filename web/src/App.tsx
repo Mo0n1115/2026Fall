@@ -130,7 +130,7 @@ export function App() {
   // The train the user says they boarded.
   const [trainLock, setTrainLock] = useState<{ legIndex: number; trainNo: string } | null>(null);
   const currentStep = guiding ? steps[guideStep] : undefined;
-  const [busLock, setBusLock] = useState<{ key: string; vehId: string } | null>(null);
+  const [busLock, setBusLock] = useState<{ key: string; vehId: string; routeId?: string } | null>(null);
   const busKey = `${selected?.id}:${currentStep?.legIndex}`;
   const rideLeg = currentStep?.kind === 'ride' ? selected?.legs[currentStep.legIndex] : undefined;
   const lockedTrain = trainLock && trainLock.legIndex === currentStep?.legIndex ? trainLock.trainNo : null;
@@ -198,12 +198,13 @@ export function App() {
   const [busRefused, setBusRefused] = useState('');
   const findBus = rideLeg?.mode === 'BUS' && alertsOn() && busLock?.key !== busKey && busRefused !== busKey && alightRide(rideLeg, '0') ? busKey : null;
   const findingBus = useBusMatch(load.state === 'done' && load.real ? TRANSIT_API : '', guiding, findBus, rideLeg as TransitLeg | undefined, busAt, roadOf(guideStep), geo.active ? geo.fix : null, (bus) => {
-    setBusLock({ key: busKey, vehId: bus.vehId });
+    setBusLock({ key: busKey, vehId: bus.vehId, routeId: bus.routeId });
     setBusFound({ key: busKey, plate: bus.plate });
   });
 
   // Alerts that also arrive with the screen off: for the vehicle the user is on, or the next one at the stop.
   const vehicle = lockedTrain ?? (rideLeg?.mode === 'BUS' && busLock?.key === busKey ? busLock.vehId : null);
+  const busRoute = rideLeg?.mode === 'BUS' && busLock?.key === busKey ? busLock.routeId : undefined;
   const reached = lockedTrain && tracking.state === 'ok' && 'reached' in tracking.progress ? tracking.progress.reached : (busAt?.reached ?? null);
   const awaited = useRef<{ leg: TransitLeg; ride: AlertRide } | null>(null);
   const before = awaited.current?.leg === boardLeg ? (awaited.current?.ride ?? null) : null;
@@ -226,7 +227,7 @@ export function App() {
   const arrived = !!arrivedAt && arrivedAt === selected?.id;
   const rideAhead = (leg: TransitLeg) => {
     const next = afterRide(selected!, currentStep!.legIndex);
-    const followed = vehicle ? alightRide(leg, vehicle, next) : null;
+    const followed = vehicle ? alightRide(leg, vehicle, next, busRoute) : null;
     // One stop before, the phone has said it already.
     return followed ?? (stopsLeft !== null && stopsLeft <= 1 ? null : timedRide(leg, next.walk));
   };
@@ -400,7 +401,7 @@ export function App() {
         const list = buildSteps(same), step = Math.min(back.step, list.length - 1), { kind, legIndex } = list[step]!;
         if (kind === 'ride' && typeof back.vehicle === 'string') {
           if (same.legs[legIndex]!.mode === 'SUBWAY') setTrainLock({ legIndex, trainNo: back.vehicle });
-          else setBusLock({ key: `${same.id}:${legIndex}`, vehId: back.vehicle });
+          else setBusLock({ key: `${same.id}:${legIndex}`, vehId: back.vehicle, routeId: typeof back.busRoute === 'string' ? back.busRoute : undefined });
         }
         return startGuide(step);
       }
@@ -442,18 +443,19 @@ export function App() {
     const el = sheet.current;
     if (!el || !topSlot) return;
     const measure = () => {
+      // Always: a card that grows while the panel is full would cover its handle.
+      const top = Math.round(topSlot.getBoundingClientRect().bottom);
+      el.parentElement!.style.setProperty('--top-h', `${top}px`);
       // A panel being dragged or covering the screen says nothing about the map's visible area.
       if (el.dataset.dragging || el.dataset.detent === 'full') return;
       const r = el.getBoundingClientRect();
-      const top = Math.round(topSlot.getBoundingClientRect().bottom);
       const desktop = window.matchMedia('(min-width: 900px)').matches;
       // Hardly any map left above the panel: no room for the floating button, or to frame a route in.
       // Routes are framed below the notice button, where there is one.
       const clear = !guiding && el.parentElement!.querySelector('.notice-button') ? 48 : 0;
       const covered = !desktop && r.top - top - clear < 100;
       el.parentElement!.toggleAttribute('data-covered', covered);
-      // The stylesheet places the floating buttons and the desktop column from these.
-      el.parentElement!.style.setProperty('--top-h', `${top}px`);
+      // The stylesheet places the floating buttons from this.
       el.parentElement!.style.setProperty('--sheet-h', `${desktop ? 0 : Math.round(window.innerHeight - r.top)}px`);
       setNoticeRoom(desktop || r.top - top >= 180);
       if (!covered) setInsets(desktop ? { top: clear, right: 0, bottom: 0, left: Math.round(r.right) } : { top: top + clear, right: 0, bottom: Math.round(window.innerHeight - r.top), left: 0 });
@@ -534,10 +536,10 @@ export function App() {
     if (!guiding || !search || !selected) return;
     const places = [search.origin, ...search.vias, search.destination];
     storeUnfinished(
-      { places: places.map(toSaved), preference, route: routeKey(selected), step: guideStep, steps: steps.length, at: Date.now(), ...(vehicle ? { vehicle } : {}) },
+      { places: places.map(toSaved), preference, route: routeKey(selected), step: guideStep, steps: steps.length, at: Date.now(), ...(vehicle ? { vehicle } : {}), ...(busRoute ? { busRoute } : {}) },
       places.find((p) => p.id === 'current')?.position,
     );
-  }, [guiding, search, selected, guideStep, steps, preference, vehicle]);
+  }, [guiding, search, selected, guideStep, steps, preference, vehicle, busRoute]);
 
   const showing = load.state === 'done';
   // A new screen or step starts at its top.
@@ -727,10 +729,10 @@ export function App() {
               }}
               busFound={busFound?.key === busKey ? busFound.plate : null}
               findingBus={findingBus}
-              onPickBus={(vehId) => {
+              onPickBus={(vehId, routeId) => {
                 if (!currentStep) return;
                 setBusFound(null);
-                setBusLock({ key: busKey, vehId });
+                setBusLock({ key: busKey, vehId, routeId });
                 if (currentStep.kind === 'board') goStep(guideStep! + 1);
               }}
               onStep={goStep}

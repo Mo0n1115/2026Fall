@@ -45,6 +45,7 @@ export function busSnapshot(leg: TransitLeg, payload: BusPayload, validForMs = 6
       r.vehicles.map((v, i) => ({
         id: `${r.routeId || r.routeName}:${i}`,
         vehId: v.vehId,
+        routeId: r.routeId || undefined,
         arrivalAt: v.seconds !== null ? payload.observedAt + v.seconds * 1000 : NaN,
         message: v.message || undefined,
         label: several ? r.routeName || undefined : undefined,

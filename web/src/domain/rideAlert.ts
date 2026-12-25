@@ -49,9 +49,14 @@ export interface AlertRide {
 }
 
 /** Null when the ride cannot be followed to its end: a bus from or to a stop outside Seoul, or a line without its stations. */
-export function alightRide(leg: TransitLeg, vehicle: string, next: Pick<AlertRide, 'after' | 'walk'> = { after: '', walk: null }): AlertRide | null {
+export function alightRide(leg: TransitLeg, vehicle: string, next: Pick<AlertRide, 'after' | 'walk'> = { after: '', walk: null }, busRoute?: string): AlertRide | null {
   const ride = { goal: 'ALIGHT', vehicle, stop: leg.to.name.slice(0, 40), label: '', ...next } as const;
-  if (leg.mode === 'BUS') return leg.alightArsId && leg.busStop?.arsId ? { ...ride, kind: 'BUS', place: leg.alightArsId, before: [] } : null;
+  if (leg.mode === 'BUS') {
+    if (!leg.alightArsId || !leg.busStop?.arsId) return null;
+    // Its route tells the server how many stops are left, and whether the stop is behind.
+    const routes = leg.busStop.routeIds, route = busRoute ?? (routes.length === 1 ? routes[0] : undefined);
+    return { ...ride, kind: 'BUS', place: leg.alightArsId, before: route && /^\d{6,12}$/.test(route) ? [route] : [] };
+  }
   const names = leg.stopNames ?? [];
   return names.length < 2 ? null : { ...ride, kind: 'SUBWAY', place: lineName(leg.line), before: names.slice(-3, -1).reverse() };
 }

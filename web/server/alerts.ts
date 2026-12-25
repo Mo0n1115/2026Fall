@@ -5,6 +5,7 @@ import { isAllowedCaller, json } from './odsayProxy.js';
 import type { StoreEnv } from './store.js';
 import { apiStation, stationArrivals, type SubwayEnv, type SubwayTrain } from './subwayArrivals.js';
 import { linePositions, type TrainPosition } from './subwayPosition.js';
+import { lastStop, type LastStop } from './transitExtra.js';
 import { pushKeys, pushRequest, type Address } from './webPush.js';
 
 /**
@@ -33,7 +34,7 @@ export interface Ride {
   after: string;
   /** Seconds of that walk, when it leads to the destination. */
   walk: number | null;
-  /** Getting off a train: up to two stations before `stop`, nearest first. */
+  /** Getting off a train: up to two stations before `stop`, nearest first. Off a bus: the id of its route, when known. */
   before: string[];
 }
 interface Row extends Ride {
@@ -94,10 +95,24 @@ export function seeArrival(ride: Pick<Ride, 'vehicle'>, trains: SubwayTrain[], n
   return dueAt - now <= ONE_STOP ? { at: 'ready' } : { at: 'far', dueAt };
 }
 
-/** A stop lists only the next two buses of each route: one that is not there yet is far from where the rider gets off. */
-export function seeBus(ride: Pick<Row, 'goal' | 'vehicle' | 'told'>, routes: BusRouteArrival[], now: number, dueAt: number): Seen {
+/** A bus by the stops of its route still to come, `order` being that of the rider's stop. */
+export function seeOnRoute(last: LastStop, order: number, now: number): Seen {
+  const left = order - last.order;
+  if (left < 0 || (left === 0 && !last.stopped)) return { at: 'gone' };
+  if (left === 0) return { at: 'now' };
+  // Two stops on, it is about to come to the one before: the same as "[1번째 전]" in the arrivals.
+  if (left <= 2) return { at: 'ready' };
+  return left <= 4 ? { at: 'near' } : { at: 'far', dueAt: now + left * 90 * SECOND };
+}
+
+/**
+ * A stop lists only the next two buses of each route. One that is not there is either still far from where the
+ * rider gets off or already past it: its place on the route tells which.
+ */
+export function seeBus(ride: Pick<Row, 'goal' | 'vehicle' | 'told'>, routes: BusRouteArrival[], now: number, dueAt: number, onRoute: Seen | null = null): Seen {
   const bus = routes.flatMap((r) => r.vehicles).find((v) => v.vehId === ride.vehicle);
   if (!bus && ride.told) return { at: 'gone' };
+  if (!bus && onRoute) return onRoute;
   if (!bus) return { at: ride.goal === 'ALIGHT' && now < dueAt + 5 * MINUTE ? 'far' : 'miss' };
   // Told by the stops on its way, not by the time: "곧 도착" may come a stop too early for "get off now".
   if (/곧 도착/.test(bus.message)) return { at: ride.goal === 'BOARD' || ride.told ? 'now' : 'ready' };
@@ -185,6 +200,7 @@ function readRide(v: unknown): (Ride & { seconds: number }) | null {
   const before = !board && Array.isArray(r.before) ? r.before : [];
   if (before.length > 2 || !before.every((b) => text(b, 40))) return null;
   if (r.kind === 'WALK') return board ? null : { goal: 'ALIGHT', kind: 'WALK', place: '', vehicle: '', stop: r.stop, label: '', after: '', walk: walk as number | null, before: [], seconds };
+  if (r.kind === 'BUS' && !(before.length === 0 || (before.length === 1 && /^\d{6,12}$/.test(before[0] as string)))) return null;
   const ok =
     r.kind === 'SUBWAY'
       ? typeof r.place === 'string' && /^[가-힣A-Za-z0-9 ()·.,-]{1,30}$/.test(r.place) && /^[A-Za-z0-9]{1,8}$/.test(String(r.vehicle)) && (board || before.length > 0)
@@ -256,8 +272,9 @@ export async function handleAlerts(request: Request, env: AlertEnv, f: typeof fe
     if (!ride) return json({ error: 'bad-ride' }, 400);
     const { seconds, ...what } = ride;
     const due = now + seconds * SECOND;
+    // The phone may not know how far a vehicle to get off is, so it is looked at right away.
     const saved = await db(s, f, 'rpc/save_ride_alert', 'POST', {
-      p: { id: idOf(to.endpoint), ...to, ...what, due_at: iso(due), check_at: iso(ride.kind === 'WALK' ? due : nextLook(ride.kind, due, now)), expires_at: iso(due + 40 * MINUTE) },
+      p: { id: idOf(to.endpoint), ...to, ...what, due_at: iso(due), check_at: iso(ride.kind === 'WALK' ? due : ride.goal === 'ALIGHT' ? now : nextLook(ride.kind, due, now)), expires_at: iso(due + 40 * MINUTE) },
     });
     return saved === true ? json({ ok: true }) : json({ error: 'busy' }, 503);
   } catch {
@@ -285,7 +302,7 @@ export async function handleTick(request: Request, env: AlertEnv, f: typeof fetc
   }
   await Promise.allSettled(
     [...groups.values()].map(async (list) => {
-      const see = await look(list[0]!, env, s, f);
+      const see = await look(list, env, s, f, clock);
       const now = clock();
       await Promise.allSettled(
         list.map(async (row) => {
@@ -307,13 +324,15 @@ export async function handleTick(request: Request, env: AlertEnv, f: typeof fetc
 }
 
 /** Asks the source once; a failure or a used-up share of the daily limit counts as "not seen". */
-async function look(first: Row, env: AlertEnv, s: Settings, f: typeof fetch): Promise<(row: Row, now: number, dueAt: number) => Seen> {
+async function look(list: Row[], env: AlertEnv, s: Settings, f: typeof fetch, clock: () => number): Promise<(row: Row, now: number, dueAt: number) => Seen> {
+  const first = list[0]!;
   const miss = (): Seen => ({ at: 'miss' });
   if (first.kind === 'WALK') return () => ({ at: 'now' }); // its time has come
   const slow: typeof fetch = (url, init) => f(url, { ...init, signal: AbortSignal.timeout(6000) });
   const key = (first.kind === 'SUBWAY' ? env.SEOUL_SUBWAY_API_KEY : env.DATA_GO_KR_API_KEY)?.trim();
   try {
-    if (!key || (await db(s, f, 'rpc/use_alert_call', 'POST', { p_source: first.kind, p_limit: DAILY })) !== true) return miss;
+    const allowed = async () => (await db(s, f, 'rpc/use_alert_call', 'POST', { p_source: first.kind, p_limit: DAILY })) === true;
+    if (!key || !(await allowed())) return miss;
     if (first.kind === 'SUBWAY' && first.goal === 'BOARD') {
       const { trains } = await stationArrivals(apiStation(first.place), key, slow);
       return (row, now) => seeArrival(row, trains, now);
@@ -323,7 +342,19 @@ async function look(first: Row, env: AlertEnv, s: Settings, f: typeof fetch): Pr
       return (row, now) => seeTrain(row, trains, now);
     }
     const { routes, error, down } = await stopArrivals(first.place, key, slow);
-    return error || down ? miss : (row, now, dueAt) => seeBus(row, routes, now, dueAt);
+    if (error || down) return miss;
+    const listed = new Set(routes.flatMap((r) => r.vehicles.map((v) => v.vehId)));
+    const places = new Map<string, Seen>();
+    // Each bus once, however many riders are on it.
+    const unlisted = new Map(list.filter((r) => r.goal === 'ALIGHT' && !r.told && !listed.has(r.vehicle)).map((r) => [r.vehicle, r.before[0]]));
+    await Promise.allSettled(
+      [...unlisted].map(async ([vehicle, route]) => {
+        const order = routes.find((r) => r.routeId === route)?.stopOrder;
+        const last = order && (await allowed()) ? await lastStop(vehicle, key, clock(), slow) : null;
+        if (order && last) places.set(vehicle, seeOnRoute(last, order, clock()));
+      }),
+    );
+    return (row, now, dueAt) => seeBus(row, routes, now, dueAt, places.get(row.vehicle));
   } catch {
     return miss;
   }

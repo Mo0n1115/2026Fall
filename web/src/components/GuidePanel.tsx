@@ -61,7 +61,7 @@ interface Props {
   onForgetTrain(): void;
   /** The bus the user says they are on. */
   busId: string | null;
-  onPickBus(vehId: string): void;
+  onPickBus(vehId: string, routeId?: string): void;
   onForgetBus(): void;
   /** Number plate of the bus, when it was found by position. */
   busFound: string | null;
@@ -138,6 +138,7 @@ export function GuidePanel(p: Props) {
   const askBus = s.kind === 'ride' && leg.mode === 'BUS' && !!p.apiBase && !!p.alert?.on && !p.busId && (left === null || left > 1) && rideHint(leg, p) === 'pickBus';
   // On a bus the phone itself sees when to get off; said once for each.
   const busLeft = leg.mode === 'BUS' && left !== null && left <= 1 ? left : null;
+  const [mini, setMini] = useState(false);
   const told = useRef('');
   useEffect(() => {
     if (busLeft === null || !isTransit(leg) || told.current === `${rideKey}:${busLeft}`) return;
@@ -169,10 +170,31 @@ export function GuidePanel(p: Props) {
   const line = isTransit(leg) && (s.kind === 'board' || s.kind === 'ride') ? (leg.mode === 'SUBWAY' ? leg.line.replace(/호선.*$/, '') : leg.line) : null;
   const details = left === 1 ? [leg.to.name, ...s.details] : s.details;
 
+  // The card folded away: only what to do next, on a button that brings the card back.
+  const next1 = s.kind === 'board' ? (p.arrivals.get(s.legIndex)?.vehicles[0]?.arrivalAt ?? NaN) - p.now : NaN;
+  const brief =
+    left !== null
+      ? left > 1 ? `${left}정거장 남음` : left === 1 ? '다음에 하차' : '지금 하차'
+      : s.kind === 'ride' ? `${leg.to.name} 하차`
+      : s.kind === 'board' ? (Number.isFinite(next1) ? (next1 < 60_000 ? '곧 도착' : `${Math.floor(next1 / 60_000)}분 뒤 도착`) : '승차')
+      : s.kind === 'walk' ? `걷기 ${Math.max(1, Math.round(leg.duration / 60))}분`
+      : kindLabel[s.kind];
+
   return (
     <section className="guide" aria-label="길 안내">
       <TopSlot>
-        <div className={`banner ${urgent ? 'urgent' : ''}`}>
+        {mini && (
+          <button type="button" className={`banner-mini ${urgent ? 'urgent' : ''}`} aria-expanded={false} onClick={() => setMini(false)}>
+            {line && (
+              <span className="line-chip" style={{ background: lineColor(leg), color: inkOn(lineColor(leg)) }}>
+                {line}
+              </span>
+            )}
+            <span aria-live="polite">{brief}</span>
+            <span className="sr-only">, 안내판 펼치기</span>
+          </button>
+        )}
+        <div hidden={mini} className={`banner ${urgent ? 'urgent' : ''}`}>
           <div className="guide-head">
             {line && (
               <span className="line-chip" style={{ background: lineColor(leg), color: inkOn(lineColor(leg)) }}>
@@ -183,6 +205,9 @@ export function GuidePanel(p: Props) {
             <b className="muted">
               {p.step + 1} / {p.steps.length}
             </b>
+            <button type="button" className="banner-fold" aria-label="안내판 접기" aria-expanded onClick={() => setMini(true)}>
+              <Icon name="chevron" size={18} />
+            </button>
           </div>
           <div aria-live="polite">
             <h2 key={p.step} className="guide-title">
@@ -284,7 +309,7 @@ export function GuidePanel(p: Props) {
               {(p.arrivals.get(s.legIndex)?.source === 'realtime' ? p.arrivals.get(s.legIndex)!.vehicles : []).map(
                 (v, i) =>
                   v.vehId && (
-                    <button key={v.vehId} className="ghost" onClick={() => p.onPickBus(v.vehId!)}>
+                    <button key={v.vehId} className="ghost" onClick={() => p.onPickBus(v.vehId!, v.routeId)}>
                       <span>{v.route ? <><BusName route={v.route} kind={v.kind} lowFloor={v.lowFloor} /> 탑승 <BusCrowd vehicle={v} /></> : '이 버스 탑승'}</span>
                       <span className="muted">
                         <ArrivalText snapshot={p.arrivals.get(s.legIndex)} index={i} now={p.now} bare />

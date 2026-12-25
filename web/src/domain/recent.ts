@@ -16,6 +16,7 @@ export interface Unfinished extends Recent {
   at: number;
   /** The train or bus the user is on, when they chose it. */
   vehicle?: string;
+  busRoute?: string;
 }
 
 const RECENT = 'teum:recent';

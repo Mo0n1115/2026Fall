@@ -76,6 +76,9 @@ button { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
 .top-slot {
   position: absolute; z-index: 800; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top));
 }
+/* The map stays usable beside a folded card. */
+.top-slot { pointer-events: none; }
+.top-slot > * { pointer-events: auto; }
 /* The live card: what is happening now stays on top. */
 .banner { background: #1c1c1e; color: #fff; border-radius: 28px; box-shadow: var(--shadow); padding: 14px 20px 16px; display: grid; gap: 4px; }
 .banner .muted, .banner .guide-details { color: #c7c7cc; }
@@ -83,6 +86,21 @@ button { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
 .banner .guide-head { justify-content: flex-start; gap: 8px; }
 .banner .guide-details { font-size: var(--t-body); }
 .banner .guide-head b { margin-left: auto; font-size: var(--t-detail); font-variant-numeric: tabular-nums; }
+.banner[hidden] { display: none; }
+.banner-fold { position: relative; flex: none; width: 32px; height: 32px; margin: -2px -6px -2px 0; padding: 0; display: grid; place-items: center; border-radius: 50%; background: #3a3a3c; color: #fff; }
+.banner-fold::after { content: ''; position: absolute; inset: -8px; }
+.banner-fold .icon { transform: rotate(-90deg); }
+.banner-mini {
+  display: inline-flex; align-items: center; gap: 8px; max-width: min(100%, 260px); min-height: 48px; padding: 0 16px 0 10px;
+  border-radius: 24px; background: #1c1c1e; color: #fff; box-shadow: var(--shadow); font-size: var(--t-body); font-weight: 700;
+  transform-origin: 0 0; animation: banner-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.banner-mini > span[aria-live] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.banner-mini > span:first-child[aria-live] { padding-left: 6px; }
+.banner-mini .line-chip { flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.banner-mini.urgent { color: #ff9f0a; }
+@keyframes banner-in { from { opacity: 0; transform: scale(0.9); } }
+@media (prefers-reduced-motion: reduce) { .banner-mini { animation: none; } }
 .line-chip { min-width: 28px; height: 28px; padding: 0 8px; border-radius: 14px; display: grid; place-items: center; background: var(--bus); font-size: var(--t-detail); font-weight: 800; }
 .track { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 8px; font-size: var(--t-caption); color: #aeaeb2; }
 .track .rail { flex: 0 0 100%; height: 8px; border-radius: 4px; background: #48484a; overflow: hidden; }
@@ -102,7 +120,7 @@ button { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
   border-radius: 28px 28px 0 0; box-shadow: var(--shadow);
   padding-bottom: env(safe-area-inset-bottom);
 }
-.guiding .sheet { max-height: 56dvh; }
+.guiding .sheet { max-height: min(56dvh, calc(100dvh - var(--top-h, 12px) - 8px)); }
 .sheet[data-detent='full'] { height: calc(100dvh - var(--top-h, 12px) - 8px); max-height: none; }
 .sheet[data-dragging] { max-height: none; overflow: hidden; }
 /* Left at a height of the user's choosing. */

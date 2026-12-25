@@ -11,6 +11,7 @@ const TAGO = 'https://apis.data.go.kr/1613000/SubwayInfo';
 const EXITS = 'https://apis.data.go.kr/B553766/inout/getFstExit';
 const BUS_POS = 'http://ws.bus.go.kr/api/rest/buspos/getBusPosByVehId';
 
+export interface LastStop { order: number; stopped: boolean }
 type Fetched = { rows: Row[]; error?: string };
 /** Timetables change a few times a year. */
 const MONTH = 30 * 24 * 3600_000;
@@ -51,6 +52,16 @@ export function readBusPos(body: unknown): Fetched {
   const code = String(b?.msgHeader?.headerCd ?? '');
   // 4 is "no result".
   return { rows, ...(code !== '0' && code !== '4' ? { error: `${code} ${String(b?.msgHeader?.headerMsg ?? '')}`.trim() } : {}) };
+}
+
+/** The last stop one Seoul bus came to, in its route's order; null when unknown or not from the last minutes. */
+export async function lastStop(vehId: string, key: string, now: number, f: typeof fetch): Promise<LastStop | null> {
+  const { body } = await call(`${BUS_POS}?serviceKey=${encodeURIComponent(key)}&vehId=${vehId}&resultType=json`, key, f);
+  const r = readBusPos(body).rows[0];
+  const t = String(r?.dataTm ?? '').match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/);
+  const at = t ? Date.parse(`${t[1]}-${t[2]}-${t[3]}T${t[4]}:${t[5]}:${t[6]}+09:00`) : NaN;
+  const order = Number(r?.stOrd);
+  return order > 0 && now - at < 3 * 60_000 ? { order, stopped: String(r!.stopFlag) === '1' } : null;
 }
 
 function guard(request: Request, env: BusEnv): Response | string {

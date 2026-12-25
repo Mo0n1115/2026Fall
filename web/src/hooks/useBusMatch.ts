@@ -28,7 +28,7 @@ const blank = (ride: string) => ({ ride, looks: [] as BusLook[], tried: 0, at: 0
  * Everything is forgotten when the guidance ends. Returns whether to wait for it: false when the rider has to be asked.
  * Positions stay in memory here; only the route numbers are sent.
  */
-export function useBusMatch(apiBase: string, guiding: boolean, ride: string | null, leg: TransitLeg | undefined, place: StopPosition | null, road: LatLng[][] | undefined, fix: TrackPoint | null, onFound: (bus: { vehId: string; plate: string }) => void): boolean {
+export function useBusMatch(apiBase: string, guiding: boolean, ride: string | null, leg: TransitLeg | undefined, place: StopPosition | null, road: LatLng[][] | undefined, fix: TrackPoint | null, onFound: (bus: { vehId: string; plate: string; routeId?: string }) => void): boolean {
   const routeIds = leg?.busStop?.routeIds ?? [];
   const track = useRef<TrackPoint[]>([]);
   if (fix) track.current = extendTrack(track.current, fix);
@@ -84,12 +84,13 @@ export function useBusMatch(apiBase: string, guiding: boolean, ride: string | nu
     void Promise.all([orders(), Promise.all(routeIds.map(async (id) => (await get<{ rows?: Record<string, unknown>[] }>(`/buspos?routeId=${id}`)).rows ?? []))])
       .then(([order, rows]) => {
         if (work.current !== w || wanted.current !== ride) return;
+        const routeOf = (vehId: string) => routeIds[rows.findIndex((r) => r.some((b) => String(b.vehId) === vehId))];
         const stops = leg?.stopList;
         if (moving && stops && order && routeIds.every((id) => order.has(id))) {
           const mine = ownBus(rows.flatMap((r, i) => busesOnLeg(r, stops, order.get(routeIds[i]!)!, Date.now(), road)), place);
           if (mine) {
             w.tried = MAX_LOOKS;
-            return found.current(mine);
+            return found.current({ ...mine, routeId: routeOf(mine.vehId) });
           }
         }
         const look = lookAtBuses(rows.flat(), track.current);
@@ -98,7 +99,7 @@ export function useBusMatch(apiBase: string, guiding: boolean, ride: string | nu
         const bus = busAlongside(w.looks);
         if (!bus) return;
         w.tried = MAX_LOOKS;
-        found.current(bus);
+        found.current({ ...bus, routeId: routeOf(bus.vehId) });
       })
       .catch(() => {}) // the next look tries again
       .finally(() => {

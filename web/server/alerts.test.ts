@@ -1,7 +1,7 @@
 import { createECDH, createPublicKey, randomBytes, verify } from 'node:crypto';
 import ece from 'http_ece';
 import { describe, expect, it } from 'vitest';
-import { decide, handleAlerts, handleTick, nextLook, readAddress, seeArrival, seeBus, seeTrain, type Seen } from './alerts';
+import { decide, handleAlerts, handleTick, nextLook, readAddress, seeArrival, seeBus, seeOnRoute, seeTrain, type Seen } from './alerts';
 import type { BusRouteArrival } from './busArrivals';
 import type { SubwayTrain } from './subwayArrivals';
 import type { TrainPosition } from './subwayPosition';
@@ -61,6 +61,14 @@ describe('seeBus', () => {
     const none = (goal: 'BOARD' | 'ALIGHT', now = NOW, told = false) => seeBus({ goal, vehicle: '5', told }, [], now, due).at;
     expect([none('ALIGHT'), none('ALIGHT', due + 301_000), none('BOARD'), none('ALIGHT', NOW, true)]).toEqual(['far', 'miss', 'miss', 'gone']);
   });
+});
+
+describe('seeOnRoute', () => {
+  const see = (order: number, stopped = false) => seeOnRoute({ order, stopped }, 15, NOW).at;
+  it('counts the stops of the route still to come', () => {
+    expect([see(5), see(11), see(12), see(13), see(14), see(15, true)]).toEqual(['far', 'near', 'near', 'ready', 'ready', 'now']);
+  });
+  it('knows when the stop is behind', () => expect([see(15), see(16, true), see(40)]).toEqual(['gone', 'gone', 'gone']));
 });
 
 describe('decide', () => {
@@ -197,7 +205,7 @@ describe('handleAlerts', () => {
     const { calls, f } = world((c) => (c.url.includes('save_ride_alert') ? Response.json(true) : undefined));
     expect((await handleAlerts(ask('POST', { subscription, ride }), env, f, NOW)).status).toBe(200);
     const p = (calls[0]!.body as { p: Record<string, unknown> }).p;
-    expect(p).toMatchObject({ goal: 'ALIGHT', place: '4호선', due_at: new Date(NOW + 600_000).toISOString(), check_at: new Date(NOW + 300_000).toISOString() });
+    expect(p).toMatchObject({ goal: 'ALIGHT', place: '4호선', due_at: new Date(NOW + 600_000).toISOString(), check_at: new Date(NOW).toISOString() }); // at once: the time may be a guess
     expect(p).not.toHaveProperty('seconds');
     await handleAlerts(ask('DELETE', { subscription }), env, f, NOW);
     expect(calls[1]).toMatchObject({ method: 'DELETE', url: `https://abc.supabase.co/rest/v1/ride_alerts?id=eq.${p.id}` });
@@ -210,7 +218,7 @@ describe('handleAlerts', () => {
   });
   it('refuses what it cannot follow', async () => {
     const { calls, f } = world(() => undefined);
-    const bad = [{ ...ride, before: [] }, { ...ride, place: '4호선/..' }, { ...ride, seconds: 1e9 }, { ...ride, goal: 'X' }, { ...ride, goal: 'BOARD' }, { ...ride, kind: 'BUS' }, null];
+    const bad = [{ ...ride, before: [] }, { ...ride, place: '4호선/..' }, { ...ride, seconds: 1e9 }, { ...ride, goal: 'X' }, { ...ride, goal: 'BOARD' }, { ...ride, kind: 'BUS' }, { ...ride, kind: 'BUS', place: '09005', vehicle: '109042031', before: ['명동'] }, null];
     for (const r of bad) expect((await handleAlerts(ask('POST', { subscription, ride: r }), env, f, NOW)).status).toBe(400);
     expect((await handleAlerts(ask('POST', { ride }), env, f, NOW)).status).toBe(400);
     expect((await handleAlerts(ask('POST', { subscription, ride }, 'cross-site'), env, f, NOW)).status).toBe(403);
@@ -266,6 +274,36 @@ describe('handleTick', () => {
     const there = await tick([row('a', { goal: 'ARRIVE', kind: 'WALK', place: '', vehicle: '' })], {});
     expect(there.map((c) => c.method)).toEqual(['POST', 'POST', 'DELETE']);
     expect(there[1]!.url).toBe(endpoint);
+  });
+  describe('a bus that its stop does not list', () => {
+    const bus = (more: object = {}) => row('a', { kind: 'BUS', place: '09005', vehicle: '109042031', stop: '수유시장', before: ['100100021'], ...more });
+    const stop = { msgHeader: { headerCd: '0' }, msgBody: { itemList: [{ busRouteId: '100100020', staOrd: '40' }, { busRouteId: '100100021', staOrd: '15', arrmsg1: '14분후[7번째 전]', traTime1: '840', vehId1: '109042251' }] } };
+    const run = (stOrd: string, more: object = {}, dataTm = '20261225115950') => {
+      const w = world((c) =>
+        c.url.includes('claim_ride_alerts') ? Response.json([bus(more)])
+        : c.url.includes('getStationByUid') ? Response.json(stop)
+        : c.url.includes('getBusPosByVehId') ? Response.json({ msgHeader: { headerCd: '0' }, msgBody: { itemList: [{ vehId: '109042031', stOrd, stopFlag: '0', dataTm }] } })
+        : c.url === endpoint ? new Response(null, { status: 201 })
+        : undefined);
+      return handleTick(new Request('https://x.test/api/alerts/tick', { method: 'POST' }), env, w.f, () => NOW).then(() => w.calls);
+    };
+    it('is known to have passed it, and the rider is told', async () => {
+      const calls = await run('16');
+      expect([of(calls, 'getBusPosByVehId').length, of(calls, endpoint).length, calls.at(-1)!.method]).toEqual([1, 1, 'DELETE']);
+    });
+    it('is known to be on its way, and announced in time', async () => {
+      const far = await run('5');
+      expect(of(far, endpoint)).toHaveLength(0);
+      expect(far.at(-1)).toMatchObject({ method: 'PATCH', body: { due_at: new Date(NOW + 900_000).toISOString() } });
+      expect((await run('14')).filter((c) => c.method === 'PATCH')[0]).toMatchObject({ body: { told: true } });
+    });
+    it('is not guessed at from an old report or without its route', async () => {
+      for (const calls of [await run('16', {}, '20261225115000'), await run('16', { before: [] })]) {
+        expect(of(calls, endpoint)).toHaveLength(0);
+        expect(calls.at(-1)!.method).toBe('PATCH');
+      }
+      expect(of(await run('16', { before: [] }), 'getBusPosByVehId')).toHaveLength(0);
+    });
   });
   it('does nothing without a ride', async () => expect(await tick([], {})).toHaveLength(1));
 });

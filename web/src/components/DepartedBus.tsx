@@ -13,12 +13,12 @@ interface Props {
   ask?: boolean;
   /** Stops the rider has come: buses about as far come first. */
   near?: number;
-  onPick(vehId: string): void;
+  onPick(vehId: string, routeId?: string): void;
 }
 
 /** A bus that already left can still be chosen. Asked only on a tap: one arrivals and one position call per route. */
 export function DepartedBus({ apiBase, leg, road, ask, near, onPick }: Props) {
-  const [list, setList] = useState<(BusOnLeg & { route: string; kind?: string | null })[] | 'loading' | 'failed' | null>(null);
+  const [list, setList] = useState<(BusOnLeg & { route: string; routeId: string; kind?: string | null })[] | 'loading' | 'failed' | null>(null);
   const stops = leg.stopList;
   const stop = leg.busStop;
   if (!stop?.arsId || !stops) return null;
@@ -38,7 +38,7 @@ export function DepartedBus({ apiBase, leg, road, ask, near, onPick }: Props) {
       if (!routes.length) throw new Error('route');
       const answers = await Promise.allSettled(
         routes.slice(0, 3).map(async (r) =>
-          busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now(), road).map((b) => ({ ...b, route: r.routeName, kind: r.kind })),
+          busesOnLeg((await get<{ rows: Record<string, unknown>[] }>(`/buspos?routeId=${r.routeId}`)).rows, stops, r.stopOrder!, Date.now(), road).map((b) => ({ ...b, route: r.routeName, routeId: r.routeId, kind: r.kind })),
         ),
       );
       const found = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []));
@@ -64,7 +64,7 @@ export function DepartedBus({ apiBase, leg, road, ask, near, onPick }: Props) {
       {Array.isArray(list) && list.length === 0 && <p className="muted">이 구간에서 지나간 버스를 찾지 못했습니다</p>}
       {Array.isArray(list) &&
         list.map((b) => (
-          <button key={b.vehId} className="ghost" onClick={() => onPick(b.vehId)}>
+          <button key={b.vehId} className="ghost" onClick={() => onPick(b.vehId, b.routeId)}>
             <span>
               <BusName route={b.route} kind={b.kind} lowFloor={b.lowFloor} /> 탑승 <small className="muted">{b.plate}</small>
             </span>

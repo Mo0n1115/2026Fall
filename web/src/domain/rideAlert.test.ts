@@ -44,6 +44,10 @@ describe('alightRide', () => {
     expect(alightRide(bus, '111')).toMatchObject({ kind: 'BUS', place: '24123' });
     expect(alightRide({ ...bus, alightArsId: undefined }, '111')).toBeNull();
   });
+  it('names the route of the bus, by itself only when there is one', () => {
+    const at = (routeIds: string[], route?: string) => alightRide({ ...bus, busStop: { ...bus.busStop!, routeIds } }, '111', undefined, route)!.before;
+    expect([at(['100100020']), at(['100100020', '100100021']), at(['100100020', '100100021'], '100100021')]).toEqual([['100100020'], [], ['100100021']]);
+  });
   it('counts the time left by the stations still to go', () => expect([secondsLeft(subway, null), secondsLeft(subway, 3)]).toEqual([600, 150]));
   it('counts it by the stops of a bus, which has no list of names', () => {
     const stop = { name: 's', position: [37.5, 127] as [number, number] };
