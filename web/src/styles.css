@@ -523,16 +523,16 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 /* Notice: a small window over the map, closed for good once dismissed. */
 .notice {
   position: absolute; z-index: 650; /* under the sheet, so it never covers the search form */ left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top));
-  display: flex; align-items: flex-start; gap: 10px; padding: 12px 6px 12px 14px;
   background: var(--surface); border-radius: 16px; box-shadow: var(--shadow);
 }
-.notice ul { flex: 1; min-width: 0; max-height: 32dvh; overflow-y: auto; display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.notice header { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 14px; }
+.notice h2 { margin: 0; font-size: 13px; font-weight: 700; color: var(--accent); }
+.notice ul { max-height: 29dvh; overflow-y: auto; display: grid; gap: 10px; margin: 0; padding: 0 14px 12px; list-style: none; }
 .notice li { display: flex; gap: 10px; }
 .notice li > .icon { flex: none; margin-top: 1px; color: var(--accent); }
 .notice p { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .notice small { font-size: 13px; color: var(--muted); }
-.notice .icon-button { flex: none; margin: -8px 0; }
-@media (min-width: 900px) { .notice { left: auto; right: 16px; top: 16px; width: 360px; } }
+@media (min-width: 900px) { .notice { left: auto; right: 16px; top: 16px; width: 360px; } .notice ul { max-height: none; } }
 
 /* Departure time */
 .leave { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 4px 0 16px; border-radius: 16px; background: var(--surface); }
