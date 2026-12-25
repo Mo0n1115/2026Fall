@@ -43,6 +43,7 @@ export async function addCrowding(
         const readyAt = departAt + elapsed * 1000;
         elapsed += leg.duration;
         if (!isTransit(leg)) {
+          elapsed += leg.to.stay ?? 0; // a waypoint: everything after happens later
           legs.push(leg);
           continue;
         }

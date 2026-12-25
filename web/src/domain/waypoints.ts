@@ -25,6 +25,8 @@ export function joinRoutes(parts: Route[][], vias: Place[]): Route[] {
         };
       }),
     );
+  const stays = vias.reduce((sum, v) => sum + (v.stay ?? 0), 0);
+  joined = joined.map((r) => ({ ...r, duration: r.duration + stays }));
   joined.sort((a, b) => a.duration - b.duration);
   const least = (value: (r: Route) => number) => joined.reduce<Route | undefined>((m, r) => (!m || value(r) < value(m) ? r : m), undefined);
   const keep = new Set([least((r) => r.transfers), least((r) => r.walkDistance)].filter((r): r is Route => !!r));

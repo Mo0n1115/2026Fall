@@ -9,6 +9,8 @@ export interface Place {
   address?: string;
   /** What the user typed to find it, so a saved route can look it up again. */
   query?: string;
+  /** Seconds the user plans to stay, for a waypoint. */
+  stay?: number;
 }
 
 /** Where a value came from. `demo` is synthetic and must never be presented as live. */

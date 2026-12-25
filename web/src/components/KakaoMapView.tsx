@@ -1,4 +1,5 @@
 import { isTransit } from '../domain/types';
+import { lineColor } from './LegBar';
 import { useEffect, useRef } from 'react';
 import type { LatLng } from '../domain/types';
 import { toKakao, type Kakao } from '../map/kakao';
@@ -79,7 +80,8 @@ export function KakaoMapView({ kakao, ...p }: MapProps & { kakao: Kakao }) {
             new kakao.maps.Polyline({
               path: piece.map(ll),
               strokeWeight: isSel ? (leg.mode === 'WALK' ? 5 : 8) : 5,
-              strokeColor: color,
+              // While guiding, each ride takes the colour of its line or bus kind.
+              strokeColor: (isSel && p.focusLeg !== null && lineColor(leg)) || color,
               strokeOpacity: isSel ? (dim ? 0.35 : 1) : 0.5,
               strokeStyle: leg.mode === 'WALK' ? 'shortdot' : 'solid',
               zIndex: isSel ? 2 : 1,

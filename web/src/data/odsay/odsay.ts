@@ -108,7 +108,7 @@ function toRoute(p: OdsayPath, index: number, origin: Place, destination: Place)
     const name = (n?: string) => (n ? (mode === 'SUBWAY' ? station(n) : n) : mode === 'SUBWAY' ? '역' : '정류장');
     return {
       mode,
-      busKind: mode === 'BUS' ? BUS_KIND[sp.lane?.[0]?.type ?? -1] : undefined,
+      busKind: mode === 'BUS' ? (/^N\d/.test(sp.lane?.[0]?.busNo ?? '') ? '심야' : BUS_KIND[sp.lane?.[0]?.type ?? -1]) : undefined,
       line: mode === 'BUS' ? `${lanes.slice(0, 3).join(', ') || '버스'}${lanes.length > 3 ? ' 외' : ''}` : lanes[0] ?? '지하철',
       headsign: mode === 'SUBWAY' ? clean(sp.way) ?? '' : '',
       stops: Math.max(1, sp.stationCount ?? 1),

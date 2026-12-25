@@ -1,6 +1,7 @@
 import { endsShort } from '../domain/trainChoice';
 import { TrainPicker } from './TrainPicker';
 import { BusInfo } from './BusInfo';
+import { remainingSeconds } from '../domain/eta';
 import { BusName } from './BusName';
 import { DepartedBus } from './DepartedBus';
 import { useRef, useState } from 'react';
@@ -27,8 +28,6 @@ interface Props {
   arrivals: Map<number, ArrivalSnapshot | null>;
   seating: Map<number, SeatingSnapshot | null>;
   now: number;
-  /** Expected arrival at the destination, from the search. */
-  arriveAt: number;
   geo: { status: GeoStatus; fix: GeoFix | null; active: boolean };
   hint: { advanceTo?: number; offRoute?: boolean; arrived?: boolean };
   /** Boarded-train tracking on the current subway ride, if a train was identified. */
@@ -107,6 +106,19 @@ export function GuidePanel(p: Props) {
   // Alighting time from the stops still to go, assuming they are evenly spaced in time.
   const alightIn = stops && left !== null && left > 0 && stops.length > 1 ? (leg.duration * left) / (stops.length - 1) : null;
 
+  // Arrival from where the user is now; without a position, from the time spent on this step.
+  const began = useRef({ step: -1, at: p.now });
+  if (began.current.step !== p.step) began.current = { step: p.step, at: p.now };
+  const toGo = remainingSeconds(p.route, {
+    legIndex: s.legIndex,
+    kind: s.kind,
+    left,
+    stops: stops?.length ?? 0,
+    position: p.geo.active && p.geo.fix ? p.geo.fix.position : null,
+    elapsed: (p.now - began.current.at) / 1000,
+  });
+  const eta = p.now + toGo.seconds * 1000;
+
   // Getting off next or now: the banner stands out even with the panel folded.
   const urgent = left === 0 || (s.kind === 'ride' && p.train.tracking.state === 'ok' && p.train.tracking.progress.kind.startsWith('alight'));
 
@@ -127,7 +139,7 @@ export function GuidePanel(p: Props) {
             <span className="muted">
               {p.step + 1} / {p.steps.length}
             </span>
-            <b>{clock(p.arriveAt)} 도착</b>
+            <b>{clock(eta)} 도착</b>
           </div>
           <h2 className="guide-title" aria-live="polite">
             {title}
@@ -287,10 +299,9 @@ export function GuidePanel(p: Props) {
       <div className="guide-actions">
         <p className="eta">
           <span>
-            {p.route.legs.at(-1)!.to.name} 도착 예정 <b>{clock(p.arriveAt)}</b>
+            {p.route.legs.at(-1)!.to.name} 도착 예정 <b>{clock(eta)}</b>
           </span>
-          {/* From the time of the search: it does not follow delays on the way. */}
-          <small>{p.arriveAt > p.now ? `약 ${Math.ceil((p.arriveAt - p.now) / 60_000)}분 남음 · ` : ''}검색 시각 기준</small>
+          <small>{toGo.seconds > 0 ? `약 ${Math.ceil(toGo.seconds / 60)}분 남음 · ` : ''}{toGo.byPosition ? '현재 위치 기준' : '안내 단계 기준'}</small>
         </p>
         <button className="ghost" onClick={() => p.onStep(p.step - 1)} disabled={p.step === 0}>
           이전

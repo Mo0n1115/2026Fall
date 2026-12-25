@@ -27,7 +27,7 @@ export function SearchForm(props: Props) {
   useEffect(() => setFrom(props.origin), [props.origin]);
   useEffect(() => setTo(props.destination), [props.destination]);
   const nextKey = useRef(0);
-  const row = (place: Place | null) => ({ key: nextKey.current++, place });
+  const row = (place: Place | null) => ({ key: nextKey.current++, place, stay: Math.round((place?.stay ?? 0) / 60) });
   const [vias, setVias] = useState(() => props.vias.map(row));
   useEffect(() => setVias(props.vias.map(row)), [props.vias]);
   const still = useReducedMotion();
@@ -35,7 +35,7 @@ export function SearchForm(props: Props) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!from || !to) return setError(`${!from ? '출발지' : '목적지'}를 검색 결과에서 골라 주세요`);
-    const through = vias.flatMap((v) => (v.place ? [v.place] : []));
+    const through = vias.flatMap((v) => (v.place ? [{ ...v.place, stay: v.stay * 60 || undefined }] : []));
     if (through.length < vias.length) return setError('경유지를 검색 결과에서 골라 주세요');
     const stops = [from, ...through, to];
     if (stops.some((s, i) => i && s.id === stops[i - 1]!.id)) return setError('이어지는 두 장소가 같아요');
@@ -75,9 +75,23 @@ export function SearchForm(props: Props) {
                 onChange={(place) => setVias((list) => list.map((x) => (x.key === v.key ? { ...x, place } : x)))}
                 search={props.search}
                 trailing={
-                  <button type="button" className="ghost small" aria-label={`경유지 ${i + 1} 삭제`} onClick={() => setVias((list) => list.filter((x) => x.key !== v.key))}>
-                    ✕
-                  </button>
+                  <>
+                    <select
+                      className="stay"
+                      aria-label={`경유지 ${i + 1} 머무는 시간`}
+                      value={v.stay}
+                      onChange={(e) => setVias((list) => list.map((x) => (x.key === v.key ? { ...x, stay: Number(e.target.value) } : x)))}
+                    >
+                      {[0, 5, 10, 15, 30, 60, 120].map((m) => (
+                        <option key={m} value={m}>
+                          {m ? `${m}분 머묾` : '바로 출발'}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="button" className="ghost small" aria-label={`경유지 ${i + 1} 삭제`} onClick={() => setVias((list) => list.filter((x) => x.key !== v.key))}>
+                      ✕
+                    </button>
+                  </>
                 }
               />
             </motion.div>
@@ -110,7 +124,6 @@ export function SearchForm(props: Props) {
           ＋ 경유지 추가
         </button>
       )}
-      {vias.length > 0 && <p className="fine">경유지에 머무는 시간은 빼고 계산해요</p>}
       <div className="search-row">
         <div className="segmented" role="radiogroup" aria-label="이동 성향">
           {(['comfort', 'fast'] as const).map((p) => (

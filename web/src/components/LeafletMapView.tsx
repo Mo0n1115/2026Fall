@@ -1,4 +1,5 @@
 import { isTransit } from '../domain/types';
+import { lineColor } from './LegBar';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useMemo, useRef } from 'react';
@@ -96,7 +97,7 @@ export default function LeafletMapView(p: Props) {
               key={`${r.id}-${i}-${n}-${isSel}-${dim}-${piece.length}-${p.crossings?.length ?? 0}`}
               positions={lls(piece)}
               pathOptions={{
-                color,
+                color: (isSel && p.focusLeg !== null && lineColor(leg)) || color,
                 weight: isSel ? (leg.mode === 'WALK' ? 5 : 8) : 5,
                 opacity: isSel ? (dim ? 0.35 : 1) : 0.5,
                 dashArray: leg.mode === 'WALK' ? '2 10' : undefined,

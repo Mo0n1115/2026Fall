@@ -82,7 +82,8 @@ export function normalizeBus(body: unknown): { routes: BusRouteArrival[]; error?
     routes: rows.map((r) => ({
       routeId: str(r.busRouteId),
       routeName: str(r.busRouteAbrv) || str(r.rtNm),
-      kind: KIND[str(r.routeType)] ?? null,
+      // Seoul's night routes are numbered N13, N16 …
+      kind: KIND[str(r.routeType)] ?? (/^N\d/.test(str(r.busRouteAbrv) || str(r.rtNm)) ? '심야' : null),
       direction: str(r.adirection),
       nextStop: str(r.nxtStn),
       stopOrder: Number(str(r.staOrd)) > 0 ? Number(str(r.staOrd)) : null,

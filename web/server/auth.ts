@@ -111,13 +111,15 @@ export async function handleAuth(request: Request, env: AuthEnv, f: typeof fetch
   return json({ error: 'not-found' }, 404);
 }
 
-type SavedPlace = { q: string; id: string } | { current: true };
+type SavedPlace = ({ q: string; id: string } | { current: true }) & { stay?: number };
 
 /** Only the listed fields are copied, so nothing else (names, coordinates) can be stored. */
 function savedPlace(p: unknown): SavedPlace | null {
-  const o = (p ?? {}) as { q?: unknown; id?: unknown; current?: unknown };
-  if (o.current === true) return { current: true };
-  return typeof o.q === 'string' && o.q.trim() && o.q.length <= 40 && typeof o.id === 'string' && /^(kakao:\d{1,20}|[a-z0-9_-]{1,30})$/.test(o.id) ? { q: o.q, id: o.id } : null;
+  const o = (p ?? {}) as { q?: unknown; id?: unknown; current?: unknown; stay?: unknown };
+  // Seconds at a waypoint, at most a day.
+  const stay = typeof o.stay === 'number' && Number.isInteger(o.stay) && o.stay > 0 && o.stay <= 86_400 ? { stay: o.stay } : {};
+  if (o.current === true) return { current: true, ...stay };
+  return typeof o.q === 'string' && o.q.trim() && o.q.length <= 40 && typeof o.id === 'string' && /^(kakao:\d{1,20}|[a-z0-9_-]{1,30})$/.test(o.id) ? { q: o.q, id: o.id, ...stay } : null;
 }
 
 /** GET lists, POST saves, DELETE `?id=` removes one and `?all=1` removes everything and signs out. */

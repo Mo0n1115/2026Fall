@@ -34,7 +34,7 @@ export function buildSteps(route: Route): GuideStep[] {
             : next
             ? `${leg.to.name}까지 걷기`
             : `목적지 ${leg.to.name}까지 걷기`,
-        details: [`도보 ${leg.distance}m · 약 ${minutes(leg.duration)}`],
+        details: [`도보 ${leg.distance}m · 약 ${minutes(leg.duration)}`, ...(leg.to.stay ? [`머무는 시간 ${minutes(leg.to.stay)}`] : [])],
       });
       return;
     }

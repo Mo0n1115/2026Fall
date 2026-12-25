@@ -383,3 +383,4 @@ button.route-card:active { transform: none; background: var(--surface-2); }
 .eta { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin: 0; font-size: 14px; }
 .eta b { font-size: 20px; font-variant-numeric: tabular-nums; }
 .eta small { color: var(--muted); }
+.stay { min-height: 36px; border: 0; border-radius: 10px; background: var(--surface-2); padding: 0 6px; font-size: 13px; font-weight: 600; }

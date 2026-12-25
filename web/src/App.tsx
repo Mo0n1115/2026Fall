@@ -380,7 +380,6 @@ export function App() {
               seating={seating}
               now={now}
               geo={geo}
-              arriveAt={departAt + selected.duration * 1000}
               hint={hint}
               signalsShown={showSignals}
               signalsLimited={signalData.limited}
