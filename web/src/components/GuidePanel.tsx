@@ -104,7 +104,7 @@ function GpsLine({ geo, now }: { geo: Props['geo']; now: number }) {
 
 function rideHint(leg: TransitLeg, p: Props) {
   const followed = !!alightRide(leg, '0');
-  if (followed && (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId)) return leg.mode === 'SUBWAY' ? 'alight' : p.busFound !== null ? 'found' : 'alightBus';
+  if (followed && (leg.mode === 'SUBWAY' ? p.train.trainNo : p.busId)) return leg.mode === 'BUS' && p.busFound !== null ? 'found' : 'alight';
   if (leg.mode === 'SUBWAY') return followed ? 'pick' : 'none';
   if (!leg.stopList) return 'none';
   if (followed) return p.findingBus && p.geo.active ? 'findBus' : 'pickBus';

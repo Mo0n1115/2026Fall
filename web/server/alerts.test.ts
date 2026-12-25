@@ -52,9 +52,15 @@ describe('seeBus', () => {
   const see = (message: string, seconds: number | null, goal: 'BOARD' | 'ALIGHT' = 'ALIGHT') =>
     seeBus({ goal, vehicle: '111', told: false }, [{ vehicles: [{ vehId: '9', message: '곧 도착', seconds: 5 }, { vehId: '111', message, seconds }] } as BusRouteArrival], NOW, due);
   it('reads how far the bus is', () => {
-    expect([see('곧 도착', null), see('3분후[1번째 전]', 180), see('1분50초후[2번째 전]', 110), see('5분후[3번째 전]', 300)].map((s) => s.at)).toEqual(['ready', 'ready', 'near', 'near']); // by the stops, not the time
+    expect([see('곧 도착', null), see('3분후[1번째 전]', 180), see('1분50초후[2번째 전]', 110), see('5분후[3번째 전]', 300)].map((s) => s.at)).toEqual(['ready', 'near', 'near', 'near']); // by the stops, not the time
     expect(see('곧 도착', null, 'BOARD').at).toBe('now');
     expect(seeBus({ goal: 'ALIGHT', vehicle: '111', told: true }, [{ vehicles: [{ vehId: '111', message: '곧 도착', seconds: 20 }] } as BusRouteArrival], NOW, due).at).toBe('now');
+    // As seen on 2026-12-25: a bus one stop away, on its way there, is "곧 도착" with 177 seconds to go.
+    expect([see('곧 도착', 177), see('곧 도착', 177, 'BOARD')]).toEqual([{ at: 'ready', left: 1 }, { at: 'ready', left: 1 }]);
+    const told = (seconds: number) => seeBus({ goal: 'ALIGHT', vehicle: '111', told: true }, [{ vehicles: [{ vehId: '111', message: '곧 도착', seconds }] } as BusRouteArrival], NOW, due).at;
+    expect([told(177), told(46), told(45)]).toEqual(['ready', 'ready', 'now']);
+    // Two short stops: another round could be too late. For getting on, two stops ahead is right.
+    expect([see('1분10초후[1번째 전]', 70), see('3분후[1번째 전]', 180, 'BOARD')]).toEqual([{ at: 'ready' }, { at: 'ready' }]);
     expect(see('12분후[9번째 전]', 720)).toEqual({ at: 'far', dueAt: NOW + 720_000 });
   });
   it('takes a bus that is not listed yet as far from where to get off, but as gone from where to get on', () => {
@@ -66,7 +72,7 @@ describe('seeBus', () => {
 describe('seeOnRoute', () => {
   const see = (order: number, stopped = false) => seeOnRoute({ order, stopped }, 15, NOW)?.at;
   it('counts the stops of the route still to come', () => {
-    expect([see(5), see(11), see(12), see(13), see(14), see(15, true)]).toEqual(['far', 'near', 'near', 'ready', 'ready', 'now']);
+    expect([see(5), see(11), see(12), see(13), see(14), see(15, true)]).toEqual(['far', 'near', 'near', 'near', 'ready', 'now']);
   });
   it('knows when the stop is behind', () => expect([see(15), see(16, true), see(20)]).toEqual(['gone', 'gone', 'gone']));
   it('does not take the end of the last round for a stop that is behind', () => expect([see(22), see(90)]).toEqual([undefined, undefined]));
@@ -78,8 +84,8 @@ describe('decide', () => {
   it('says it once, one stop ahead, and is done', () => {
     expect(say({ at: 'ready' })).toEqual({ say: { title: '1개 역 뒤 하차하세요', body: '강남역에서 내리세요' }, keep: { told: true, near: 1, misses: 0, check_at: NOW + 25_000 } });
     expect(say({ at: 'ready' }, { told: true }).say).toBeUndefined();
-    expect([1, 2].map((left) => say({ at: 'ready', left }, { kind: 'BUS' }).say?.title)).toEqual(['1정거장 뒤 하차하세요', '2정거장 뒤 하차하세요']);
-    expect(say({ at: 'ready' }, { kind: 'BUS', stop: '수유시장' }).say).toEqual({ title: '곧 하차하세요', body: '1~2정거장 뒤 수유시장 정류장에서 내리세요' });
+    expect(say({ at: 'ready', left: 1 }, { kind: 'BUS' }).say?.title).toBe('1정거장 뒤 하차하세요');
+    expect(say({ at: 'ready' }, { kind: 'BUS', stop: '수유시장' }).say).toEqual({ title: '곧 하차하세요', body: '수유시장 정류장에서 내리세요' });
     expect(say({ at: 'ready' }, { goal: 'BOARD', kind: 'BUS', label: '301번 버스' }).say?.title).toBe('곧 버스가 도착합니다');
     expect(say({ at: 'ready' }, { goal: 'BOARD', label: '2호선 성수행 열차' })).toEqual({ say: { title: '곧 지하철이 도착합니다', body: '2호선 성수행 열차 · 강남역에서 탈 준비를 해 주세요' } });
   });
@@ -306,34 +312,6 @@ describe('handleTick', () => {
       expect(far.at(-1)).toMatchObject({ method: 'PATCH', body: { due_at: new Date(NOW + 900_000).toISOString() } });
       expect((await run('14')).filter((c) => c.method === 'PATCH')[0]).toMatchObject({ body: { told: true } });
     });
-    it('is told apart when the stop says "[1번째 전]", which it does from two stops ahead on', async () => {
-      const mine = { vehicle: '109042251' };
-      const soon = { ...stop, msgBody: { itemList: [{ busRouteId: '100100021', staOrd: '15', arrmsg1: '3분후[1번째 전]', traTime1: '180', vehId1: '109042251' }] } };
-      const said = async (stOrd: string, dataTm = '20261225115950') => {
-        const bodies: unknown[] = [];
-        const w = world((c) =>
-          c.url.includes('claim_ride_alerts') ? Response.json([bus(mine)])
-          : c.url.includes('getStationByUid') ? Response.json(soon)
-          : c.url.includes('getBusPosByVehId') ? Response.json({ msgHeader: { headerCd: '0' }, msgBody: { itemList: [{ vehId: '109042251', stOrd, stopFlag: '1', dataTm }] } })
-          : c.url === endpoint ? new Response(null, { status: 201 })
-          : undefined);
-        await handleTick(new Request('https://x.test/api/alerts/tick', { method: 'POST' }), env, w.f, () => NOW);
-        for (const c of w.calls) if (c.method === 'PATCH') bodies.push((c.body as { told?: boolean }).told ?? false);
-        return [of(w.calls, 'getBusPosByVehId').length, of(w.calls, endpoint).length, bodies[0]];
-      };
-      expect(await said('13')).toEqual([1, 1, true]);
-      expect(await said('14')).toEqual([1, 1, true]);
-      expect(await said('11')).toEqual([1, 0, false]); // further than the stop says
-      expect(await said('11', '20261225115800')).toEqual([1, 1, true]); // two minutes old: the stop is believed
-      const listed = [{ routeId: '100100021', stopOrder: 15, vehicles: [{ vehId: '7', message: '3분후[1번째 전]', seconds: 180 }] }] as unknown as BusRouteArrival[];
-      const see = (onRoute: Seen | null) => seeBus({ goal: 'ALIGHT', vehicle: '7', told: false }, listed, NOW, NOW, onRoute);
-      expect([see({ at: 'ready', left: 2 }), see(null), see({ at: 'gone' })]).toEqual([{ at: 'ready', left: 2 }, { at: 'ready' }, { at: 'ready' }]);
-      // "곧 도착" is said at once, whatever the position says; one that differs gives no number.
-      const at = (onRoute: Seen | null, r: object = {}) => seeBus({ goal: 'ALIGHT', vehicle: '7', told: false, ...r }, [{ ...listed[0]!, vehicles: [{ vehId: '7', message: '곧 도착', seconds: null }] }] as unknown as BusRouteArrival[], NOW, NOW, onRoute);
-      expect([at({ at: 'near' }), at({ at: 'ready', left: 2 }), at({ at: 'ready', left: 1 }), at({ at: 'now' })]).toEqual([{ at: 'ready' }, { at: 'ready' }, { at: 'ready', left: 1 }, { at: 'now' }]);
-      // Only for the rider it was asked for.
-      expect([at({ at: 'ready', left: 1 }, { told: true }), at({ at: 'ready', left: 1 }, { goal: 'BOARD' })]).toEqual([{ at: 'now' }, { at: 'now' }]);
-    });
     it('is not guessed at from an old report or without its route', async () => {
       for (const calls of [await run('90'), await run('16', {}, '20261225115000'), await run('16', { before: [] })]) {
         expect(of(calls, endpoint)).toHaveLength(0);
@@ -343,4 +321,24 @@ describe('handleTick', () => {
     });
   });
   it('does nothing without a ride', async () => expect(await tick([], {})).toHaveLength(1));
+});
+
+it('announces a followed bus one stop ahead, and the stop only when it is there', () => {
+  // Stops of 90 seconds, looked at every 30, wherever the rounds happen to fall.
+  for (let shift = 0; shift < 30; shift += 5) {
+    let row = { goal: 'ALIGHT', kind: 'BUS', stop: '수유시장', label: '', after: '', walk: null, misses: 0, lost: false, told: false, near: 0, vehicle: '7' } as const as Parameters<typeof decide>[0] & { vehicle: string };
+    const said: [string, number][] = [];
+    for (let left = 360 - shift; left > -30; left -= 30) {
+      const stops = Math.ceil(left / 90);
+      const vehicles = left <= 0 ? [] : [{ vehId: '7', message: stops <= 1 ? '곧 도착' : `${Math.floor(left / 60)}분후[${stops - 1}번째 전]`, seconds: left }];
+      const out = decide(row, seeBus(row, [{ vehicles }] as unknown as BusRouteArrival[], NOW, NOW + left * 1000), NOW + left * 1000, NOW);
+      if (out.say) said.push([out.say.title, left]);
+      if (!out.keep) break;
+      row = { ...row, ...out.keep } as typeof row;
+    }
+    expect(said.map(([t]) => t)).toEqual(['1정거장 뒤 하차하세요', '지금 내리세요']);
+    expect(said[0]![1]).toBeLessThanOrEqual(90);
+    expect(said[0]![1]).toBeGreaterThan(60);
+    expect(said[1]![1]).toBeLessThanOrEqual(45);
+  }
 });
