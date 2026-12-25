@@ -465,7 +465,7 @@ export function App() {
       />
 
       <div ref={setTopSlot} className="top-slot" />
-      {!guiding && <Notice />}
+      {TRANSIT_API && !guiding && <Notice apiBase={TRANSIT_API} />}
 
       <button
         className={`locate ${follow ? 'on' : ''}`}

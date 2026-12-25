@@ -106,6 +106,25 @@ begin
   return pick;
 end $$;
 
+-- Notices shown over the map. Edited by hand in the Supabase table editor; the site follows within
+-- about a minute, without a deploy. Closing one is remembered by its id on each device, so a changed
+-- text is not shown again to people who closed it: add a new row for that.
+create table public.notices (
+  id bigint generated always as identity primary key,
+  visible boolean not null default true,
+  title text not null check (length(btrim(title)) between 1 and 60),
+  body text not null default '' check (length(body) <= 600),
+  icon text not null default 'alert' check (icon in ('alert', 'train', 'bus', 'clock')),
+  position integer not null default 0,
+  created_at timestamptz not null default now()
+);
+comment on table public.notices is '틈 앱의 공지사항. 고치면 1분쯤 뒤 사이트에 반영됩니다. 이미 닫은 사람에게 다시 보이려면 새 행을 추가하세요.';
+comment on column public.notices.visible is '끄면(false) 사이트에서 사라집니다.';
+comment on column public.notices.title is '제목, 60자까지';
+comment on column public.notices.body is '내용, 600자까지. 줄을 바꾸면 문단이 나뉩니다.';
+comment on column public.notices.icon is 'alert(주의), train(지하철), bus(버스), clock(시간)';
+comment on column public.notices.position is '작은 숫자가 위에 나옵니다.';
+
 -- One password attempt. Returns nothing while locked; the fifth attempt in a row locks for 15 minutes.
 create function public.claim_attempt(p_name text) returns table (account_id uuid, secret text)
 language sql set search_path to '' as $$
@@ -209,6 +228,7 @@ alter table public.signup_log enable row level security;
 alter table public.tago_cache enable row level security;
 alter table public.subway_times enable row level security;
 alter table public.car_claims enable row level security;
+alter table public.notices enable row level security;
 
 revoke all on all tables in schema public from anon, authenticated;
 revoke all on all functions in schema public from public, anon, authenticated;

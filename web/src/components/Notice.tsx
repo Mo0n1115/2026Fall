@@ -1,49 +1,51 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon, type IconName } from './Icon';
 
-/** Shown together, in this order, to everyone who has not closed them. A changed id is a new notice; an empty list shows nothing. */
-const NOTICES: { id: string; icon: IconName; title: string; text: string[] }[] = [
-  {
-    id: 'car-crowding-2026-12-b',
-    icon: 'alert',
-    title: '실시간 지하철 혼잡도 점검 중',
-    // 공공데이터포털 15179296의 안내: 2026.12.22.~별도 안내 시까지, 데이터 정확도 향상을 위한 점검 및 개선
-    text: [
-      '서울교통공사가 데이터 정확도를 높이려고 12월 22일부터 실시간 혼잡도 제공을 멈췄어요. 재개일은 아직 정해지지 않았어요.',
-      '그동안 1~8호선 혼잡도와 4호선 칸 추천은 과거 통계로 보여드려서 실제와 다를 수 있어요. 열차 도착 정보는 그대로 실시간이에요.',
-    ],
-  },
-  {
-    id: 'car-sharing-2026-12',
-    icon: 'train',
-    title: '칸 추천 오토밸런싱 (베타)',
-    text: ['4호선에서 많은 사람이 보는 경로는 칸별 혼잡도에 따라 덜 붐비는 칸들로 나눠 안내해요.'],
-  },
-];
-const KEY = 'teum:notice';
+interface NoticeRow {
+  id: number;
+  title: string;
+  /** Lines are paragraphs. */
+  body: string;
+  icon: string;
+}
+const ICONS: Record<string, IconName> = { alert: 'alert', train: 'train', bus: 'bus', clock: 'clock' };
+const KEY = 'teum:notices';
 
-const closedIds = () => {
+const closedIds = (): string[] => {
   try {
-    return (localStorage.getItem(KEY) ?? '').split(',');
+    return (localStorage.getItem(KEY) ?? '').split(',').filter(Boolean);
   } catch {
     return [];
   }
 };
 
-/** A small window over the map; once closed, its notices stay closed on this device. */
-export function Notice() {
-  const [open, setOpen] = useState(() => {
-    const closed = closedIds();
-    return NOTICES.filter((n) => !closed.includes(n.id));
-  });
-  if (!open.length) return null;
+/**
+ * A small window over the map with the notices kept in Supabase (table `notices`). Once closed they
+ * stay closed on this device, by id. Shows nothing when they cannot be loaded.
+ */
+export function Notice({ apiBase }: { apiBase: string }) {
+  const [rows, setRows] = useState<NoticeRow[]>([]);
+  useEffect(() => {
+    let live = true;
+    fetch(`${apiBase}/notices`)
+      .then(async (res) => {
+        const body = (await res.json()) as { notices?: NoticeRow[] };
+        const closed = closedIds();
+        if (live && res.ok && Array.isArray(body.notices)) setRows(body.notices.filter((n) => !closed.includes(String(n.id))));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [apiBase]);
+  if (!rows.length) return null;
   const close = () => {
-    setOpen([]);
     try {
-      localStorage.setItem(KEY, NOTICES.map((n) => n.id).join(','));
+      localStorage.setItem(KEY, [...closedIds(), ...rows.map((n) => String(n.id))].slice(-50).join(','));
     } catch {
       /* shown again next time */
     }
+    setRows([]);
   };
   return (
     <aside className="notice" aria-labelledby="notice-title">
@@ -54,14 +56,12 @@ export function Notice() {
         </button>
       </header>
       <ul>
-        {open.map((n) => (
+        {rows.map((n) => (
           <li key={n.id}>
-            <Icon name={n.icon} />
+            <Icon name={ICONS[n.icon] ?? 'alert'} />
             <p>
               <strong>{n.title}</strong>
-              {n.text.map((t) => (
-                <small key={t}>{t}</small>
-              ))}
+              {n.body.split(/\r?\n/).map((line, i) => line.trim() && <small key={i}>{line}</small>)}
             </p>
           </li>
         ))}
